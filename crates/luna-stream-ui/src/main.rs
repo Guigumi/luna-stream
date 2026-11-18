@@ -393,6 +393,15 @@ fn main() -> ExitCode {
         }
     });
 
+    app.on_open_github_website(|| {
+        #[cfg(unix)]
+        {
+            let _ = std::process::Command::new("xdg-open")
+                .arg("https://github.com/guigumi/luna-stream")
+                .spawn();
+        }
+    });
+
     // Trata pedido de fechamento da janela (X)
     {
         let tx = cmd_tx.clone();

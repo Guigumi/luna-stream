@@ -78,6 +78,10 @@ export component AppWindow inherits Window {
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;
 
+    // Settings modal state
+    in-out property <bool> settings-has-unsaved: false;
+    in-out property <bool> confirm-close-modal: false;
+
     // Overlay HUD (notificação visual ao clipar/replay/gravação)
     in-out property <bool> overlay-visible: false;
     in-out property <string> overlay-title: "";
@@ -115,6 +119,9 @@ export component AppWindow inherits Window {
     callback check-overlay();
     callback refresh-audio-devices();
     callback open-slint-website();
+    callback open-github-website();
+    callback open-settings-modal();
+    callback close-settings-modal();
     callback start-capture-replay-hotkey();
     callback start-capture-record-hotkey();
     callback cancel-capture-hotkey();
@@ -366,6 +373,32 @@ export component AppWindow inherits Window {
 
                     // Espaçador flexível para manter a navegação no topo
                     Rectangle {}
+
+                    // Gear Icon (bottom-left da sidebar)
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: end;
+                        padding-left: 6px;
+                        padding-bottom: 8px;
+
+                        TouchArea {
+                            width: 36px;
+                            height: 36px;
+                            accessible-role: button;
+                            accessible-label: "Configurações";
+                            clicked => {
+                                root.open-settings-modal();
+                            }
+                            mouse-cursor: pointer;
+
+                            Image {
+                                source: @image-url("../assets/gear.svg");
+                                width: 24px;
+                                height: 24px;
+                                image-fit: contain;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -526,6 +559,77 @@ export component AppWindow inherits Window {
                     }
                     reset-default-hotkeys => { root.reset-default-hotkeys(); }
                     open-slint-website => { root.open-slint-website(); }
+
+                    // Fechar modal (com popup de confirmação)
+                    open-github-website => { root.open-github-website(); }
+                    close-modal => {
+                        if (root.settings-has-unsaved) {
+                            root.confirm-close-modal = true;
+                        } else {
+                            root.active-tab = 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Popup de confirmação ao fechar o modal
+        if root.confirm-close-modal : Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            background: #00000080;
+
+            Rectangle {
+                x: (parent.width - 320px) / 2;
+                y: (parent.height - 180px) / 2;
+                width: 320px;
+                height: 180px;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 16px;
+                    alignment: center;
+
+                    Text {
+                        text: "Fechar sem salvar?";
+                        color: Theme.text-primary;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: center;
+
+                        FlatButton {
+                            text: "Descartar";
+                            primary: false;
+                            clicked => {
+                                root.active-tab = 0;
+                                root.confirm-close-modal = false;
+                            }
+                        }
+                        FlatButton {
+                            text: "Salvar";
+                            primary: true;
+                            clicked => {
+                                root.preferences-changed();
+                                root.active-tab = 0;
+                                root.confirm-close-modal = false;
+                            }
+                        }
+                        FlatButton {
+                            text: "Cancelar";
+                            primary: false;
+                            clicked => { root.confirm-close-modal = false; }
+                        }
+                    }
                 }
             }
         }
