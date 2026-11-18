@@ -46,6 +46,58 @@ export component SettingsTab inherits Flickable {
     callback open-github-website();
     callback close-modal();
 
+    // Header do Settings Tab (similar ao modal)
+    Rectangle {
+        height: 48px;
+        background: Theme.surface-elevated;
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 4px;
+            alignment: start;
+
+            Text {
+                text: "Configurações";
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            // Botão de fechar (fecha a aba "Ajustes")
+            TouchArea {
+                accessible-role: button;
+                accessible-label: "Fechar";
+                clicked => { root.close-modal(); }
+                mouse-cursor: pointer;
+
+                HorizontalLayout {
+                    width: 24px;
+                    height: 24px;
+                    alignment: center;
+
+                    Image {
+                        source: @image-url("../assets/close.svg");
+                        width: 16px;
+                        height: 16px;
+                        image-fit: contain;
+                    }
+                }
+            }
+
+            // Divisor inferior do header
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
     VerticalLayout {
         padding: 16px;
         spacing: 16px;
@@ -587,13 +639,31 @@ export component SettingsTab inherits Flickable {
             }
         }
 
-        // Rodapé de Atribuição da Licença Royalty-Free Slint 2.0 (ADR-0003)
+        // Rodapé com links e informações
         HorizontalLayout {
 
             alignment: space-between;
             padding-top: 8px;
             padding-bottom: 8px;
 
+            // Link para GitHub
+            Rectangle {
+                github-touch := TouchArea {
+                    accessible-role: button;
+                    accessible-label: "GitHub";
+                    clicked => { root.open-github-website(); }
+                    mouse-cursor: pointer;
+                }
+                Text {
+                    text: "GitHub";
+                    color: github-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                    font-size: 11px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Link "Feito com Slint"
             Rectangle {
                 slint-touch := TouchArea {
                     clicked => { root.open-slint-website(); }
