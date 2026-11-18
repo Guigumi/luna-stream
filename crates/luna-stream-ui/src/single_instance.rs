@@ -17,6 +17,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::overlay::OverlayEvent;
+#[cfg(windows)]
 use tracing::warn;
 
 /// Eventos recebidos via socket IPC da interface (`ui.sock`).
