@@ -1,0 +1,112 @@
+import { Theme, LunaCard, FlatFilterChip, FlatButton } from "theme.slint";
+
+export component SettingsGeneralPanel inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+
+    in-out property <bool> pref-clear-after-save: false;
+    in-out property <bool> pref-start-minimized: false;
+    in-out property <bool> pref-overlay-enabled: true;
+
+    in property <string> slint-attribution: "Interface construída com Slint";
+    in property <string> app-version: "v0.6.0";
+
+    callback preferences-changed();
+    callback overlay-enabled-changed(bool);
+    callback open-slint-website();
+    callback open-github-website();
+
+    LunaCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 16px;
+            alignment: start;
+
+            settings-section-title := Text {
+                text: "Comportamento";
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 700;
+            }
+
+            first-setting-row := HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Limpar buffer após salvar clipe";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Reinicia a janela de gravação para não duplicar cenas.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                FlatFilterChip {
+                    text: root.pref-clear-after-save ? "Ativado" : "Desativado";
+                    selected: root.pref-clear-after-save;
+                    clicked => {
+                        root.pref-clear-after-save = !root.pref-clear-after-save;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Iniciar minimizado na bandeja";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Oculta a interface gráfica na inicialização mantendo o serviço ativo.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                FlatFilterChip {
+                    text: root.pref-start-minimized ? "Ativado" : "Desativado";
+                    selected: root.pref-start-minimized;
+                    clicked => {
+                        root.pref-start-minimized = !root.pref-start-minimized;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Overlay na tela";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Exibe avisos rápidos sobre jogos ao salvar clipes ou gravar.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                FlatFilterChip {
+                    text: root.pref-overlay-enabled ? "Ativada" : "Desativada";
+                    selected: root.pref-overlay-enabled;
+                    clicked => {
+                        root.pref-overlay-enabled = !root.pref-overlay-enabled;
+                        root.overlay-enabled-changed(root.pref-overlay-enabled);
+                        root.preferences-changed();
+                    }
+                }
+            }
+        }
+    }
+}

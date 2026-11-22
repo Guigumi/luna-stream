@@ -1,7 +1,7 @@
 use std::env;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 use luna_streamd::handlers::Daemon;

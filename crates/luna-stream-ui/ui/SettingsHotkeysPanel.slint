@@ -1,0 +1,130 @@
+import { Theme, LunaCard, PillBadge, FlatIconButton, FlatButton } from "theme.slint";
+
+export component SettingsHotkeysPanel inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+
+    in-out property <string> pref-replay-hotkey: "Alt + F8";
+    in-out property <string> pref-record-hotkey: "Alt + F9";
+    in-out property <bool> capturing-replay: false;
+    in-out property <bool> capturing-record: false;
+
+    callback start-capture-replay();
+    callback start-capture-record();
+    callback cancel-capture();
+    callback reset-default-hotkeys();
+    callback preferences-changed();
+
+    LunaCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 16px;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Atalhos Globais (Binds)";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                FlatIconButton {
+                    text: "Restaurar Padrões (Alt+F8 / Alt+F9)";
+                    clicked => { root.reset-default-hotkeys(); }
+                }
+            }
+
+            // Bind Replay
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Salvar Clipe";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Grava os últimos segundos do buffer em arquivo de vídeo.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                if !root.capturing-replay : HorizontalLayout {
+                    spacing: 8px;
+                    PillBadge {
+                        text: root.pref-replay-hotkey;
+                        bg: Theme.surface-elevated;
+                        fg: Theme.text-primary;
+                        border-col: Theme.border-active;
+                    }
+                    FlatIconButton {
+                        text: "Alterar";
+                        clicked => { root.start-capture-replay(); }
+                    }
+                }
+                if root.capturing-replay : HorizontalLayout {
+                    spacing: 8px;
+                    PillBadge {
+                        text: "Pressione as teclas...";
+                        bg: Theme.accent-muted;
+                        fg: Theme.accent-hover;
+                        border-col: Theme.accent;
+                    }
+                    FlatIconButton {
+                        text: "Cancelar";
+                        clicked => { root.cancel-capture(); }
+                    }
+                }
+            }
+
+            // Bind Gravação
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Iniciar / Parar Gravação";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Alterna a gravação contínua do vídeo e áudio.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                if !root.capturing-record : HorizontalLayout {
+                    spacing: 8px;
+                    PillBadge {
+                        text: root.pref-record-hotkey;
+                        bg: Theme.surface-elevated;
+                        fg: Theme.text-primary;
+                        border-col: Theme.border-active;
+                    }
+                    FlatIconButton {
+                        text: "Alterar";
+                        clicked => { root.start-capture-record(); }
+                    }
+                }
+                if root.capturing-record : HorizontalLayout {
+                    spacing: 8px;
+                    PillBadge {
+                        text: "Pressione as teclas...";
+                        bg: Theme.accent-muted;
+                        fg: Theme.accent-hover;
+                        border-col: Theme.accent;
+                    }
+                    FlatIconButton {
+                        text: "Cancelar";
+                        clicked => { root.cancel-capture(); }
+                    }
+                }
+            }
+        }
+    }
+}

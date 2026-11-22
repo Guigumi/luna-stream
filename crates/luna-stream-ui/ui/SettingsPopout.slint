@@ -1,0 +1,473 @@
+import { Theme } from "theme.slint";
+import { UiDeviceOption } from "types.slint";
+import { SettingsVideoPanel } from "SettingsVideoPanel.slint";
+import { SettingsAudioPanel } from "SettingsAudioPanel.slint";
+import { SettingsHotkeysPanel } from "SettingsHotkeysPanel.slint";
+import { SettingsGeneralPanel } from "SettingsGeneralPanel.slint";
+
+export component SettingsPopout inherits Rectangle {
+    // Overlay backdrop covering entire parent
+    width: 100%;
+    height: 100%;
+    background: root.visible ? #00000080 : #00000000;
+    animate background { duration: 150ms; easing: ease-out; }
+
+    // Props de vídeo
+    in-out property <int> pref-replay-duration-secs: 30;
+    in-out property <int> pref-bitrate-kbps: 12000;
+    in-out property <int> pref-fps: 60;
+    in-out property <string> pref-resolution: "native";
+    in-out property <string> pref-format: "mp4";
+
+    // Props de áudio
+    in-out property <string> pref-audio-profile: "system";
+    in-out property <bool> pref-audio-mic: true;
+    in-out property <string> pref-output-device: "";
+    in-out property <string> pref-mic-device: "";
+    in-out property <int> pref-output-device-index: 0;
+    in-out property <int> pref-mic-device-index: 0;
+    in-out property <[UiDeviceOption]> audio-outputs: [];
+    in-out property <[UiDeviceOption]> audio-inputs: [];
+    in-out property <[string]> audio-output-labels: [];
+    in-out property <[string]> audio-input-labels: [];
+
+    // Props de atalhos
+    in-out property <string> pref-replay-hotkey: "Alt + F8";
+    in-out property <string> pref-record-hotkey: "Alt + F9";
+    in-out property <bool> capturing-replay: false;
+    in-out property <bool> capturing-record: false;
+
+    // Props gerais
+    in-out property <bool> pref-clear-after-save: false;
+    in-out property <bool> pref-start-minimized: false;
+    in-out property <bool> pref-overlay-enabled: true;
+
+    // Limites
+    in-out property <int> cap-max-ram-mb: 8192;
+    in-out property <int> cap-min-bitrate-kbps: 1000;
+    in-out property <int> cap-max-bitrate-kbps: 100000;
+    in-out property <int> cap-min-fps: 15;
+    in-out property <int> cap-max-fps: 240;
+    in-out property <int> cap-max-replay-secs: 600;
+
+    // Metadados
+    in property <string> slint-attribution: "Interface construída com Slint";
+    in property <string> app-version: "v0.6.0";
+
+    // Estado interno
+    in-out property <bool> settings-has-unsaved: false;
+    in-out property <int> active-settings-tab: 0;
+    in-out property <float> card-opacity: root.visible ? 1.0 : 0.0;
+        animate card-opacity { duration: 150ms; easing: ease-out; }
+    in-out property <length> card-width: min(root.width * 0.9, 640px);
+    in-out property <length> card-height: min(root.height * 0.85, 560px);
+
+    // Callbacks
+    callback preferences-changed();
+    callback overlay-enabled-changed(bool);
+    callback start-capture-replay();
+    callback start-capture-record();
+    callback cancel-capture();
+    callback reset-default-hotkeys();
+    callback open-slint-website();
+    callback open-github-website();
+    callback close-requested();
+
+    // Backdrop touch area para fechar clicando fora
+    backdrop := TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => {
+            if (!root.settings-has-unsaved) {
+                root.close-requested();
+            }
+        }
+    }
+
+    // Card centralizado com animação - altura fixa 560px, scroll interno se necessário
+    card := Rectangle {
+        x: (parent.width - root.card-width) / 2;
+        y: (parent.height - root.card-height) / 2;
+        width: root.card-width;
+        height: root.card-height;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 10px;
+        clip: true;
+        opacity: root.card-opacity;
+        animate opacity { duration: 150ms; easing: ease-out; }
+
+        // Header fixo (topo)
+        header := Rectangle {
+            y: 0;
+            width: parent.width;
+            height: 48px;
+
+            // Rounded cap keeps the header fill inside the card's top corners.
+            Rectangle {
+                width: parent.width;
+                height: 48px;
+                background: Theme.surface-elevated;
+                border-radius: 10px;
+
+                Rectangle {
+                    y: 10px;
+                    width: parent.width;
+                    height: 38px;
+                    background: Theme.surface-elevated;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: "Configurações";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                // Botão fechar
+                close-btn := TouchArea {
+                    width: 32px;
+                    height: 32px;
+                    accessible-role: button;
+                    accessible-label: "Fechar configurações";
+                    clicked => {
+                        root.close-requested();
+                    }
+                    mouse-cursor: pointer;
+
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        background: close-btn.has-hover ? Theme.surface-hover : transparent;
+                        border-radius: 6px;
+
+                        Image {
+                            source: @image-url("../assets/close.svg");
+                            width: 16px;
+                            height: 16px;
+                            image-fit: contain;
+                            x: 4px;
+                            y: 4px;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+                horizontal-stretch: 1;
+            }
+        }
+
+        // TabBar customizada horizontal (abaixo do header)
+        tab-bar := Rectangle {
+            y: 48px;
+            width: parent.width;
+            height: 44px;
+            background: Theme.surface;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                alignment: center;
+
+                // Tab 0: Vídeo
+                tab-video := TouchArea {
+                    width: 80px;
+                    height: parent.height;
+                    clicked => { root.active-settings-tab = 0; }
+                    mouse-cursor: pointer;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: root.active-settings-tab == 0 ? Theme.surface-elevated :
+                                    (tab-video.has-hover ? Theme.surface-hover : transparent);
+                        border-radius: 6px;
+
+                        // Indicador ativo na base
+                        if root.active-settings-tab == 0 : Rectangle {
+                            y: parent.height - 3px;
+                            height: 3px;
+                            width: parent.width;
+                            background: Theme.accent;
+                            border-radius: 2px;
+                        }
+
+                        tab-video-text := Text {
+                            text: "Vídeo";
+                            color: root.active-settings-tab == 0 ? Theme.text-primary : Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: root.active-settings-tab == 0 ? 600 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Tab 1: Áudio
+                tab-audio := TouchArea {
+                    width: 80px;
+                    height: parent.height;
+                    clicked => { root.active-settings-tab = 1; }
+                    mouse-cursor: pointer;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: root.active-settings-tab == 1 ? Theme.surface-elevated :
+                                    (tab-audio.has-hover ? Theme.surface-hover : transparent);
+                        border-radius: 6px;
+
+                        if root.active-settings-tab == 1 : Rectangle {
+                            y: parent.height - 3px;
+                            height: 3px;
+                            width: parent.width;
+                            background: Theme.accent;
+                            border-radius: 2px;
+                        }
+
+                        tab-audio-text := Text {
+                            text: "Áudio";
+                            color: root.active-settings-tab == 1 ? Theme.text-primary : Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: root.active-settings-tab == 1 ? 600 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Tab 2: Atalhos
+                tab-hotkeys := TouchArea {
+                    width: 80px;
+                    height: parent.height;
+                    clicked => { root.active-settings-tab = 2; }
+                    mouse-cursor: pointer;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: root.active-settings-tab == 2 ? Theme.surface-elevated :
+                                    (tab-hotkeys.has-hover ? Theme.surface-hover : transparent);
+                        border-radius: 6px;
+
+                        if root.active-settings-tab == 2 : Rectangle {
+                            y: parent.height - 3px;
+                            height: 3px;
+                            width: parent.width;
+                            background: Theme.accent;
+                            border-radius: 2px;
+                        }
+
+                        tab-hotkeys-text := Text {
+                            text: "Atalhos";
+                            color: root.active-settings-tab == 2 ? Theme.text-primary : Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: root.active-settings-tab == 2 ? 600 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Tab 3: Geral
+                tab-general := TouchArea {
+                    width: 80px;
+                    height: parent.height;
+                    clicked => { root.active-settings-tab = 3; }
+                    mouse-cursor: pointer;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: root.active-settings-tab == 3 ? Theme.surface-elevated :
+                                    (tab-general.has-hover ? Theme.surface-hover : transparent);
+                        border-radius: 6px;
+
+                        if root.active-settings-tab == 3 : Rectangle {
+                            y: parent.height - 3px;
+                            height: 3px;
+                            width: parent.width;
+                            background: Theme.accent;
+                            border-radius: 2px;
+                        }
+
+                        tab-general-text := Text {
+                            text: "Geral";
+                            color: root.active-settings-tab == 3 ? Theme.text-primary : Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: root.active-settings-tab == 3 ? 600 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+                horizontal-stretch: 1;
+            }
+        }
+
+        // Área scrollável ocupa o espaço restante sem invadir header ou footer.
+        content-area := Rectangle {
+            y: 92px; // header(48) + tab-bar(44)
+            width: parent.width;
+            height: parent.height - 92px - 44px; // - footer(44)
+            clip: true;
+
+            content := Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-wrapper := Rectangle {
+                    width: parent.width;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 16px;
+
+                        if root.active-settings-tab == 0 : SettingsVideoPanel {
+                            pref-replay-duration-secs <=> root.pref-replay-duration-secs;
+                            pref-bitrate-kbps <=> root.pref-bitrate-kbps;
+                            pref-fps <=> root.pref-fps;
+                            pref-resolution <=> root.pref-resolution;
+                            pref-format <=> root.pref-format;
+                            cap-max-ram-mb: root.cap-max-ram-mb;
+                            cap-min-bitrate-kbps: root.cap-min-bitrate-kbps;
+                            cap-max-bitrate-kbps: root.cap-max-bitrate-kbps;
+                            cap-min-fps: root.cap-min-fps;
+                            cap-max-fps: root.cap-max-fps;
+                            cap-max-replay-secs: root.cap-max-replay-secs;
+                            preferences-changed => { root.preferences-changed(); root.settings-has-unsaved = true; }
+                        }
+
+                        if root.active-settings-tab == 1 : SettingsAudioPanel {
+                            pref-audio-profile <=> root.pref-audio-profile;
+                            pref-audio-mic <=> root.pref-audio-mic;
+                            pref-output-device <=> root.pref-output-device;
+                            pref-mic-device <=> root.pref-mic-device;
+                            pref-output-device-index <=> root.pref-output-device-index;
+                            pref-mic-device-index <=> root.pref-mic-device-index;
+                            audio-outputs: root.audio-outputs;
+                            audio-inputs: root.audio-inputs;
+                            audio-output-labels: root.audio-output-labels;
+                            audio-input-labels: root.audio-input-labels;
+                            preferences-changed => { root.preferences-changed(); root.settings-has-unsaved = true; }
+                        }
+
+                        if root.active-settings-tab == 2 : SettingsHotkeysPanel {
+                            pref-replay-hotkey <=> root.pref-replay-hotkey;
+                            pref-record-hotkey <=> root.pref-record-hotkey;
+                            capturing-replay <=> root.capturing-replay;
+                            capturing-record <=> root.capturing-record;
+                            start-capture-replay => { root.start-capture-replay(); }
+                            start-capture-record => { root.start-capture-record(); }
+                            cancel-capture => { root.cancel-capture(); }
+                            reset-default-hotkeys => { root.reset-default-hotkeys(); }
+                            preferences-changed => { root.preferences-changed(); root.settings-has-unsaved = true; }
+                        }
+
+                        if root.active-settings-tab == 3 : SettingsGeneralPanel {
+                            pref-clear-after-save <=> root.pref-clear-after-save;
+                            pref-start-minimized <=> root.pref-start-minimized;
+                            pref-overlay-enabled <=> root.pref-overlay-enabled;
+                            slint-attribution: root.slint-attribution;
+                            app-version: root.app-version;
+                            preferences-changed => { root.preferences-changed(); root.settings-has-unsaved = true; }
+                            overlay-enabled-changed(enabled) => { root.overlay-enabled-changed(enabled); }
+                            open-slint-website => { root.open-slint-website(); }
+                            open-github-website => { root.open-github-website(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Footer fixo (base)
+        footer := Rectangle {
+            y: parent.height - 44px;
+            width: parent.width;
+            height: 44px;
+
+            // Rounded cap keeps the footer fill inside the card's bottom corners.
+            Rectangle {
+                width: parent.width;
+                height: 44px;
+                background: Theme.surface-elevated;
+                border-radius: 10px;
+
+                Rectangle {
+                    width: parent.width;
+                    height: 34px;
+                    background: Theme.surface-elevated;
+                }
+            }
+
+            Rectangle {
+                y: 0; height: 1px; background: Theme.border; horizontal-stretch: 1;
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+                alignment: space-between;
+
+                // Link para GitHub
+                Rectangle {
+                    github-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: "GitHub";
+                        clicked => { root.open-github-website(); }
+                        mouse-cursor: pointer;
+                    }
+                    Text {
+                        text: "GitHub";
+                        color: github-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // Link "Feito com Slint"
+                Rectangle {
+                    slint-touch := TouchArea {
+                        clicked => { root.open-slint-website(); }
+                        mouse-cursor: pointer;
+                    }
+                    Text {
+                        text: root.slint-attribution;
+                        color: slint-touch.has-hover ? Theme.accent : Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: "Luna Stream " + root.app-version;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

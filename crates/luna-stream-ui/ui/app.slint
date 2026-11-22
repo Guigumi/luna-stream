@@ -2,7 +2,7 @@ import { Theme, LunaCard, PillBadge, FlatButton, FlatIconButton, CalendarPopup }
 import { UiMediaItem, UiDeviceOption } from "types.slint";
 import { HomeTab } from "home_tab.slint";
 import { GalleryTab } from "gallery_tab.slint";
-import { SettingsTab } from "settings_tab.slint";
+import { SettingsPopout } from "SettingsPopout.slint";
 
 export { UiMediaItem, UiDeviceOption }
 
@@ -15,7 +15,7 @@ export component AppWindow inherits Window {
     min-height: 540px;
     background: Theme.background;
 
-    // Estado de Navegação (0 = Home, 1 = Galeria, 2 = Ajustes)
+    // Estado de Navegação (0 = Home, 1 = Galeria)
     in-out property <int> active-tab: 0;
 
     // Conexão e Diagnóstico do Motor
@@ -63,22 +63,26 @@ export component AppWindow inherits Window {
     in-out property <int> pref-fps: 60;
     in-out property <string> pref-resolution: "native";
     in-out property <string> pref-format: "mp4";
-    in-out property <string> pref-quality: "high";
     in-out property <string> pref-audio-profile: "system";
     in-out property <bool> pref-audio-game: true;
     in-out property <bool> pref-audio-mic: true;
     in-out property <bool> pref-audio-call: true;
     in-out property <string> pref-output-device: "";
     in-out property <string> pref-mic-device: "";
+    in-out property <int> pref-output-device-index: 0;
+    in-out property <int> pref-mic-device-index: 0;
     in-out property <[UiDeviceOption]> audio-outputs: [];
     in-out property <[UiDeviceOption]> audio-inputs: [];
+    in-out property <[string]> audio-output-labels: [];
+    in-out property <[string]> audio-input-labels: [];
     in-out property <string> pref-replay-hotkey: "Alt + F8";
     in-out property <string> pref-record-hotkey: "Alt + F9";
     in-out property <bool> pref-clear-after-save: false;
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;
 
-    // Settings modal state
+    // Settings popout state
+    in-out property <bool> settings-popout-open: false;
     in-out property <bool> settings-has-unsaved: false;
     in-out property <bool> confirm-close-modal: false;
 
@@ -138,7 +142,7 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             if (root.capturing-replay-keybind || root.capturing-record-keybind) {
                 let for-rec = root.capturing-record-keybind;
-                root.key-pressed-for-capture(
+                root.key-pressed-for_capture(
                     for-rec,
                     event.text,
                     event.modifiers.alt,
@@ -258,14 +262,14 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // Navegação Principal pelas 3 Abas
+                    // Navegação principal
                     VerticalLayout {
                         spacing: 6px;
 
                         // Aba 0: Home
                         Rectangle {
                             height: 40px;
-                            border-radius: 6px;
+                            border-radius: 0;
                             background: root.active-tab == 0 ? Theme.surface-elevated :
                                         (home-touch.has-hover ? Theme.surface : transparent);
 
@@ -299,7 +303,7 @@ export component AppWindow inherits Window {
                         // Aba 1: Galeria
                         Rectangle {
                             height: 40px;
-                            border-radius: 6px;
+                            border-radius: 0;
                             background: root.active-tab == 1 ? Theme.surface-elevated :
                                         (gal-touch.has-hover ? Theme.surface : transparent);
 
@@ -333,42 +337,6 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // Aba 2: Ajustes
-                        Rectangle {
-                            height: 40px;
-                            border-radius: 6px;
-                            background: root.active-tab == 2 ? Theme.surface-elevated :
-                                        (set-touch.has-hover ? Theme.surface : transparent);
-
-                            if root.active-tab == 2 : Rectangle {
-                                x: 0px;
-                                width: 3px;
-                                height: parent.height;
-                                background: Theme.accent;
-                                border-radius: 2px;
-                            }
-
-                            set-touch := TouchArea {
-                                clicked => {
-                                    root.active-tab = 2;
-                                    root.refresh-audio-devices();
-                                }
-                                mouse-cursor: pointer;
-                            }
-
-                            HorizontalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                alignment: start;
-                                Text {
-                                    text: "Ajustes";
-                                    color: root.active-tab == 2 ? Theme.text-primary : Theme.text-secondary;
-                                    font-size: 13px;
-                                    font-weight: root.active-tab == 2 ? 700 : 500;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
                     }
 
                     // Espaçador flexível para manter a navegação no topo
@@ -377,25 +345,32 @@ export component AppWindow inherits Window {
                     // Gear Icon (bottom-left da sidebar)
                     HorizontalLayout {
                         horizontal-stretch: 1;
-                        alignment: end;
-                        padding-left: 6px;
+                        alignment: start;
+                        padding-left: 14px;
                         padding-bottom: 8px;
 
-                        TouchArea {
+                        Rectangle {
                             width: 36px;
                             height: 36px;
-                            accessible-role: button;
-                            accessible-label: "Configurações";
-                            clicked => {
-                                root.open-settings-modal();
-                            }
-                            mouse-cursor: pointer;
+                            border-radius: 6px;
+                            background: settings-touch.has-hover ? Theme.surface-hover : Theme.surface;
 
-                            Image {
-                                source: @image-url("../assets/gear.svg");
-                                width: 24px;
-                                height: 24px;
-                                image-fit: contain;
+                            settings-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                accessible-role: button;
+                                accessible-label: "Configurações";
+                                clicked => { root.settings-popout-open = true; root.refresh-audio-devices(); }
+                                mouse-cursor: pointer;
+
+                                settings-gear-icon := Image {
+                                    x: 9px;
+                                    y: 9px;
+                                    source: @image-url("../assets/gear.svg");
+                                    width: 18px;
+                                    height: 18px;
+                                    image-fit: contain;
+                                }
                             }
                         }
                     }
@@ -441,139 +416,167 @@ export component AppWindow inherits Window {
                 }
 
                 // Conteúdo da Aba Ativa
-                if root.active-tab == 0 : HomeTab {
-                    replay-active: root.replay-active;
-                    replay-progress: root.replay-progress;
-                    replay-buffer-label: root.replay-buffer-label;
-                    replay-ram-label: root.replay-ram-label;
-                    replay-hotkey-label: root.replay-hotkey-label;
-                    can-save-clip: root.can-save-clip;
-                    saving-clip: root.saving-clip;
-                    last-saved-label: root.last-saved-label;
-                    capturing-replay: root.capturing-replay-keybind;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    vertical-stretch: 1;
+                    clip: true;
 
-                    recording: root.recording;
-                    record-status-label: root.record-status-label;
-                    record-hotkey-label: root.record-hotkey-label;
-                    shared-session: root.shared-session;
-                    restart-hint: root.restart-hint;
-                    capturing-record: root.capturing-record-keybind;
+                    if root.active-tab == 0 : HomeTab {
+                        width: parent.width;
+                        height: parent.height;
+                        replay-active: root.replay-active;
+                        replay-progress: root.replay-progress;
+                        replay-buffer-label: root.replay-buffer-label;
+                        replay-ram-label: root.replay-ram-label;
+                        replay-hotkey-label: root.replay-hotkey-label;
+                        can-save-clip: root.can-save-clip;
+                        saving-clip: root.saving-clip;
+                        last-saved-label: root.last-saved-label;
+                        capturing-replay: root.capturing-replay-keybind;
 
-                    recent-items: root.recent-items;
+                        recording: root.recording;
+                        record-status-label: root.record-status-label;
+                        record-hotkey-label: root.record-hotkey-label;
+                        shared-session: root.shared-session;
+                        restart-hint: root.restart-hint;
+                        capturing-record: root.capturing-record-keybind;
 
-                    toggle-replay => { root.toggle-replay(); }
-                    save-clip => { root.save-clip(); }
-                    toggle-record => { root.toggle-record(); }
-                    start-capture-replay => {
-                        root.capturing-replay-keybind = true;
-                        root.capturing-record-keybind = false;
-                        focus-scope.focus();
-                        root.start-capture-replay-hotkey();
-                    }
-                    start-capture-record => {
-                        root.capturing-record-keybind = true;
-                        root.capturing-replay-keybind = false;
-                        focus-scope.focus();
-                        root.start-capture-record-hotkey();
-                    }
-                    cancel-capture => {
-                        root.capturing-replay-keybind = false;
-                        root.capturing-record-keybind = false;
-                        root.cancel-capture-hotkey();
-                    }
-                    open-media(p) => { root.open-media(p); }
-                    navigate-to-gallery => {
-                        root.active-tab = 1;
-                        root.refresh-gallery();
-                    }
-                }
+                        recent-items: root.recent-items;
 
-                if root.active-tab == 1 : GalleryTab {
-                    gallery-items: root.gallery-items;
-                    confirming-delete-path: root.confirming-delete-path;
-                    filter-kind <=> root.filter-kind;
-                    filter-format <=> root.filter-format;
-                    filter-date <=> root.filter-date;
-                    facet-years: root.facet-years;
-                    sort-field <=> root.sort-field;
-                    sort-order <=> root.sort-order;
-
-                    open-media(p) => { root.open-media(p); }
-                    request-delete-media(p) => { root.request-delete-media(p); }
-                    cancel-delete-media => { root.cancel-delete-media(); }
-                    confirm-delete-media(p) => { root.confirm-delete-media(p); }
-                    open-captures-dir => { root.open-captures-dir(); }
-                    filter-changed(k, f, d) => { root.filter-changed(k, f, d); }
-                    sort-changed(f, o) => { root.sort-changed(f, o); }
-                    refresh-gallery => { root.refresh-gallery(); }
-                }
-
-                if root.active-tab == 2 : SettingsTab {
-                    pref-replay-duration-secs <=> root.pref-replay-duration-secs;
-                    pref-bitrate-kbps <=> root.pref-bitrate-kbps;
-                    pref-fps <=> root.pref-fps;
-                    pref-resolution <=> root.pref-resolution;
-                    pref-format <=> root.pref-format;
-                    pref-audio-profile <=> root.pref-audio-profile;
-                    pref-audio-mic <=> root.pref-audio-mic;
-                    pref-output-device <=> root.pref-output-device;
-                    pref-mic-device <=> root.pref-mic-device;
-                    audio-outputs: root.audio-outputs;
-                    audio-inputs: root.audio-inputs;
-                    pref-replay-hotkey: root.pref-replay-hotkey;
-                    pref-record-hotkey: root.pref-record-hotkey;
-                    capturing-replay: root.capturing-replay-keybind;
-                    capturing-record: root.capturing-record-keybind;
-                    pref-clear-after-save <=> root.pref-clear-after-save;
-                    pref-start-minimized <=> root.pref-start-minimized;
-                    pref-overlay-enabled <=> root.pref-overlay-enabled;
-
-                    cap-max-ram-mb: root.cap-max-ram-mb;
-                    cap-min-bitrate-kbps: root.cap-min-bitrate-kbps;
-                    cap-max-bitrate-kbps: root.cap-max-bitrate-kbps;
-                    cap-min-fps: root.cap-min-fps;
-                    cap-max-fps: root.cap-max-fps;
-                    cap-max-replay-secs: root.cap-max-replay-secs;
-
-                    slint-attribution: root.slint-attribution;
-                    app-version: root.app-version;
-
-                    preferences-changed => { root.preferences-changed(); }
-                    overlay-enabled-changed(enabled) => { root.overlay-enabled-changed(enabled); }
-                    start-capture-replay => {
-                        root.capturing-replay-keybind = true;
-                        root.capturing-record-keybind = false;
-                        focus-scope.focus();
-                        root.start-capture-replay-hotkey();
-                    }
-                    start-capture-record => {
-                        root.capturing-record-keybind = true;
-                        root.capturing-replay-keybind = false;
-                        focus-scope.focus();
-                        root.start-capture-record-hotkey();
-                    }
-                    cancel-capture => {
-                        root.capturing-replay-keybind = false;
-                        root.capturing-record-keybind = false;
-                        root.cancel-capture-hotkey();
-                    }
-                    reset-default-hotkeys => { root.reset-default-hotkeys(); }
-                    open-slint-website => { root.open-slint-website(); }
-
-                    // Fechar modal (com popup de confirmação)
-                    open-github-website => { root.open-github-website(); }
-                    close-modal => {
-                        if (root.settings-has-unsaved) {
-                            root.confirm-close-modal = true;
-                        } else {
-                            root.active-tab = 0;
+                        toggle-replay => { root.toggle-replay(); }
+                        save-clip => { root.save-clip(); }
+                        toggle-record => { root.toggle-record(); }
+                        start-capture-replay => {
+                            root.capturing-replay-keybind = true;
+                            root.capturing-record-keybind = false;
+                            focus-scope.focus();
+                            root.start-capture-replay-hotkey();
                         }
+                        start-capture-record => {
+                            root.capturing-record-keybind = true;
+                            root.capturing-replay-keybind = false;
+                            focus-scope.focus();
+                            root.start-capture-record-hotkey();
+                        }
+                        cancel-capture => {
+                            root.capturing-replay-keybind = false;
+                            root.capturing-record-keybind = false;
+                            root.cancel-capture-hotkey();
+                        }
+                        open-media(p) => { root.open-media(p); }
+                        navigate-to-gallery => {
+                            root.active-tab = 1;
+                            root.refresh-gallery();
+                        }
+                    }
+
+                    if root.active-tab == 1 : GalleryTab {
+                        width: parent.width;
+                        height: parent.height;
+                        gallery-items: root.gallery-items;
+                        confirming-delete-path: root.confirming-delete-path;
+                        filter-kind <=> root.filter-kind;
+                        filter-format <=> root.filter-format;
+                        filter-date <=> root.filter-date;
+                        facet-years: root.facet-years;
+                        sort-field <=> root.sort-field;
+                        sort-order <=> root.sort-order;
+
+                        open-media(p) => { root.open-media(p); }
+                        request-delete-media(p) => { root.request-delete-media(p); }
+                        cancel-delete-media => { root.cancel-delete-media(); }
+                        confirm-delete-media(p) => { root.confirm-delete-media(p); }
+                        open-captures-dir => { root.open-captures-dir(); }
+                        filter-changed(k, f, d) => { root.filter-changed(k, f, d); }
+                        sort-changed(f, o) => { root.sort-changed(f, o); }
+                        refresh-gallery => { root.refresh-gallery(); }
                     }
                 }
             }
         }
 
-        // Popup de confirmação ao fechar o modal
+        // Settings Popout (modal interno)
+        if root.settings-popout-open : SettingsPopout {
+            // Vídeo
+            pref-replay-duration-secs <=> root.pref-replay-duration-secs;
+            pref-bitrate-kbps <=> root.pref-bitrate-kbps;
+            pref-fps <=> root.pref-fps;
+            pref-resolution <=> root.pref-resolution;
+            pref-format <=> root.pref-format;
+
+            // Áudio
+            pref-audio-profile <=> root.pref-audio-profile;
+            pref-audio-mic <=> root.pref-audio-mic;
+            pref-output-device <=> root.pref-output-device;
+            pref-mic-device <=> root.pref-mic-device;
+            pref-output-device-index <=> root.pref-output-device-index;
+            pref-mic-device-index <=> root.pref-mic-device-index;
+            audio-outputs: root.audio-outputs;
+            audio-inputs: root.audio-inputs;
+            audio-output-labels: root.audio-output-labels;
+            audio-input-labels: root.audio-input-labels;
+
+            // Atalhos
+            pref-replay-hotkey <=> root.pref-replay-hotkey;
+            pref-record-hotkey <=> root.pref-record-hotkey;
+            capturing-replay <=> root.capturing-replay-keybind;
+            capturing-record <=> root.capturing-record-keybind;
+
+            // Geral
+            pref-clear-after-save <=> root.pref-clear-after-save;
+            pref-start-minimized <=> root.pref-start-minimized;
+            pref-overlay-enabled <=> root.pref-overlay-enabled;
+
+            // Limites
+            cap-max-ram-mb: root.cap-max-ram-mb;
+            cap-min-bitrate-kbps: root.cap-min-bitrate-kbps;
+            cap-max-bitrate-kbps: root.cap-max-bitrate-kbps;
+            cap-min-fps: root.cap-min-fps;
+            cap-max-fps: root.cap-max-fps;
+            cap-max-replay-secs: root.cap-max-replay-secs;
+
+            // Metadados
+            slint-attribution: root.slint-attribution;
+            app-version: root.app-version;
+
+            // Estado de unsaved (two-way binding)
+            settings-has-unsaved <=> root.settings-has-unsaved;
+
+            // Callbacks
+            preferences-changed => { root.preferences-changed(); }
+            overlay-enabled-changed(enabled) => { root.overlay-enabled-changed(enabled); }
+            start-capture-replay => {
+                root.capturing-replay-keybind = true;
+                root.capturing-record-keybind = false;
+                focus-scope.focus();
+                root.start-capture-replay-hotkey();
+            }
+            start-capture-record => {
+                root.capturing-record-keybind = true;
+                root.capturing-replay-keybind = false;
+                focus-scope.focus();
+                root.start-capture-record-hotkey();
+            }
+            cancel-capture => {
+                root.capturing-replay-keybind = false;
+                root.capturing-record-keybind = false;
+                root.cancel-capture-hotkey();
+            }
+            reset-default-hotkeys => { root.reset-default-hotkeys(); }
+            open-slint-website => { root.open-slint-website(); }
+            open-github-website => { root.open-github-website(); }
+
+            // Fechar popout
+            close-requested => {
+                if (root.settings-has-unsaved) {
+                    root.confirm-close-modal = true;
+                } else {
+                    root.settings-popout-open = false;
+                }
+            }
+        }
+
+        // Must be after SettingsPopout so the discard confirmation receives input.
         if root.confirm-close-modal : Rectangle {
             x: 0;
             y: 0;
@@ -611,8 +614,9 @@ export component AppWindow inherits Window {
                             text: "Descartar";
                             primary: false;
                             clicked => {
-                                root.active-tab = 0;
+                                root.settings-popout-open = false;
                                 root.confirm-close-modal = false;
+                                root.settings-has-unsaved = false;
                             }
                         }
                         FlatButton {
@@ -620,8 +624,9 @@ export component AppWindow inherits Window {
                             primary: true;
                             clicked => {
                                 root.preferences-changed();
-                                root.active-tab = 0;
+                                root.settings-popout-open = false;
                                 root.confirm-close-modal = false;
+                                root.settings-has-unsaved = false;
                             }
                         }
                         FlatButton {
@@ -633,6 +638,11 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    open-settings-modal => {
+        root.settings-popout-open = true;
+        root.refresh-audio-devices();
     }
 }
 

@@ -1,14 +1,15 @@
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
-    AppWindow, apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
+    apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
     should_start_hidden,
     supervisor::{UiCommand, UiSnapshot},
+    AppWindow,
 };
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tokio::sync::mpsc;
 
 #[test]
@@ -120,6 +121,191 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
 }
 
 #[test]
+fn open_settings_popout_and_refreshes_audio_devices() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    let refreshed = Rc::new(AtomicBool::new(false));
+    let refreshed_callback = refreshed.clone();
+    app.on_refresh_audio_devices(move || {
+        refreshed_callback.store(true, Ordering::SeqCst);
+    });
+
+    app.invoke_open_settings_modal();
+
+    assert!(app.get_settings_popout_open());
+    assert!(refreshed.load(Ordering::SeqCst));
+}
+
+#[test]
+fn settings_header_is_above_scrollable_content() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_settings_popout_open(true);
+    app.window().set_size(slint::LogicalSize::new(920.0, 620.0));
+
+    let header =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "SettingsPopout::header")
+            .next()
+            .expect("header do popout de Ajustes não encontrado");
+    let content = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "SettingsPopout::content-area",
+    )
+    .next()
+    .expect("área rolável do popout de Ajustes não encontrada");
+
+    assert!(
+        header.absolute_position().y + header.size().height <= content.absolute_position().y,
+        "o conteúdo do popout deve começar abaixo do header"
+    );
+}
+
+#[test]
+fn settings_popout_fits_minimum_window() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_settings_popout_open(true);
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let card =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "SettingsPopout::card")
+            .next()
+            .expect("card do popout de Ajustes não encontrado");
+    let position = card.absolute_position();
+    let size = card.size();
+
+    assert!(position.x >= 0.0 && position.y >= 0.0);
+    assert!(position.x + size.width <= 820.0);
+    assert!(position.y + size.height <= 540.0);
+}
+
+#[test]
+fn settings_popout_tabs_do_not_overlap() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_settings_popout_open(true);
+    app.window().set_size(slint::LogicalSize::new(920.0, 620.0));
+
+    let ids = [
+        "SettingsPopout::tab-video",
+        "SettingsPopout::tab-audio",
+        "SettingsPopout::tab-hotkeys",
+        "SettingsPopout::tab-general",
+    ];
+    let tabs: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+                .next()
+                .unwrap_or_else(|| panic!("aba não encontrada: {id}"))
+        })
+        .collect();
+
+    for pair in tabs.windows(2) {
+        let left = pair[0].absolute_position().x + pair[0].size().width;
+        let right = pair[1].absolute_position().x;
+        assert!(
+            right > left,
+            "as abas devem ter espaço entre os alvos de clique"
+        );
+    }
+}
+
+#[test]
+fn settings_video_content_starts_close_to_heading() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_settings_popout_open(true);
+    app.window().set_size(slint::LogicalSize::new(920.0, 620.0));
+
+    let heading = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "SettingsVideoPanel::settings-section-title",
+    )
+    .next()
+    .expect("título do painel Vídeo não encontrado");
+    let first_row = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "SettingsVideoPanel::first-setting-row",
+    )
+    .next()
+    .expect("primeira opção do painel Vídeo não encontrada");
+
+    let gap = first_row.absolute_position().y - heading.absolute_position().y;
+    assert!(
+        gap < 80.0,
+        "espaço excessivo entre título e opções: {gap}px"
+    );
+}
+
+#[test]
+fn home_cards_have_outer_spacing_and_fit_minimum_window() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let find_card = |id| {
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+            .next()
+            .unwrap_or_else(|| panic!("card não encontrado: {id}"))
+    };
+    let replay = find_card("HomeTab::replay-card");
+    let recording = find_card("HomeTab::recording-card");
+    let recent = find_card("HomeTab::recent-captures-card");
+
+    let replay_pos = replay.absolute_position();
+    let replay_size = replay.size();
+    let recording_pos = recording.absolute_position();
+    let recent_pos = recent.absolute_position();
+    let recent_size = recent.size();
+
+    assert!(replay_pos.x >= 200.0, "a Home deve ter margem da sidebar");
+    assert!(
+        recording_pos.x - (replay_pos.x + replay_size.width) >= 12.0,
+        "os cards de Replay e Gravação devem ter espaço entre si"
+    );
+    assert!(
+        recent_pos.y > replay_pos.y + replay_size.height,
+        "Capturas Recentes deve ficar abaixo dos cards superiores"
+    );
+    assert!(
+        recent_pos.y + recent_size.height <= 540.0,
+        "o card de capturas recentes deve caber na janela mínima"
+    );
+}
+
+#[test]
+fn settings_gear_aligns_with_sidebar_navigation() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.window().set_size(slint::LogicalSize::new(920.0, 620.0));
+
+    let gear =
+        i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, "Configurações")
+            .next()
+            .expect("botão de Ajustes não encontrado");
+    let gear_position = gear.absolute_position();
+
+    assert!(
+        (gear_position.x - 30.0).abs() <= 1.0,
+        "o botão deve alinhar à coluna de texto da navegação (x=30), mas está em x={}",
+        gear_position.x
+    );
+
+    let icon = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "AppWindow::settings-gear-icon",
+    )
+    .next()
+    .expect("ícone da engrenagem não encontrado");
+    let icon_position = icon.absolute_position();
+    assert_eq!(icon.size().width, 18.0);
+    assert_eq!(icon.size().height, 18.0);
+    assert!((icon_position.x - gear_position.x - 9.0).abs() <= 1.0);
+    assert!((icon_position.y - gear.absolute_position().y - 9.0).abs() <= 1.0);
+}
+
+#[test]
 fn test_calendar_popup_filters_gallery() {
     i_slint_backend_testing::init_no_event_loop();
     let app = AppWindow::new().unwrap();
@@ -228,6 +414,59 @@ fn test_recent_items_capacity_and_dynamic_columns() {
     assert_eq!(calc_cols(2360.0), 6);
     // Largura mínima reduzida (ex: 400px): clamp inferior em 3 colunas
     assert_eq!(calc_cols(400.0), 3);
+}
+
+#[test]
+fn recent_home_cards_fit_three_items_in_minimum_window() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    let recent_items = (0..3)
+        .map(|i| luna_stream_ui::gallery::GalleryItem {
+            path: format!("/tmp/clip-{i}.mp4").into(),
+            file_name: format!("clip-{i}.mp4"),
+            kind: luna_stream_ui::gallery::MediaKind::Clip,
+            format: "mp4".into(),
+            year: 2026,
+            month: 11,
+            day: 8,
+            date_label: "08/11/2026".into(),
+            size_bytes: 1024,
+            size_label: "1 KB".into(),
+            duration_ms: 1000,
+            duration_label: "00:01".into(),
+            title: format!("Clip {i}"),
+            thumb_path: None,
+            probed: true,
+            sort_timestamp_ms: i as u128,
+        })
+        .collect();
+    apply_snapshot_to_window(
+        &app,
+        &UiSnapshot {
+            recent_items,
+            ..Default::default()
+        },
+    );
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let viewport = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "HomeTab::recent-items-viewport",
+    )
+    .next()
+    .expect("viewport de capturas recentes não encontrado");
+    let content = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "HomeTab::recent-items-layout",
+    )
+    .next()
+    .expect("conteúdo de capturas recentes não encontrado");
+    assert!(
+        content.size().width <= viewport.size().width,
+        "três cards devem caber sem corte: conteúdo={} viewport={}",
+        content.size().width,
+        viewport.size().width
+    );
 }
 
 #[test]
@@ -426,5 +665,74 @@ fn test_gallery_list_fits_minimum_window_with_many_items() {
         "a lista da galeria excede a largura da janela: {}px > {}px",
         list_pos.x + list_size.width,
         win_w
+    );
+}
+
+#[test]
+fn gallery_sorting_controls_are_above_results() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    apply_snapshot_to_window(
+        &app,
+        &UiSnapshot {
+            gallery_items: vec![GalleryItem {
+                path: "/tmp/clip.mp4".into(),
+                file_name: "clip.mp4".into(),
+                kind: MediaKind::Clip,
+                format: "mp4".into(),
+                year: 2026,
+                month: 11,
+                day: 19,
+                date_label: "19/11/2026".into(),
+                size_bytes: 1024,
+                size_label: "1 KB".into(),
+                duration_ms: 1_000,
+                duration_label: "00:01".into(),
+                title: "Clip".into(),
+                thumb_path: None,
+                probed: true,
+                sort_timestamp_ms: 1,
+            }],
+            ..Default::default()
+        },
+    );
+    app.set_active_tab(1);
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let sort = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "GalleryTab::sort-controls",
+    )
+    .next()
+    .expect("controles de ordenação não encontrados");
+    let list = i_slint_backend_testing::ElementHandle::find_by_element_type_name(&app, "ListView")
+        .next()
+        .expect("lista de resultados não encontrada");
+
+    assert!(
+        sort.absolute_position().y + sort.size().height <= list.absolute_position().y,
+        "ordenar deve ficar acima dos resultados"
+    );
+}
+
+#[test]
+fn gallery_sort_label_and_chips_share_vertical_center() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_active_tab(1);
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let center_y = |id: &str| {
+        let el = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+            .next()
+            .unwrap_or_else(|| panic!("elemento {id} não encontrado"));
+        el.absolute_position().y + el.size().height / 2.0
+    };
+
+    let label_y = center_y("GalleryTab::sort-label");
+    let chip_y = center_y("GalleryTab::recent-sort-chip");
+    assert!(
+        (label_y - chip_y).abs() <= 1.0,
+        "rótulo e chips devem estar no mesmo eixo vertical: rótulo={label_y} chip={chip_y}"
     );
 }

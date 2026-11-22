@@ -1,0 +1,207 @@
+import { Theme, LunaCard, NumericStepper, FlatSelect, FlatFilterChip } from "theme.slint";
+
+export component SettingsVideoPanel inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+
+    in-out property <int> pref-replay-duration-secs: 30;
+    in-out property <int> pref-bitrate-kbps: 12000;
+    in-out property <int> pref-fps: 60;
+    in-out property <string> pref-resolution: "native";
+    in-out property <string> pref-format: "mp4";
+
+    in-out property <int> cap-max-ram-mb: 8192;
+    in-out property <int> cap-min-bitrate-kbps: 1000;
+    in-out property <int> cap-max-bitrate-kbps: 100000;
+    in-out property <int> cap-min-fps: 15;
+    in-out property <int> cap-max-fps: 240;
+    in-out property <int> cap-max-replay-secs: 600;
+
+    callback preferences-changed();
+
+    LunaCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 16px;
+            alignment: start;
+
+            settings-section-title := Text {
+                text: "Vídeo e Codificação";
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 700;
+            }
+
+            // Duração do buffer de replay
+            first-setting-row := HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Duração do Buffer de Replay";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Janela contínua de memória para gravação retroativa.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                NumericStepper {
+                    width: 170px;
+                    value: root.pref-replay-duration-secs;
+                    min-value: 5;
+                    max-value: root.cap-max-replay-secs;
+                    step: 5;
+                    unit: "s";
+                    value-changed(val) => {
+                        root.pref-replay-duration-secs = val;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Bitrate em Kbps
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Taxa de Bits (Bitrate)";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Qualidade da imagem em Kbps (padrão: 12.000 Kbps).";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                NumericStepper {
+                    width: 170px;
+                    value: root.pref-bitrate-kbps;
+                    min-value: root.cap-min-bitrate-kbps;
+                    max-value: root.cap-max-bitrate-kbps;
+                    step: 1000;
+                    unit: "Kbps";
+                    value-changed(val) => {
+                        root.pref-bitrate-kbps = val;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Taxa de Quadros (FPS)
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Taxa de Quadros (FPS)";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Quadros por segundo da captura (15 a 240 fps).";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                NumericStepper {
+                    width: 170px;
+                    value: root.pref-fps;
+                    min-value: root.cap-min-fps;
+                    max-value: root.cap-max-fps;
+                    step: 15;
+                    unit: "fps";
+                    value-changed(val) => {
+                        root.pref-fps = val;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Resolução
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Resolução";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Dimensão de renderização do codificador.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                FlatSelect {
+                    width: min(150px, parent.width);
+                    accessible-label: "Resolução";
+                    options: ["Nativa", "1440p", "1080p", "720p"];
+                    selected-index: root.pref-resolution == "1440p" ? 1
+                                          : root.pref-resolution == "1080p" ? 2
+                                          : root.pref-resolution == "720p" ? 3
+                                          : 0;
+                    selected(index) => {
+                        root.pref-resolution = index == 1 ? "1440p"
+                                                : index == 2 ? "1080p"
+                                                : index == 3 ? "720p"
+                                                : "native";
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Formato de Container
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Formato de Arquivo";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "MP4 (máxima compatibilidade) ou MKV (tolerante a quedas).";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    FlatFilterChip {
+                        text: "MP4";
+                        selected: root.pref-format == "mp4";
+                        clicked => {
+                            root.pref-format = "mp4";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "MKV";
+                        selected: root.pref-format == "mkv";
+                        clicked => {
+                            root.pref-format = "mkv";
+                            root.preferences-changed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

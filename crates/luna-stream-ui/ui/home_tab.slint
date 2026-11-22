@@ -40,13 +40,13 @@ export component HomeTab inherits VerticalLayout {
         vertical-stretch: 0;
 
         // Card 1: Replay
-        LunaCard {
+        replay-card := LunaCard {
             horizontal-stretch: 1;
 
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
-                alignment: space-between;
+                alignment: start;
 
                 // Título e Status
                 HorizontalLayout {
@@ -163,13 +163,13 @@ export component HomeTab inherits VerticalLayout {
         }
 
         // Card 2: Gravação
-        LunaCard {
+        recording-card := LunaCard {
             horizontal-stretch: 1;
 
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
-                alignment: space-between;
+                alignment: start;
 
                 // Título e Status
                 HorizontalLayout {
@@ -278,7 +278,7 @@ export component HomeTab inherits VerticalLayout {
     }
 
     // Seção Inferior: Capturas Recentes
-    LunaCard {
+    recent-captures-card := LunaCard {
         vertical-stretch: 1;
         VerticalLayout {
             padding: 16px;
@@ -318,7 +318,7 @@ export component HomeTab inherits VerticalLayout {
                 }
             }
 
-            if root.recent-items.length > 0 : Flickable {
+            if root.recent-items.length > 0 : recent-items-viewport := Flickable {
                 horizontal-stretch: 1;
                 height: 185px;
                 content-width: recent-items-layout.preferred-width;
@@ -330,7 +330,9 @@ export component HomeTab inherits VerticalLayout {
 
                     for idx in root.recent-items.length : Rectangle {
                         property <UiMediaItem> item: root.recent-items[idx];
-                        width: 220px;
+                        width: (root.width - 92px) / 3 < 220px
+                            ? (root.width - 92px) / 3
+                            : 220px;
                         height: 185px;
                         background: Theme.surface-elevated;
                         border-radius: 6px;
@@ -347,9 +349,9 @@ export component HomeTab inherits VerticalLayout {
                         spacing: 6px;
                         alignment: space-between;
 
-                        // Preview da miniatura 16:9 (204px x 115px)
+                        // Keep the preview 16:9 as cards shrink on narrow windows.
                         Rectangle {
-                            height: 115px;
+                            height: (parent.width - 16px) * 9 / 16;
                             background: #0D0D0D;
                             border-radius: 4px;
                             clip: true;

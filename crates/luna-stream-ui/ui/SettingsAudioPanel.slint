@@ -1,0 +1,160 @@
+import { Theme, LunaCard, FlatButton, FlatFilterChip, FlatSelect } from "theme.slint";
+import { UiDeviceOption } from "types.slint";
+
+export component SettingsAudioPanel inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+
+    in-out property <string> pref-audio-profile: "system";
+    in-out property <bool> pref-audio-mic: true;
+    in-out property <string> pref-output-device: "";
+    in-out property <string> pref-mic-device: "";
+    in-out property <int> pref-output-device-index: 0;
+    in-out property <int> pref-mic-device-index: 0;
+    in-out property <[UiDeviceOption]> audio-outputs: [];
+    in-out property <[UiDeviceOption]> audio-inputs: [];
+    in-out property <[string]> audio-output-labels: [];
+    in-out property <[string]> audio-input-labels: [];
+
+    callback preferences-changed();
+
+    LunaCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 16px;
+            alignment: start;
+
+            Text {
+                text: "Captura de Áudio";
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 700;
+            }
+
+            // Modo / Perfil de Áudio
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Modo de Gravação de Áudio";
+                            color: Theme.text-primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.pref-audio-profile == "game_only"
+                                ? "Somente jogo: áudio do jogo isolado via PipeWire (sem mic, sem call)."
+                                : "Áudio do sistema: mistura jogo, chamadas, saída geral e microfone.";
+                            color: root.pref-audio-profile == "game_only" ? Theme.accent-hover : Theme.text-secondary;
+                            font-size: 11px;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FlatFilterChip {
+                            text: "Somente jogo";
+                            selected: root.pref-audio-profile == "game_only";
+                            clicked => {
+                                root.pref-audio-profile = "game_only";
+                                root.preferences-changed();
+                            }
+                        }
+                        FlatFilterChip {
+                            text: "Áudio do sistema";
+                            selected: root.pref-audio-profile == "system";
+                            clicked => {
+                                root.pref-audio-profile = "system";
+                                root.preferences-changed();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Microfone (desabilitado quando 'Somente jogo')
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Microfone";
+                        color: root.pref-audio-profile == "game_only" ? Theme.text-muted : Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.pref-audio-profile == "game_only"
+                            ? "Desativado automaticamente no perfil Somente jogo."
+                            : "Incluir voz do microfone nas capturas e replays.";
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                    }
+                }
+                FlatButton {
+                    text: root.pref-audio-profile == "game_only"
+                        ? "Bloqueado"
+                        : (root.pref-audio-mic ? "Desativar microfone" : "Ativar microfone");
+                    primary: root.pref-audio-profile != "game_only" && !root.pref-audio-mic;
+                    danger: root.pref-audio-profile != "game_only" && root.pref-audio-mic;
+                    disabled: root.pref-audio-profile == "game_only";
+                    custom-height: 32px;
+                    clicked => {
+                        root.pref-audio-mic = !root.pref-audio-mic;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Dispositivo de Saída (Fone)
+            if root.pref-audio-profile != "game_only" : VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Dispositivo de Saída (Fone / Alto-falante)";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+                FlatSelect {
+                    width: min(300px, parent.width);
+                    accessible-label: "Dispositivo de saída";
+                    options: root.audio-output-labels;
+                    has-all-option: true;
+                    all-label: "Padrão do Sistema";
+                    selected-index: root.pref-output-device-index;
+                    selected(index) => {
+                        root.pref-output-device-index = index;
+                        root.pref-output-device = index == 0 ? "" : root.audio-outputs[index - 1].id;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            // Dispositivo de Microfone
+            if root.pref-audio-profile != "game_only" && root.pref-audio-mic : VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Dispositivo de Microfone";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+                FlatSelect {
+                    width: min(300px, parent.width);
+                    accessible-label: "Dispositivo de microfone";
+                    options: root.audio-input-labels;
+                    has-all-option: true;
+                    all-label: "Padrão do Sistema";
+                    selected-index: root.pref-mic-device-index;
+                    selected(index) => {
+                        root.pref-mic-device-index = index;
+                        root.pref-mic-device = index == 0 ? "" : root.audio-inputs[index - 1].id;
+                        root.preferences-changed();
+                    }
+                }
+            }
+        }
+    }
+}
