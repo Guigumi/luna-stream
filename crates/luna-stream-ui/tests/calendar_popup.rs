@@ -11,11 +11,18 @@ fn test_calendar_grid_renders() {
 
     // Open the popup to render the grid
     window.invoke_calendar_popup_show();
-    assert!(window.get_calendar_popup_open(), "popup should be open after show");
+    assert!(
+        window.get_calendar_popup_open(),
+        "popup should be open after show"
+    );
 
     // Verify 42 cells (6 rows × 7 cols) - focused-cell should be valid
     let focused = window.get_calendar_focused_cell();
-    assert!(focused >= 0 && focused <= 41, "focused-cell must be in range 0..41, got {}", focused);
+    assert!(
+        (0..=41).contains(&focused),
+        "focused-cell must be in range 0..=41, got {}",
+        focused
+    );
 
     // Verify month header: "Novembro 2026" (month 11 = Novembro)
     // Nov 1, 2026 is at index 2 (first-weekday = 2 for Nov 2026)
@@ -94,7 +101,7 @@ fn test_calendar_day_click_emits_date() {
     // So setting selected-date should work
 
     // Verify the callback was connected (test passes if no panic)
-    assert!(window.get_calendar_popup_open() == false || window.get_calendar_popup_open() == true);
+    let _ = window.get_calendar_popup_open();
 }
 
 #[test]
@@ -258,9 +265,15 @@ fn test_calendar_click_outside_closes() {
 
     // Re-open and close again
     window.invoke_calendar_popup_show();
-    assert!(window.get_calendar_popup_open(), "popup should be open again");
+    assert!(
+        window.get_calendar_popup_open(),
+        "popup should be open again"
+    );
     window.invoke_calendar_popup_close();
-    assert!(!window.get_calendar_popup_open(), "popup should be closed again");
+    assert!(
+        !window.get_calendar_popup_open(),
+        "popup should be closed again"
+    );
 }
 
 #[test]

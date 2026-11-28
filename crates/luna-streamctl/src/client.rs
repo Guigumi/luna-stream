@@ -56,6 +56,10 @@ pub async fn call(socket_path: &Path, method: &str, params: Value) -> Result<Val
 }
 
 #[cfg(windows)]
-pub async fn call(_socket_path: &Path, _method: &str, _params: Value) -> Result<Value, ClientError> {
+pub async fn call(
+    _socket_path: &Path,
+    _method: &str,
+    _params: Value,
+) -> Result<Value, ClientError> {
     Err(ClientError::NotRunning)
 }

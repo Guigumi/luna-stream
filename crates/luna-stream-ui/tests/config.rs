@@ -161,4 +161,3 @@ fn test_overlay_enabled_default_and_roundtrip() {
     let loaded: UiPreferences = serde_json::from_str(legacy_json).unwrap();
     assert!(loaded.overlay_enabled);
 }
-

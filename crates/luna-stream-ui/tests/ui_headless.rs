@@ -1,15 +1,14 @@
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
-    apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
+    AppWindow, apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
     should_start_hidden,
     supervisor::{UiCommand, UiSnapshot},
-    AppWindow,
 };
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
 
 #[test]
@@ -616,7 +615,7 @@ fn test_gallery_list_fits_minimum_window_with_many_items() {
     let items: Vec<GalleryItem> = (0..60)
         .map(|i| GalleryItem {
             path: format!("/tmp/clip-{i}.mp4").into(),
-            file_name: format!("clip-{i}.mp4").into(),
+            file_name: format!("clip-{i}.mp4"),
             kind: MediaKind::Clip,
             format: "mp4".into(),
             year: 2026,
@@ -627,7 +626,7 @@ fn test_gallery_list_fits_minimum_window_with_many_items() {
             size_label: "1 MB".into(),
             duration_ms: 30000,
             duration_label: "00:30".into(),
-            title: format!("Clip {i}").into(),
+            title: format!("Clip {i}"),
             thumb_path: None,
             probed: true,
             sort_timestamp_ms: 1000 + i as u128,

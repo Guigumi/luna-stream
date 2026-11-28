@@ -9,7 +9,7 @@ use clap::Parser;
 use luna_stream_ui::config::UiPreferences;
 use luna_stream_ui::gallery::{GalleryFilter, GallerySortField, MediaKind, SortOrder};
 use luna_stream_ui::keybind;
-use luna_stream_ui::overlay::{spawn_overlay_controller, OverlayEvent, OverlayKind};
+use luna_stream_ui::overlay::{OverlayEvent, OverlayKind, spawn_overlay_controller};
 use luna_stream_ui::single_instance::{InstanceRole, UiIncomingEvent, acquire_or_notify};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, run_supervisor,
@@ -100,9 +100,9 @@ fn main() -> ExitCode {
     let tray_available = tray.is_some();
 
     // Carrega ícone para overlay
-    let icon_png = std::fs::read(
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon.png")
-    ).unwrap_or_default();
+    let icon_png =
+        std::fs::read(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon.png"))
+            .unwrap_or_default();
 
     // Spawn do OverlayController
     let overlay_sender = spawn_overlay_controller(icon_png, true);
@@ -120,7 +120,8 @@ fn main() -> ExitCode {
                     // Dispara overlay via supervisor (exibe notificação na UI + refresh da galeria se clipe)
                     let _ = tx_for_incoming.send(UiCommand::OverlayEvent(event.clone()));
                     // Mantém envio ao stub do controller (compatibilidade futura com Wayland layer-shell)
-                    let _ = overlay_sender_for_socket.send(luna_stream_ui::overlay::OverlayCommand::Show(event));
+                    let _ = overlay_sender_for_socket
+                        .send(luna_stream_ui::overlay::OverlayCommand::Show(event));
                 }
             }
         }
@@ -289,7 +290,7 @@ fn main() -> ExitCode {
             } else {
                 let parts: Vec<&str> = date.split('-').collect();
                 (
-                    parts.get(0).and_then(|s| s.parse().ok()),
+                    parts.first().and_then(|s| s.parse().ok()),
                     parts.get(1).and_then(|s| s.parse().ok()),
                     parts.get(2).and_then(|s| s.parse().ok()),
                 )
@@ -308,7 +309,11 @@ fn main() -> ExitCode {
                 year,
                 month,
                 day,
-                date: if date.is_empty() { None } else { Some(date.to_string()) },
+                date: if date.is_empty() {
+                    None
+                } else {
+                    Some(date.to_string())
+                },
             };
             let _ = tx.send(UiCommand::UpdateGalleryFilter(filter));
         });
@@ -507,7 +512,8 @@ fn main() -> ExitCode {
             std::io::stderr().flush().ok();
 
             // Mantém envio ao stub do controller (compatibilidade futura com Wayland layer-shell)
-            let _ = overlay_sender_for_callback.send(luna_stream_ui::overlay::OverlayCommand::Show(event));
+            let _ = overlay_sender_for_callback
+                .send(luna_stream_ui::overlay::OverlayCommand::Show(event));
         }),
     };
 

@@ -10,9 +10,15 @@ use crate::replay_buffer::TrackId;
 #[derive(Debug, Clone)]
 pub enum VideoSource {
     #[cfg(unix)]
-    PipeWire { fd: RawFd, node_id: u32 },
+    PipeWire {
+        fd: RawFd,
+        node_id: u32,
+    },
     #[cfg(windows)]
-    PipeWire { handle: usize, node_id: u32 },
+    PipeWire {
+        handle: usize,
+        node_id: u32,
+    },
     Test,
 }
 

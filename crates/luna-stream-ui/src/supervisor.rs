@@ -312,10 +312,10 @@ pub async fn run_supervisor(
                     UiCommand::SaveClip => {
                         // Cooldown de 1s entre clipes para evitar salvamentos em sequência rápida
                         let now = Instant::now();
-                        if let Some(last) = last_clip_at {
-                            if now.duration_since(last) < Duration::from_secs(1) {
-                                break;
-                            }
+                        if let Some(last) = last_clip_at
+                            && now.duration_since(last) < Duration::from_secs(1)
+                        {
+                            break;
                         }
 
                         let mut overlay_event: Option<OverlayEvent> = None;
@@ -363,10 +363,10 @@ pub async fn run_supervisor(
                         );
                         // Cooldown de 1s entre clipes (evita duplo clique via atalho)
                         let now = Instant::now();
-                        if let Some(last) = last_clip_at {
-                            if now.duration_since(last) < Duration::from_secs(1) {
-                                break;
-                            }
+                        if let Some(last) = last_clip_at
+                            && now.duration_since(last) < Duration::from_secs(1)
+                        {
+                            break;
                         }
 
                         // Overlay recebido via socket IPC (atalho global, outro processo, etc.)

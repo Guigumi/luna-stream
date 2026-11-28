@@ -334,7 +334,10 @@ pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
 /// A renderização do frame já está implementada em `render_overlay_frame`.
 /// Esta função retorna um sender que pode ser usado para enviar eventos de overlay.
 /// Em ambientes sem Wayland/layer-shell, opera em modo no-op.
-pub fn spawn_overlay_controller(_icon_png: Vec<u8>, _overlay_enabled: bool) -> calloop::channel::Sender<OverlayCommand> {
+pub fn spawn_overlay_controller(
+    _icon_png: Vec<u8>,
+    _overlay_enabled: bool,
+) -> calloop::channel::Sender<OverlayCommand> {
     let (sender, _channel) = calloop::channel::channel();
     sender
 }

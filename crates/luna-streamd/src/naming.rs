@@ -83,8 +83,7 @@ pub fn check_free_space(path: &Path, min_bytes: u64) -> Result<(), ErrorCode> {
         }
     }
 
-    let stat =
-        statvfs(&check_target).map_err(|_| ErrorCode::OutputNotWritable)?;
+    let stat = statvfs(&check_target).map_err(|_| ErrorCode::OutputNotWritable)?;
 
     let fragment_size = stat.fragment_size() as u64;
     let available_blocks = stat.blocks_available() as u64;

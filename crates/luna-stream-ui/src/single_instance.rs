@@ -95,7 +95,10 @@ pub async fn acquire_or_notify(
                         let _ = tx.send(UiIncomingEvent::ShowWindow);
                     } else if let Some(json_str) = trimmed.strip_prefix("overlay:") {
                         if let Ok(event) = serde_json::from_str::<OverlayEvent>(json_str) {
-                            eprintln!("[OVERLAY_SOCKET] recebido: kind={:?} title={}", event.kind, event.title);
+                            eprintln!(
+                                "[OVERLAY_SOCKET] recebido: kind={:?} title={}",
+                                event.kind, event.title
+                            );
                             std::io::stderr().flush().ok();
                             let _ = tx.send(UiIncomingEvent::Overlay(event));
                         } else {

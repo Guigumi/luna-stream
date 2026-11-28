@@ -16,7 +16,9 @@ impl PortalSession {
     }
 }
 
-pub async fn open_screen(_store: &crate::token_store::TokenStore) -> Result<PortalSession, RpcError> {
+pub async fn open_screen(
+    _store: &crate::token_store::TokenStore,
+) -> Result<PortalSession, RpcError> {
     Err(RpcError::new(
         ErrorCode::Internal as i32,
         "Captura de tela via portal não implementada no Windows (marco W2)".to_string(),

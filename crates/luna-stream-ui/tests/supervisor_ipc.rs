@@ -351,17 +351,7 @@ fn test_filter_date_parsing() {
     assert_eq!(filter.date, Some("2026-11-08".to_string()));
 
     // Test empty string -> all None
-    let date_str = "";
-    let (year, month, day) = if date_str.is_empty() {
-        (None, None, None)
-    } else {
-        let parts: Vec<&str> = date_str.split('-').collect();
-        (
-            parts[0].parse().ok(),
-            parts[1].parse().ok(),
-            parts[2].parse().ok(),
-        )
-    };
+    let (year, month, day) = (None, None, None);
     assert_eq!(year, None);
     assert_eq!(month, None);
     assert_eq!(day, None);
@@ -372,7 +362,7 @@ fn test_filter_date_parsing() {
         year,
         month,
         day,
-        date: if date_str.is_empty() { None } else { Some(date_str.to_string()) },
+        date: None,
     };
     assert_eq!(filter.year, None);
     assert_eq!(filter.month, None);
@@ -499,7 +489,9 @@ async fn test_supervisor_syncs_filter_date() {
             *guard = snap;
         }),
         on_show_window: Box::new(|| {}),
-        on_quit: Box::new(move || { quit_ref.store(true, Ordering::SeqCst); }),
+        on_quit: Box::new(move || {
+            quit_ref.store(true, Ordering::SeqCst);
+        }),
         on_overlay: Box::new(move |_event| {}),
     };
 
@@ -573,5 +565,3 @@ async fn test_supervisor_syncs_filter_date() {
     server_task.abort();
     sup_task.abort();
 }
-
-

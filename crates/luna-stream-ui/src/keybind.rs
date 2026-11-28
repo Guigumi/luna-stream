@@ -70,10 +70,10 @@ fn map_slint_key_name(text: &str) -> Option<KeyInterpretation> {
 
         // Modificadores puros do Slint (\u{0010}..\u{0018}) e identificadores textuais
         "\u{0010}" | "\u{0015}" | "Shift" | "Shift_L" | "Shift_R" | "ShiftL" | "ShiftR"
-        | "\u{0011}" | "\u{0016}" | "Control" | "Control_L" | "Control_R" | "ControlL" | "ControlR"
-        | "\u{0012}" | "\u{0013}" | "Alt" | "Alt_L" | "Alt_R" | "AltL" | "AltR" | "AltGr" | "Mode_switch"
-        | "\u{0014}" | "CapsLock"
-        | "\u{0017}" | "\u{0018}" | "Meta" | "Super" | "Meta_L" | "Meta_R" | "Super_L" | "Super_R" => {
+        | "\u{0011}" | "\u{0016}" | "Control" | "Control_L" | "Control_R" | "ControlL"
+        | "ControlR" | "\u{0012}" | "\u{0013}" | "Alt" | "Alt_L" | "Alt_R" | "AltL" | "AltR"
+        | "AltGr" | "Mode_switch" | "\u{0014}" | "CapsLock" | "\u{0017}" | "\u{0018}" | "Meta"
+        | "Super" | "Meta_L" | "Meta_R" | "Super_L" | "Super_R" => {
             Some(KeyInterpretation::ModifierOnly)
         }
 
