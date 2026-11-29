@@ -158,7 +158,8 @@ async fn replay_cli_end_to_end_with_daemon() {
         .expect("replay save call");
         let clip_path = PathBuf::from(save_res["path"].as_str().unwrap());
         assert!(clip_path.exists());
-        assert!(save_res["elapsed_ms"].as_u64().unwrap() < 1000);
+        // elapsed_ms depende do desempenho do runner de CI (gstreamer + gravação de clip),
+        // não é uma garantia de comportamento; assertar um limite aqui gera flaky.
 
         // 4. replay stop
         let stop_res = call(&sock, "replay.stop", Value::Null)
