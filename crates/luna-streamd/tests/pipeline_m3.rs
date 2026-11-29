@@ -18,21 +18,8 @@ fn test_encoder() -> EncoderInfo {
     }
 }
 
-/// Pula testes de pipeline em ambientes de CI (ex: GitHub Actions), onde
-/// não há codecs de áudio AAC (fdkaacenc/avenc_aac) instalados.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("pipeline_m3: pulando no CI (sem codecs AAC instalados)");
-    }
-}
-
 #[tokio::test]
 async fn generates_fmp4_with_obs_audio_layout() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("obs_fmp4.mp4");
@@ -99,10 +86,6 @@ async fn generates_fmp4_with_obs_audio_layout() {
 
 #[tokio::test]
 async fn omits_separate_tracks_when_disabled() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("single_mix.mp4");

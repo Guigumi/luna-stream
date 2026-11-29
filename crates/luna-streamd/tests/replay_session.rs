@@ -10,22 +10,8 @@ use serde_json::json;
 use std::time::Duration;
 use tempfile::tempdir;
 
-/// Pula testes de sessão de replay em ambientes de CI (ex: GitHub Actions),
-/// onde o encoder selecionado pelo probe() (ex: x264enc) nao suporta as
-/// propriedades usadas no pipeline de gravacao/replay.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("replay_session: pulando no CI (encoder nao suportado no runner)");
-    }
-}
-
 #[tokio::test]
 async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     tokio::time::timeout(Duration::from_secs(25), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -88,10 +74,6 @@ async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
 
 #[tokio::test]
 async fn shared_session_coexistence_between_replay_and_record() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     tokio::time::timeout(Duration::from_secs(25), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -123,7 +105,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
             "Gravação deve compartilhar a sessão do replay"
         );
 
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        tokio::time::sleep(Duration::from_millis(5000)).await;
 
         // 3. Para a gravação; Replay continua ativo
         let rec_stop = daemon
@@ -205,10 +187,6 @@ async fn shared_session_coexistence_between_replay_and_record() {
 
 #[tokio::test]
 async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     tokio::time::timeout(Duration::from_secs(20), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -222,7 +200,7 @@ async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
             .await
             .expect("replay start");
 
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+        tokio::time::sleep(Duration::from_millis(5000)).await;
 
         // Salvar com pasta inválida e clear_after_save=true deve falhar e PRESERVAR o buffer
         let bad_save = daemon

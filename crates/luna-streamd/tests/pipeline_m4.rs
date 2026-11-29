@@ -14,21 +14,8 @@ fn sw_enc() -> EncoderInfo {
     }
 }
 
-/// Pula testes de pipeline em ambientes de CI (ex: GitHub Actions), onde
-/// não há codecs de áudio AAC (fdkaacenc/avenc_aac) instalados.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("pipeline_m4: pulando no CI (sem codecs AAC instalados)");
-    }
-}
-
 #[test]
 fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     gst::init().unwrap();
     let audio = AudioConfig {
         mode: SystemAudioMode::Isolated,

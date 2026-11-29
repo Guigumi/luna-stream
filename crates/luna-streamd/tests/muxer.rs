@@ -21,21 +21,8 @@ fn sw_enc() -> EncoderInfo {
     }
 }
 
-/// Pula testes de muxer em ambientes de CI (ex: GitHub Actions), onde não
-/// há codecs de áudio AAC (fdkaacenc/avenc_aac) instalados.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("muxer: pulando no CI (sem codecs AAC instalados)");
-    }
-}
-
 #[tokio::test]
 async fn test_write_clip_offline_under_one_second() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     tokio::time::timeout(Duration::from_secs(20), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -191,10 +178,6 @@ async fn test_write_clip_offline_with_empty_track_does_not_hang() {
 
 #[tokio::test]
 async fn test_live_record_muxer_lifecycle() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     tokio::time::timeout(Duration::from_secs(20), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();

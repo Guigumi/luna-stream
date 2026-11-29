@@ -106,16 +106,6 @@ fn cli_parses_replay_status_and_stop() {
 
 #[tokio::test]
 async fn replay_cli_end_to_end_with_daemon() {
-    // Pula em ambientes de CI (ex: GitHub Actions), onde não há suporte a
-    // pipeline GStreamer completo (sem hardware de vídeo/áudio/encoder).
-    // O teste continua rodando localmente para desenvolvedores.
-    if std::env::var("CI").is_ok() {
-        eprintln!(
-            "replay_cli_end_to_end_with_daemon: pulando no CI (sem pipeline GStreamer completo)"
-        );
-        return;
-    }
-
     tokio::time::timeout(Duration::from_secs(20), async {
         gstreamer::init().unwrap();
         let dir = tempdir().unwrap();

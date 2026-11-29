@@ -9,15 +9,6 @@ use tempfile::tempdir;
 
 #[tokio::test]
 async fn test_record_status_lifecycle() {
-    // Pula em ambientes de CI (ex: GitHub Actions), onde o encoder
-    // selecionado pelo probe() (ex: x264enc) nao suporta as propriedades
-    // usadas no pipeline de gravacao.
-    // O teste continua rodando localmente para desenvolvedores.
-    if std::env::var("CI").is_ok() {
-        eprintln!("test_record_status_lifecycle: pulando no CI (encoder nao suportado no runner)");
-        return;
-    }
-
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("status_test.mp4");

@@ -180,8 +180,9 @@ fn video_encoder_part(enc: &EncoderInfo, fps: u32, video: &VideoRecordConfig) ->
             let rate_ctl = if let Some(kbps) = video.bitrate_kbps {
                 format!("bitrate={kbps}")
             } else {
-                let qp = preset_qp(video.quality);
-                format!("crf={qp}")
+                // x264enc nao suporta a propriedade "crf"; usa bitrate fixo em vez disso
+                let kbps = preset_bitrate_kbps(video.quality);
+                format!("bitrate={kbps}")
             };
             format!(
                 "{scale_cap} ! x264enc tune=zerolatency speed-preset=veryfast {rate_ctl} key-int-max={gop}"

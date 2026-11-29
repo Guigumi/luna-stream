@@ -6,21 +6,8 @@ use std::process::Command;
 use std::time::Duration;
 use tempfile::tempdir;
 
-/// Pula testes de shutdown em ambientes de CI (ex: GitHub Actions), onde
-/// nao ha codecs de audio AAC nem suporte confiavel a openh264enc.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("shutdown: pulando no CI (sem codecs AAC/openh264enc confiaveis)");
-    }
-}
-
 #[tokio::test]
 async fn sigterm_finalizes_recording() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
-        return;
-    }
     gstreamer::init().expect("gst init");
     let dir = tempdir().unwrap();
     let runtime_dir = dir.path().to_path_buf();
