@@ -31,7 +31,6 @@ pub enum UiIncomingEvent {
 
 pub struct SingleInstanceGuard {
     sock_path: PathBuf,
-    #[allow(dead_code)]
     abort_handle: Option<AbortHandle>,
 }
 
