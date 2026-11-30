@@ -69,6 +69,28 @@ fn sanitize_with_caps_clamps_bitrate_fps_and_duration_to_ram_budget() {
 }
 
 #[test]
+fn sanitize_with_caps_tolerates_hard_cap_below_minimum() {
+    // Daemon pode reportar max_replay_secs < 5 via socket; antes panilicava no clamp(5, cap)
+    let caps = SystemCapabilitiesResult {
+        max_replay_secs: 0,
+        ..SystemCapabilitiesResult {
+            total_ram_mb: 16_384,
+            max_buffer_ram_mb: 4_096,
+            encoder_kind: Some(EncoderKind::Hardware),
+            max_bitrate_kbps: 80_000,
+            min_bitrate_kbps: 1_000,
+            min_fps: 15,
+            max_fps: 240,
+            max_replay_secs: 600,
+        }
+    };
+
+    let prefs = UiPreferences::default();
+    let sanitized = prefs.sanitize_with_caps(&caps);
+    assert!(sanitized.replay_duration_secs >= 5);
+}
+
+#[test]
 fn audio_profile_game_only_isolates_and_ignores_mic_and_output() {
     let prefs = UiPreferences {
         audio_profile: AudioCaptureProfile::GameOnly,

@@ -69,6 +69,24 @@ pub enum UiCommand {
 /// Limite de itens recentes exibidos na aba Home.
 pub const RECENT_ITEMS_CAPACITY: usize = 6;
 
+/// Timeout de toda chamada RPC feita pelo supervisor: se o daemon aceitar a
+/// conexão mas não responder, a UI não trava indefinidamente.
+const RPC_CALL_TIMEOUT: Duration = Duration::from_secs(3);
+
+async fn call_poll(
+    socket_path: &Path,
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, ClientError> {
+    match tokio::time::timeout(RPC_CALL_TIMEOUT, call(socket_path, method, params)).await {
+        Ok(res) => res,
+        Err(_) => Err(ClientError::Io(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "timeout aguardando resposta do daemon",
+        ))),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UiSnapshot {
     pub daemon_connected: bool,
@@ -266,7 +284,7 @@ pub async fn run_supervisor(
                     UiCommand::ToggleReplay => {
                         let mut overlay_event: Option<OverlayEvent> = None;
                         if snapshot.replay_active {
-                            match call(&cfg.socket_path, methods::REPLAY_STOP, serde_json::Value::Null).await {
+                            match call_poll(&cfg.socket_path, methods::REPLAY_STOP, serde_json::Value::Null).await {
                                 Ok(_) => {
                                     snapshot.replay_active = false;
                                     snapshot.can_save_clip = false;
@@ -283,7 +301,7 @@ pub async fn run_supervisor(
                             }
                         } else {
                             let params = serde_json::to_value(prefs.to_replay_start_params()).unwrap_or_default();
-                            match call(&cfg.socket_path, methods::REPLAY_START, params).await {
+                            match call_poll(&cfg.socket_path, methods::REPLAY_START, params).await {
                                 Ok(res) => {
                                     snapshot.replay_active = true;
                                     snapshot.error_banner.clear();
@@ -315,7 +333,8 @@ pub async fn run_supervisor(
                         if let Some(last) = last_clip_at
                             && now.duration_since(last) < Duration::from_secs(1)
                         {
-                            break;
+                            // Cooldown: ignora só este comando, sem encerrar o loop do supervisor
+                            continue;
                         }
 
                         let mut overlay_event: Option<OverlayEvent> = None;
@@ -324,7 +343,7 @@ pub async fn run_supervisor(
                             (callbacks.on_snapshot)(snapshot.clone());
 
                             let params = serde_json::to_value(prefs.to_replay_save_params()).unwrap_or_default();
-                            match call(&cfg.socket_path, methods::REPLAY_SAVE, params).await {
+                            match call_poll(&cfg.socket_path, methods::REPLAY_SAVE, params).await {
                                 Ok(res) => {
                                     if let Some(p) = res.get("path").and_then(|v| v.as_str()) {
                                         let file_name = Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or("clipe");
@@ -366,7 +385,8 @@ pub async fn run_supervisor(
                         if let Some(last) = last_clip_at
                             && now.duration_since(last) < Duration::from_secs(1)
                         {
-                            break;
+                            // Cooldown: ignora só este comando, sem encerrar o loop do supervisor
+                            continue;
                         }
 
                         // Overlay recebido via socket IPC (atalho global, outro processo, etc.)
@@ -388,7 +408,7 @@ pub async fn run_supervisor(
                     UiCommand::ToggleRecord => {
                         let mut overlay_event: Option<OverlayEvent> = None;
                         if snapshot.recording {
-                            match call(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null).await {
+                            match call_poll(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null).await {
                                 Ok(res) => {
                                     snapshot.recording = false;
                                     snapshot.error_banner.clear();
@@ -407,7 +427,7 @@ pub async fn run_supervisor(
                             }
                         } else {
                             let params = serde_json::to_value(prefs.to_record_start_params()).unwrap_or_default();
-                            match call(&cfg.socket_path, methods::RECORD_START, params).await {
+                            match call_poll(&cfg.socket_path, methods::RECORD_START, params).await {
                                 Ok(_) => {
                                     snapshot.recording = true;
                                     snapshot.error_banner.clear();
@@ -444,7 +464,7 @@ pub async fn run_supervisor(
                         snapshot.prefs = prefs.clone();
                         snapshot.profile_summary_label = format_profile_summary(&prefs);
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        let _ = call(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
+                        let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -464,7 +484,7 @@ pub async fn run_supervisor(
                                 let _ = prefs.save_to(&cfg.config_path);
                                 snapshot.prefs = prefs.clone();
                                 let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                                let _ = call(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
+                                let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
                                 snapshot.hotkey_label = format_hotkey_label(&prefs.replay_hotkey);
                                 snapshot.error_banner.clear();
                                 sync_tray(&tray, &snapshot, &prefs).await;
@@ -481,14 +501,14 @@ pub async fn run_supervisor(
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        let _ = call(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
+                        let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
                         snapshot.hotkey_label = format_hotkey_label(&prefs.replay_hotkey);
                         snapshot.error_banner.clear();
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::RefreshAudioDevices => {
-                        if let Ok(res) = call(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
+                        if let Ok(res) = call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
                             && let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res)
                         {
                             snapshot.audio_inputs = devs.inputs;
@@ -562,16 +582,10 @@ pub async fn run_supervisor(
                     }
                     UiCommand::Quit => {
                         if snapshot.recording {
-                            let _ = tokio::time::timeout(
-                                Duration::from_secs(3),
-                                call(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null)
-                            ).await;
+                            let _ = call_poll(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null).await;
                         }
                         if snapshot.replay_active {
-                            let _ = tokio::time::timeout(
-                                Duration::from_secs(2),
-                                call(&cfg.socket_path, methods::REPLAY_STOP, serde_json::Value::Null)
-                            ).await;
+                            let _ = call_poll(&cfg.socket_path, methods::REPLAY_STOP, serde_json::Value::Null).await;
                         }
                         if let Some(mut child) = spawned_child.take() {
                             if let Some(pid) = child.id() {
@@ -596,11 +610,11 @@ pub async fn run_supervisor(
 
                 // Conexão e inicialização com o daemon
                 if !snapshot.daemon_connected {
-                    match call(&cfg.socket_path, methods::PING, serde_json::Value::Null).await {
+                    match call_poll(&cfg.socket_path, methods::PING, serde_json::Value::Null).await {
                         Ok(_) => {
                             snapshot.daemon_connected = true;
 
-                            if let Ok(res) = call(&cfg.socket_path, methods::ENCODER_LIST, serde_json::Value::Null).await
+                            if let Ok(res) = call_poll(&cfg.socket_path, methods::ENCODER_LIST, serde_json::Value::Null).await
                                 && let Ok(info) = serde_json::from_value::<EncoderListResult>(res)
                                 && let Some(selected) = info.selected
                             {
@@ -612,7 +626,7 @@ pub async fn run_supervisor(
                                 snapshot.encoder_label = format!("{selected} · {kind}");
                             }
 
-                            if let Ok(res) = call(&cfg.socket_path, methods::SYSTEM_CAPABILITIES, serde_json::Value::Null).await
+                            if let Ok(res) = call_poll(&cfg.socket_path, methods::SYSTEM_CAPABILITIES, serde_json::Value::Null).await
                                 && let Ok(c) = serde_json::from_value::<SystemCapabilitiesResult>(res)
                             {
                                 prefs = prefs.sanitize_with_caps(&c);
@@ -621,7 +635,7 @@ pub async fn run_supervisor(
                                 snapshot.profile_summary_label = format_profile_summary(&prefs);
                             }
 
-                            if let Ok(res) = call(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
+                            if let Ok(res) = call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
                                 && let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res)
                             {
                                 snapshot.audio_inputs = devs.inputs;
@@ -629,7 +643,7 @@ pub async fn run_supervisor(
                             }
 
                             let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                            if let Ok(res) = call(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await
+                            if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await
                                 && let Ok(hk_res) = serde_json::from_value::<HotkeysConfigureResult>(res)
                             {
                                 snapshot.hotkey_label = format_hotkey_label(&hk_res.replay_trigger);
@@ -660,7 +674,7 @@ pub async fn run_supervisor(
 
                 if snapshot.daemon_connected {
                     // Consulta replay.status
-                    match call(&cfg.socket_path, methods::REPLAY_STATUS, serde_json::Value::Null).await {
+                    match call_poll(&cfg.socket_path, methods::REPLAY_STATUS, serde_json::Value::Null).await {
                         Ok(res) => {
                             if let Ok(st) = serde_json::from_value::<ReplayStatusResult>(res) {
                                 snapshot.replay_active = st.active;
@@ -695,7 +709,7 @@ pub async fn run_supervisor(
                     }
 
                     // Consulta record.status
-                    match call(&cfg.socket_path, methods::RECORD_STATUS, serde_json::Value::Null).await {
+                    match call_poll(&cfg.socket_path, methods::RECORD_STATUS, serde_json::Value::Null).await {
                         Ok(res) => {
                             if let Ok(st) = serde_json::from_value::<RecordStatusResult>(res) {
                                 snapshot.recording = st.recording;
@@ -733,7 +747,7 @@ pub async fn run_supervisor(
                             "path": video_path,
                             "thumb_output": thumb_target,
                         });
-                        match call(&cfg.socket_path, methods::MEDIA_INSPECT, params).await {
+                        match call_poll(&cfg.socket_path, methods::MEDIA_INSPECT, params).await {
                             Ok(res) => {
                                 if let Ok(insp) = serde_json::from_value::<MediaInspectResult>(res) {
                                     gallery_mgr.record_probe_result(&video_path, insp.duration_ms, insp.thumb_written);

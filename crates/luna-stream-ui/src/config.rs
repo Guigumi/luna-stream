@@ -168,7 +168,8 @@ impl Default for UiPreferences {
 /// Calcula o limite máximo de segundos de replay com base na cota de RAM e no bitrate atual em Kbps.
 pub fn max_replay_secs_for(max_buffer_ram_mb: u32, bitrate_kbps: u32, hard_cap_secs: u32) -> u32 {
     ((max_buffer_ram_mb as u64 * 8_192) / (bitrate_kbps.max(1_000) as u64))
-        .clamp(5, hard_cap_secs as u64) as u32
+        // hard_cap vem do daemon via socket e pode ser < 5; u32::clamp panica se min > max
+        .clamp(5, (hard_cap_secs as u64).max(5)) as u32
 }
 
 impl UiPreferences {

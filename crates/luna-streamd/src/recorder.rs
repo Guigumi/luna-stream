@@ -13,6 +13,12 @@ use luna_stream_proto::{
 };
 
 pub fn validate_output(path: &Path) -> Result<(), RpcError> {
+    // Aspa no path quebraria a string do pipeline GStreamer (location="{path}"): rejeita aqui,
+    // que é o único ponto de entrada de paths de saída vindos do cliente.
+    if path.to_str().is_some_and(|s| s.contains('"')) {
+        return Err(ErrorCode::InvalidParams.into());
+    }
+
     if path.exists() {
         return Err(ErrorCode::OutputExists.into());
     }

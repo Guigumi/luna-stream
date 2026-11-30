@@ -1,11 +1,20 @@
 use gstreamer_pbutils::Discoverer;
 use gstreamer_pbutils::prelude::*;
-use luna_stream_proto::{AudioConfig, Codec, EncoderInfo, EncoderKind};
+use luna_stream_proto::{AudioConfig, Codec, EncoderInfo, EncoderKind, ErrorCode};
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource};
-use luna_streamd::recorder::Recorder;
+use luna_streamd::recorder::{Recorder, validate_output};
 use std::path::PathBuf;
 use std::time::Duration;
 use tempfile::tempdir;
+
+#[test]
+fn validate_output_rejects_quote_in_path() {
+    // Aspa quebraria a string do pipeline (location="{path}"); deve ser rejeitada aqui
+    let dir = tempdir().unwrap();
+    let out = dir.path().join("clip\" ! fakesink name=x.mkv");
+    let err = validate_output(&out).unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidParams as i32);
+}
 
 fn test_encoder() -> EncoderInfo {
     EncoderInfo {
