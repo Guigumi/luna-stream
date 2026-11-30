@@ -14,7 +14,7 @@
 
 - Licença MIT apenas; zero código GPL e nenhuma cópia de código externo não-MIT.
 - Idioma português (pt-BR) em mensagens de CLI, logs, comentários, commits e documentação.
-- Sempre prefixar comandos Cargo com `export PATH="$HOME/.cargo/bin:$PATH"` no diretório `/home/guigumi/projetos/Github/luna-stream`.
+- Sempre prefixar comandos Cargo com `export PATH="$HOME/.cargo/bin:$PATH"` no diretório `/home/guig/GitHub/luna-stream`.
 - **Anti-travamento obrigatório:** nunca chamar `gst::Element::set_state` de dentro de callbacks de streaming (`new_sample`); sempre executar `bus.timed_pop_filtered` e `set_state(gst::State::Null)` dentro de `tokio::task::spawn_blocking`; todo teste de integração assíncrono deve envolver seu corpo em `tokio::time::timeout(Duration::from_secs(25), ...)` para falhar com erro explícito em vez de pendurar o `cargo test`.
 - `appsink`s do produtor devem usar `sync=false emit-signals=false max-buffers=60 drop=true` (vídeo) e `max-buffers=100 drop=true` (áudio) para nunca bloquear a captura durante encerramento.
 - Limites de validação do protocolo: `duration_secs` em `5..=600` (padrão `30`), `max_ram_mb >= 64` (padrão `512`), `last_secs >= 1` quando informado.

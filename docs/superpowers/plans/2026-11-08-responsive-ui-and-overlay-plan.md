@@ -59,7 +59,7 @@ fn test_overlay_enabled_default_and_roundtrip() {
 
 - [ ] **Step 2: Executar teste para verificar falha de compilação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test config -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test config -j 2 -- --test-threads 1`
 Expected: FAIL com "no field `overlay_enabled` on type `UiPreferences`"
 
 - [ ] **Step 3: Implementar `overlay_enabled` em `config.rs`, `settings_tab.slint`, `app.slint` e `supervisor.rs`**
@@ -70,13 +70,13 @@ Propagar a propriedade em `app.slint` e atualizar `supervisor.rs` ao salvar pref
 
 - [ ] **Step 4: Executar testes de config para verificar aprovação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test config -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test config -j 2 -- --test-threads 1`
 Expected: PASS (7 testes ok)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add crates/luna-stream-ui/src/config.rs crates/luna-stream-ui/ui/settings_tab.slint crates/luna-stream-ui/ui/app.slint crates/luna-stream-ui/src/supervisor.rs crates/luna-stream-ui/tests/config.rs
 git commit -m "feat(ui): adiciona preferência e seletor de overlay na tela em Ajustes"
 ```
@@ -109,7 +109,7 @@ fn test_recent_items_capacity_and_dynamic_columns() {
 
 - [ ] **Step 2: Executar teste para verificar falha ou comportamento anterior**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test ui_headless -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test ui_headless -j 2 -- --test-threads 1`
 
 - [ ] **Step 3: Implementar colunas dinâmicas e responsividade**
 
@@ -135,13 +135,13 @@ Em `crates/luna-stream-ui/ui/settings_tab.slint`:
 
 - [ ] **Step 4: Executar testes para verificar aprovação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test ui_headless -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test ui_headless -j 2 -- --test-threads 1`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add crates/luna-stream-ui/ui/app.slint crates/luna-stream-ui/ui/home_tab.slint crates/luna-stream-ui/ui/settings_tab.slint crates/luna-stream-ui/src/supervisor.rs crates/luna-stream-ui/tests/ui_headless.rs
 git commit -m "feat(ui): adapta Home ao tamanho da janela com colunas dinâmicas de 3 a 6"
 ```
@@ -206,7 +206,7 @@ fn test_render_overlay_frame_dimensions_and_semantic_colors() {
 
 - [ ] **Step 2: Executar teste para verificar falha de compilação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
 Expected: FAIL com "cannot find module `overlay`"
 
 - [ ] **Step 3: Declarar dependências e implementar renderizador de pixels da overlay em `overlay.rs`**
@@ -225,13 +225,13 @@ Em `crates/luna-stream-ui/src/overlay.rs`:
 
 - [ ] **Step 4: Executar teste para verificar aprovação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add Cargo.toml crates/luna-stream-ui/Cargo.toml crates/luna-stream-ui/src/overlay.rs crates/luna-stream-ui/src/lib.rs crates/luna-stream-ui/tests/overlay.rs
 git commit -m "feat(ui): implementa renderizador de frame ARGB8888 da HUD overlay"
 ```
@@ -270,7 +270,7 @@ async fn test_ui_socket_parses_show_and_overlay_events() {
 
 - [ ] **Step 2: Executar teste para verificar falha**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test single_instance -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test single_instance -j 2 -- --test-threads 1`
 Expected: FAIL com tipo `UiIncomingEvent` inexistente
 
 - [ ] **Step 3: Implementar protocolo de mensagens em `single_instance.rs` e despacho no `luna-streamd`**
@@ -283,13 +283,13 @@ Em `crates/luna-streamd/src/hotkey.rs`:
 
 - [ ] **Step 4: Executar testes de single_instance para verificar aprovação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test single_instance -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test single_instance -j 2 -- --test-threads 1`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add crates/luna-stream-ui/src/single_instance.rs crates/luna-streamd/src/hotkey.rs crates/luna-stream-ui/src/main.rs crates/luna-stream-ui/tests/single_instance.rs
 git commit -m "feat(ipc): estende ui.sock para entrega instantânea de eventos de overlay"
 ```
@@ -326,7 +326,7 @@ fn test_overlay_controller_headless_fallback() {
 
 - [ ] **Step 2: Executar teste para verificar falha de compilação**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
 Expected: FAIL com `OverlayController` inexistente
 
 - [ ] **Step 3: Implementar `OverlayController` via `smithay-client-toolkit` e integrar com `supervisor.rs`**
@@ -347,13 +347,13 @@ Em `crates/luna-stream-ui/src/supervisor.rs`:
 
 - [ ] **Step 4: Executar a suíte de testes de overlay e integração**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test -p luna-stream-ui --test overlay -j 2 -- --test-threads 1`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add crates/luna-stream-ui/src/overlay.rs crates/luna-stream-ui/src/supervisor.rs crates/luna-stream-ui/src/main.rs crates/luna-stream-ui/tests/overlay.rs
 git commit -m "feat(ui): implementa controlador Wayland layer-shell para HUD overlay in-game"
 ```
@@ -369,28 +369,28 @@ git commit -m "feat(ui): implementa controlador Wayland layer-shell para HUD ove
 
 - [ ] **Step 1: Executar clippy e formatação em todo o workspace**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --workspace --all-targets -j 2 -- -D warnings`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo fmt --check && cargo clippy --workspace --all-targets -j 2 -- -D warnings`
 Expected: PASS sem avisos
 
 - [ ] **Step 2: Executar todos os testes do workspace**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test --workspace -j 2 -- --test-threads 1`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo test --workspace -j 2 -- --test-threads 1`
 Expected: PASS (todos os testes verdes)
 
 - [ ] **Step 3: Compilar binário de release**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo build --release -p luna-stream-ui -j 2`
+Run: `cd /home/guig/GitHub/luna-stream && export PATH="$HOME/.cargo/bin:$PATH" && cargo build --release -p luna-stream-ui -j 2`
 Expected: PASS com binário gerado em `./target/release/luna-stream`
 
 - [ ] **Step 4: Validar help do binário de release**
 
-Run: `cd /home/guigumi/projetos/Github/luna-stream && ./target/release/luna-stream --help`
+Run: `cd /home/guig/GitHub/luna-stream && ./target/release/luna-stream --help`
 Expected: Código de saída 0
 
 - [ ] **Step 5: Commit final e atualização de documentação**
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 git add -u
 git commit -m "chore(release): valida suíte completa e atualiza binário com UI responsiva e HUD overlay"
 ```

@@ -7,7 +7,7 @@ Este roteiro valida em hardware real Linux (Wayland / KDE Plasma / GNOME) o apli
 ## 1. Compilação Release e Inicialização
 
 ```bash
-cd /home/guigumi/projetos/Github/luna-stream
+cd /home/guig/GitHub/luna-stream
 
 # 1. Compila os binários em modo release otimizado
 cargo build --release -p luna-streamd -p luna-stream-ui

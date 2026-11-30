@@ -16,7 +16,7 @@
 
 - **Licença (`ADR-0001` & `ADR-0003`):** Repositório MIT, zero código GPL. `slint` é adotado exclusivamente sob `LicenseRef-Slint-Royalty-free-2.0`; a seção *Sistema & Sobre* da aba *Ajustes* deve exibir obrigatoriamente `"Interface construída com Slint"` com ação para abrir `https://slint.dev`, validada por teste automatizado.
 - **Idioma:** Todo texto de UI, mensagens de erro, comentários, logs, commits e documentação em português (`pt-BR`).
-- **Ambiente de build:** Sempre prefixar comandos `cargo` com `export PATH="$HOME/.cargo/bin:$PATH"` em `/home/guigumi/projetos/Github/luna-stream`.
+- **Ambiente de build:** Sempre prefixar comandos `cargo` com `export PATH="$HOME/.cargo/bin:$PATH"` em `/home/guig/GitHub/luna-stream`.
 - **Zero VRAM por padrão:** Se `SLINT_BACKEND` não estiver definido no ambiente antes da abertura da janela, definir `"winit-software"`.
 - **Regras de UX (`frontend-design`):**
   - Paleta Luna Obsidian: `#0B0D13` (canvas), `#131722` (superfície), `#1E2433` (borda/hover), `#8B5CF6` (violeta Luna), `#10B981` (esmeralda replay), `#EF4444` (carmesim gravação/erro), `#F3F4F6` (texto primário), `#9CA3AF` (texto secundário).
