@@ -20,8 +20,8 @@ use tokio::sync::mpsc;
 
 use crate::config::UiPreferences;
 use crate::gallery::{
-    ClipEntry, GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField,
-    SortOrder, format_size_mb,
+    GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder,
+    format_size_mb,
 };
 use crate::keybind::{format_hotkey_label, validate_hotkey_pair};
 use crate::overlay::{OverlayEvent, OverlayKind};
@@ -104,7 +104,6 @@ pub struct UiSnapshot {
     pub shared_session: bool,
     pub restart_hint: String,
     pub error_banner: String,
-    pub clips: Vec<ClipEntry>,
     pub undo_banner_visible: bool,
     pub prefs: UiPreferences,
 
@@ -223,7 +222,6 @@ pub async fn run_supervisor(
         shared_session: false,
         restart_hint: String::new(),
         error_banner: String::new(),
-        clips: Vec::new(),
         undo_banner_visible: false,
         prefs: prefs.clone(),
         caps: SystemCapabilitiesResult::default(),
@@ -241,6 +239,7 @@ pub async fn run_supervisor(
 
     let mut window_visible = true;
     let mut spawned_child: Option<Child> = None;
+    let mut last_spawn_attempt: Option<Instant> = None;
     let mut last_clip_at: Option<Instant> = None;
     let current_exe = env::current_exe().ok();
 
@@ -591,10 +590,16 @@ pub async fn run_supervisor(
                             if let Some(pid) = child.id() {
                                 #[cfg(unix)]
                                 {
-                                    let _ = kill(Pid::from_raw(pid as i32), Signal::SIGTERM);
+                                    // spawn usa process_group(0): -pid alcança o daemon e seus subprocessos
+                                    let _ = kill(Pid::from_raw(-(pid as i32)), Signal::SIGTERM);
                                 }
                             }
-                            let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+                            if tokio::time::timeout(Duration::from_secs(1), child.wait())
+                                .await
+                                .is_err()
+                            {
+                                let _ = child.kill().await;
+                            }
                         }
                         (callbacks.on_quit)();
                         break;
@@ -650,17 +655,27 @@ pub async fn run_supervisor(
                             }
                         }
                         Err(ClientError::NotRunning) => {
-                            if cfg.auto_spawn && spawned_child.is_none() {
+                            // Backoff de 5s: binário quebrado não vira respawn a cada 1s para sempre
+                            if cfg.auto_spawn
+                                && spawned_child.is_none()
+                                && last_spawn_attempt
+                                    .is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+                            {
                                 let bin = cfg.daemon_bin_override.clone()
                                     .or_else(|| resolve_daemon_binary(current_exe.as_deref()));
                                 if let Some(bin_path) = bin {
-                                    match Command::new(&bin_path)
-                                        .stdin(Stdio::null())
+                                    let mut cmd = Command::new(&bin_path);
+                                    cmd.stdin(Stdio::null())
                                         .stdout(Stdio::null())
-                                        .stderr(Stdio::null())
-                                        .spawn()
-                                    {
-                                        Ok(c) => spawned_child = Some(c),
+                                        .stderr(Stdio::null());
+                                    // Grupo de processo próprio para o SIGTERM do Quit alcançar tudo
+                                    #[cfg(unix)]
+                                    cmd.process_group(0);
+                                    match cmd.spawn() {
+                                        Ok(c) => {
+                                            spawned_child = Some(c);
+                                            last_spawn_attempt = Some(Instant::now());
+                                        }
                                         Err(e) => {
                                             tracing::warn!("Falha ao auto-spawnar luna-streamd em {}: {e}", bin_path.display());
                                         }
@@ -698,7 +713,10 @@ pub async fn run_supervisor(
                             }
                         }
                         Err(ClientError::NotRunning) => {
-                            spawned_child = None;
+                            // Mata o filho órfão antes de descartar, senão um segundo daemon subiria
+                            if let Some(mut child) = spawned_child.take() {
+                                let _ = child.start_kill();
+                            }
                             snapshot.daemon_connected = false;
                             snapshot.replay_active = false;
                             snapshot.recording = false;
@@ -729,7 +747,9 @@ pub async fn run_supervisor(
                             }
                         }
                         Err(ClientError::NotRunning) => {
-                            spawned_child = None;
+                            if let Some(mut child) = spawned_child.take() {
+                                let _ = child.start_kill();
+                            }
                             snapshot.daemon_connected = false;
                             snapshot.replay_active = false;
                             snapshot.recording = false;

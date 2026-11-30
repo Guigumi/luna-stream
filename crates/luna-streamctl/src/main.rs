@@ -3,7 +3,6 @@ use serde_json::Value;
 use std::env;
 use std::path::PathBuf;
 
-use luna_stream_proto::{SourceKind, VideoRecordConfig};
 use luna_streamctl::cli::{Cli, Commands, RecordSubcommand, ReplaySubcommand};
 use luna_streamctl::client::{ClientError, call};
 
@@ -73,29 +72,7 @@ async fn main() {
         },
         Commands::Record(rec) => match rec.action {
             Some(RecordSubcommand::Start(start_args)) => {
-                let format = start_args.parse_format();
-                let quality = start_args.parse_quality();
-                let audio_cfg = start_args.build_audio_config();
-                let video_cfg = VideoRecordConfig {
-                    width: start_args.width,
-                    height: start_args.height,
-                    quality,
-                    bitrate_kbps: start_args.bitrate_kbps,
-                };
-                let source = match start_args.source.as_str() {
-                    "test" => SourceKind::Test,
-                    _ => SourceKind::Screen,
-                };
-                let params = luna_stream_proto::RecordStartParams {
-                    output: start_args.output,
-                    output_dir: start_args.dir,
-                    game_name: start_args.game_name,
-                    format,
-                    source,
-                    fps: start_args.fps,
-                    video: video_cfg,
-                    audio: audio_cfg,
-                };
+                let params = start_args.to_record_start_params();
 
                 match call(
                     &sock_path,
@@ -191,29 +168,7 @@ async fn main() {
             }
             None => {
                 if let Some(seconds) = rec.seconds {
-                    let format = rec.parse_format();
-                    let quality = rec.parse_quality();
-                    let audio_cfg = rec.build_audio_config();
-                    let video_cfg = VideoRecordConfig {
-                        width: rec.width,
-                        height: rec.height,
-                        quality,
-                        bitrate_kbps: rec.bitrate_kbps,
-                    };
-                    let source = match rec.source.as_str() {
-                        "test" => SourceKind::Test,
-                        _ => SourceKind::Screen,
-                    };
-                    let params = luna_stream_proto::RecordStartParams {
-                        output: rec.output,
-                        output_dir: rec.dir,
-                        game_name: rec.game_name,
-                        format,
-                        source,
-                        fps: rec.fps,
-                        video: video_cfg,
-                        audio: audio_cfg,
-                    };
+                    let params = rec.to_start_args().to_record_start_params();
 
                     match call(
                         &sock_path,
@@ -261,29 +216,7 @@ async fn main() {
         },
         Commands::Replay(rep) => match rep.action {
             Some(ReplaySubcommand::Start(start_args)) => {
-                let format = start_args.parse_format();
-                let quality = start_args.parse_quality();
-                let audio_cfg = start_args.build_audio_config();
-                let video_cfg = VideoRecordConfig {
-                    width: start_args.width,
-                    height: start_args.height,
-                    quality,
-                    bitrate_kbps: start_args.bitrate_kbps,
-                };
-                let source = match start_args.source.as_str() {
-                    "test" => SourceKind::Test,
-                    _ => SourceKind::Screen,
-                };
-                let params = luna_stream_proto::ReplayStartParams {
-                    source,
-                    fps: start_args.fps,
-                    video: video_cfg,
-                    audio: audio_cfg,
-                    format,
-                    duration_secs: start_args.duration,
-                    max_ram_mb: start_args.max_ram,
-                    hotkey: !start_args.no_hotkey,
-                };
+                let params = start_args.to_replay_start_params();
 
                 match call(
                     &sock_path,

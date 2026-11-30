@@ -1,5 +1,8 @@
 use clap::{Args, Parser, Subcommand};
-use luna_stream_proto::{AudioConfig, ContainerFormat, QualityPreset, SystemAudioMode};
+use luna_stream_proto::{
+    AudioConfig, ContainerFormat, QualityPreset, RecordStartParams, ReplayStartParams, SourceKind,
+    SystemAudioMode, VideoRecordConfig,
+};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug, Clone)]
@@ -182,6 +185,27 @@ pub fn parse_quality_preset(quality: &str) -> QualityPreset {
     }
 }
 
+fn parse_source_kind(source: &str) -> SourceKind {
+    match source {
+        "test" => SourceKind::Test,
+        _ => SourceKind::Screen,
+    }
+}
+
+fn build_video_config(
+    width: Option<u32>,
+    height: Option<u32>,
+    quality: &str,
+    bitrate_kbps: Option<u32>,
+) -> VideoRecordConfig {
+    VideoRecordConfig {
+        width,
+        height,
+        quality: parse_quality_preset(quality),
+        bitrate_kbps,
+    }
+}
+
 impl RecordStartArgs {
     pub fn parse_format(&self) -> ContainerFormat {
         parse_container_format(&self.format)
@@ -200,6 +224,19 @@ impl RecordStartArgs {
             self.no_call,
             !self.no_separate_tracks,
         )
+    }
+
+    pub fn to_record_start_params(&self) -> RecordStartParams {
+        RecordStartParams {
+            output: self.output.clone(),
+            output_dir: self.dir.clone(),
+            game_name: self.game_name.clone(),
+            format: self.parse_format(),
+            source: parse_source_kind(&self.source),
+            fps: self.fps,
+            video: build_video_config(self.width, self.height, &self.quality, self.bitrate_kbps),
+            audio: self.build_audio_config(),
+        }
     }
 }
 
@@ -221,6 +258,28 @@ impl RecordArgs {
             self.no_call,
             !self.no_separate_tracks,
         )
+    }
+
+    /// Atalho legado `record --seconds N` usa as mesmas flags de `record start`.
+    pub fn to_start_args(&self) -> RecordStartArgs {
+        RecordStartArgs {
+            output: self.output.clone(),
+            dir: self.dir.clone(),
+            game_name: self.game_name.clone(),
+            format: self.format.clone(),
+            quality: self.quality.clone(),
+            bitrate_kbps: self.bitrate_kbps,
+            width: self.width,
+            height: self.height,
+            source: self.source.clone(),
+            fps: self.fps,
+            no_separate_tracks: self.no_separate_tracks,
+            audio_mode: self.audio_mode.clone(),
+            mic_device: self.mic_device.clone(),
+            no_audio: self.no_audio,
+            no_mic: self.no_mic,
+            no_call: self.no_call,
+        }
     }
 }
 
@@ -322,6 +381,19 @@ impl ReplayStartArgs {
             self.no_call,
             !self.no_separate_tracks,
         )
+    }
+
+    pub fn to_replay_start_params(&self) -> ReplayStartParams {
+        ReplayStartParams {
+            source: parse_source_kind(&self.source),
+            fps: self.fps,
+            video: build_video_config(self.width, self.height, &self.quality, self.bitrate_kbps),
+            audio: self.build_audio_config(),
+            format: self.parse_format(),
+            duration_secs: self.duration,
+            max_ram_mb: self.max_ram,
+            hotkey: !self.no_hotkey,
+        }
     }
 }
 

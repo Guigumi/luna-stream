@@ -23,7 +23,15 @@ pub async fn call(socket_path: &Path, method: &str, params: Value) -> Result<Val
 
     let stream = match UnixStream::connect(socket_path).await {
         Ok(s) => s,
-        Err(_) => return Err(ClientError::NotRunning),
+        // Só estes dois significam "daemon não está rodando"; outros (permissão
+        // negada, socket lotado) são erro de I/O real e não devem virar NotRunning
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                || e.kind() == std::io::ErrorKind::ConnectionRefused =>
+        {
+            return Err(ClientError::NotRunning);
+        }
+        Err(e) => return Err(ClientError::Io(e)),
     };
 
     let (reader, mut writer) = stream.into_split();

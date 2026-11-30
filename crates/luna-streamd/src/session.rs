@@ -4,13 +4,14 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app::AppSink;
 use luna_stream_proto::{
-    ErrorCode, HotkeysConfigureParams, HotkeysConfigureResult, RecordStartParams,
-    RecordStartResult, RecordStatusResult, RecordStopResult, ReplaySaveParams, ReplaySaveResult,
-    ReplayStartParams, ReplayStartResult, ReplayStatusResult, ReplayStopResult, RpcError,
-    SourceKind, SystemAudioMode,
+    AudioConfig, ContainerFormat, ErrorCode, HotkeysConfigureParams, HotkeysConfigureResult,
+    RecordStartParams, RecordStartResult, RecordStatusResult, RecordStopResult, ReplaySaveParams,
+    ReplaySaveResult, ReplayStartParams, ReplayStartResult, ReplayStatusResult, ReplayStopResult,
+    RpcError, SourceKind, SystemAudioMode, VideoRecordConfig,
 };
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as TokioMutex;
@@ -174,6 +175,218 @@ impl SessionManager {
         }
     }
 
+    /// Cria a sessão de captura do zero: sonda encoder, abre a fonte de vídeo,
+    /// monta o pipeline produtor, conecta os appsink ao replay buffer e/ou muxer
+    /// de gravação e starts o monitoring do bus. Compartilhado por record_start e replay_start.
+    ///
+    /// `replay` = Some((duration_secs, max_ram_mb)) inicia o buffer de replay;
+    /// `record_output` = Some(path) inicia a gravação contínua após o pipeline ir a Playing.
+    #[allow(clippy::too_many_arguments)]
+    async fn start_new_session(
+        &self,
+        token_store: &TokenStore,
+        source: SourceKind,
+        fps: u32,
+        video: &VideoRecordConfig,
+        audio: &AudioConfig,
+        format: ContainerFormat,
+        replay: Option<(u32, u32)>,
+        record_output: Option<PathBuf>,
+        bind_hotkey: bool,
+    ) -> Result<CaptureSession, RpcError> {
+        let probed = encoder::probe();
+        let enc = if let Ok(override_enc) = std::env::var("LUNA_STREAM_ENCODER") {
+            probed
+                .into_iter()
+                .find(|e| e.element == override_enc)
+                .ok_or(ErrorCode::NoEncoder)?
+        } else {
+            probed.into_iter().next().ok_or(ErrorCode::NoEncoder)?
+        };
+
+        let (video_src, portal_session, audio_src) = match source {
+            SourceKind::Test => (VideoSource::Test, None, AudioSourceKind::Test),
+            SourceKind::Screen => {
+                #[cfg(unix)]
+                let result: Result<
+                    (VideoSource, Option<PortalSession>, AudioSourceKind),
+                    RpcError,
+                > = {
+                    let portal = portal::open_screen(token_store).await?;
+                    let raw_fd = portal.fd.as_raw_fd();
+                    let node_id = portal.node_id;
+                    Ok((
+                        VideoSource::PipeWire {
+                            fd: raw_fd,
+                            node_id,
+                        },
+                        Some(portal),
+                        AudioSourceKind::PipeWire,
+                    ))
+                };
+                #[cfg(windows)]
+                let result = Err(RpcError::new(
+                    ErrorCode::Internal as i32,
+                    "Captura de tela não implementada no Windows (marco W2)".to_string(),
+                ));
+                result?
+            }
+        };
+
+        let audio_router =
+            if audio_src == AudioSourceKind::PipeWire && audio.mode == SystemAudioMode::Isolated {
+                let game = if audio.game {
+                    Some("luna_game".to_string())
+                } else {
+                    None
+                };
+                let call = if audio.call {
+                    Some("luna_call".to_string())
+                } else {
+                    None
+                };
+                if game.is_some() || call.is_some() {
+                    let mut router = AudioRouter::new(game, call);
+                    let _ = router.sync().await;
+                    router.start_periodic_sync(Duration::from_secs(2));
+                    Some(router)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+        let (desc, tracks) =
+            describe_producer(&video_src, &enc, fps, video, audio, audio_src, format);
+
+        let elem = gst::parse::launch(&desc).map_err(|e| {
+            error!("Erro compilando pipeline produtor: {e}");
+            RpcError::with_data(
+                ErrorCode::PipelineFailed as i32,
+                ErrorCode::PipelineFailed.message(),
+                serde_json::json!({ "error": e.to_string(), "pipeline": desc }),
+            )
+        })?;
+
+        let pipeline = elem
+            .dynamic_cast::<gst::Pipeline>()
+            .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
+
+        let replay_buffer: Arc<Mutex<Option<ReplayRingBuffer>>> =
+            Arc::new(Mutex::new(replay.map(|(duration_secs, max_ram_mb)| {
+                ReplayRingBuffer::new(
+                    Duration::from_secs(duration_secs as u64),
+                    (max_ram_mb as u64) * 1024 * 1024,
+                )
+            })));
+        let record_muxer: Arc<Mutex<Option<LiveRecordMuxer>>> = Arc::new(Mutex::new(None));
+        let last_error = Arc::new(Mutex::new(None));
+
+        for track in &tracks {
+            let sink_elem = pipeline
+                .by_name(track.sink_name())
+                .ok_or(ErrorCode::PipelineFailed)?;
+            let appsink = sink_elem
+                .dynamic_cast::<AppSink>()
+                .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
+
+            let rb_clone = Arc::clone(&replay_buffer);
+            let rm_clone = Arc::clone(&record_muxer);
+            let trk = *track;
+
+            appsink.set_callbacks(
+                gstreamer_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        if let Ok(sample) = sink.pull_sample() {
+                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
+                                let pkt = EncodedPacket {
+                                    track: trk,
+                                    buffer: buffer.to_owned(),
+                                    caps: caps.to_owned(),
+                                };
+                                if let Some(ref mut rb) = *rb_clone.lock().unwrap() {
+                                    rb.push(pkt.clone());
+                                }
+                                if let Some(ref rm) = *rm_clone.lock().unwrap() {
+                                    rm.push(&pkt);
+                                }
+                            }
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+        }
+
+        pipeline
+            .set_state(gst::State::Playing)
+            .map_err(|e| RpcError::new(ErrorCode::PipelineFailed as i32, format!("{e:?}")))?;
+
+        if let Some(output_path) = record_output {
+            let muxer = LiveRecordMuxer::start(&tracks, format, output_path, enc.element.clone())?;
+            *record_muxer.lock().unwrap() = Some(muxer);
+        }
+
+        let bus_err_clone = Arc::clone(&last_error);
+        let bus_rm_clone = Arc::clone(&record_muxer);
+        let bus_rb_clone = Arc::clone(&replay_buffer);
+        let bus = pipeline.bus().ok_or(ErrorCode::PipelineFailed)?;
+
+        let bus_task = tokio::spawn(async move {
+            let bus = bus;
+            tokio::task::spawn_blocking(move || {
+                while let Some(msg) = bus.timed_pop_filtered(
+                    gst::ClockTime::from_mseconds(500),
+                    &[gst::MessageType::Error, gst::MessageType::Eos],
+                ) {
+                    if let gst::MessageView::Error(err) = msg.view() {
+                        let err_msg = err.error().to_string();
+                        error!("Erro fatal no barramento do pipeline produtor: {err_msg}");
+                        *bus_err_clone.lock().unwrap() = Some(err_msg.clone());
+                        let rm = bus_rm_clone.lock().unwrap().take();
+                        if let Some(muxer) = rm {
+                            tokio::spawn(async move {
+                                let _ = muxer.stop().await;
+                            });
+                        }
+                        *bus_rb_clone.lock().unwrap() = None;
+                        tokio::spawn(async move {
+                            notify_error("Erro de captura", &err_msg).await;
+                        });
+                        break;
+                    }
+                }
+            })
+            .await
+        });
+
+        // Configuração de hotkey via gerenciador global de atalhos
+        let (hotkey_bound, hotkey_trigger) = if bind_hotkey {
+            let cfg = self.hotkey_config.lock().await;
+            (cfg.replay_bound, Some(cfg.replay_trigger.clone()))
+        } else {
+            (false, None)
+        };
+
+        Ok(CaptureSession {
+            pipeline,
+            _portal_session: portal_session,
+            audio_router,
+            encoder_name: enc.element.clone(),
+            tracks,
+            replay_buffer,
+            record_muxer,
+            hotkey_handle: None,
+            hotkey_bound,
+            hotkey_trigger: hotkey_trigger.clone(),
+            replay_duration_secs: replay.map(|(d, _)| d).unwrap_or(30),
+            replay_max_ram_mb: replay.map(|(_, r)| r).unwrap_or(512),
+            last_error,
+            bus_abort: bus_task.abort_handle(),
+        })
+    }
+
     pub async fn record_start(
         &self,
         params: RecordStartParams,
@@ -229,197 +442,24 @@ impl SessionManager {
         }
 
         // Sessão não existe: cria nova sessão de captura com encode único
-        let probed = encoder::probe();
-        let enc = if let Ok(override_enc) = std::env::var("LUNA_STREAM_ENCODER") {
-            probed
-                .into_iter()
-                .find(|e| e.element == override_enc)
-                .ok_or(ErrorCode::NoEncoder)?
-        } else {
-            probed.into_iter().next().ok_or(ErrorCode::NoEncoder)?
-        };
-
-        let (video_src, portal_session, audio_src) = match params.source {
-            SourceKind::Test => (VideoSource::Test, None, AudioSourceKind::Test),
-            SourceKind::Screen => {
-                #[cfg(unix)]
-                let result: Result<
-                    (VideoSource, Option<PortalSession>, AudioSourceKind),
-                    RpcError,
-                > = {
-                    let portal = portal::open_screen(token_store).await?;
-                    let raw_fd = portal.fd.as_raw_fd();
-                    let node_id = portal.node_id;
-                    Ok((
-                        VideoSource::PipeWire {
-                            fd: raw_fd,
-                            node_id,
-                        },
-                        Some(portal),
-                        AudioSourceKind::PipeWire,
-                    ))
-                };
-                #[cfg(windows)]
-                let result = Err(RpcError::new(
-                    ErrorCode::Internal as i32,
-                    "Captura de tela não implementada no Windows (marco W2)".to_string(),
-                ));
-                result?
-            }
-        };
-
-        let audio_router = if audio_src == AudioSourceKind::PipeWire
-            && params.audio.mode == SystemAudioMode::Isolated
-        {
-            let game = if params.audio.game {
-                Some("luna_game".to_string())
-            } else {
-                None
-            };
-            let call = if params.audio.call {
-                Some("luna_call".to_string())
-            } else {
-                None
-            };
-            if game.is_some() || call.is_some() {
-                let mut router = AudioRouter::new(game, call);
-                let _ = router.sync().await;
-                router.start_periodic_sync(Duration::from_secs(2));
-                Some(router)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        let (desc, tracks) = describe_producer(
-            &video_src,
-            &enc,
-            params.fps,
-            &params.video,
-            &params.audio,
-            audio_src,
-            params.format,
-        );
-
-        let elem = gst::parse::launch(&desc).map_err(|e| {
-            error!("Erro compilando pipeline produtor: {e}");
-            RpcError::with_data(
-                ErrorCode::PipelineFailed as i32,
-                ErrorCode::PipelineFailed.message(),
-                serde_json::json!({ "error": e.to_string(), "pipeline": desc }),
+        let session = self
+            .start_new_session(
+                token_store,
+                params.source,
+                params.fps,
+                &params.video,
+                &params.audio,
+                params.format,
+                None,
+                Some(output_path.clone()),
+                false,
             )
-        })?;
-
-        let pipeline = elem
-            .dynamic_cast::<gst::Pipeline>()
-            .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
-
-        let replay_buffer: Arc<Mutex<Option<ReplayRingBuffer>>> = Arc::new(Mutex::new(None));
-        let record_muxer: Arc<Mutex<Option<LiveRecordMuxer>>> = Arc::new(Mutex::new(None));
-        let last_error = Arc::new(Mutex::new(None));
-
-        for track in &tracks {
-            let sink_elem = pipeline
-                .by_name(track.sink_name())
-                .ok_or(ErrorCode::PipelineFailed)?;
-            let appsink = sink_elem
-                .dynamic_cast::<AppSink>()
-                .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
-
-            let rb_clone = Arc::clone(&replay_buffer);
-            let rm_clone = Arc::clone(&record_muxer);
-            let trk = *track;
-
-            appsink.set_callbacks(
-                gstreamer_app::AppSinkCallbacks::builder()
-                    .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                if let Some(ref mut rb) = *rb_clone.lock().unwrap() {
-                                    rb.push(pkt.clone());
-                                }
-                                if let Some(ref rm) = *rm_clone.lock().unwrap() {
-                                    rm.push(&pkt);
-                                }
-                            }
-                        }
-                        Ok(gst::FlowSuccess::Ok)
-                    })
-                    .build(),
-            );
-        }
-
-        pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|e| RpcError::new(ErrorCode::PipelineFailed as i32, format!("{e:?}")))?;
-
-        let muxer = LiveRecordMuxer::start(
-            &tracks,
-            params.format,
-            output_path.clone(),
-            enc.element.clone(),
-        )?;
-        *record_muxer.lock().unwrap() = Some(muxer);
-
-        let bus_err_clone = Arc::clone(&last_error);
-        let bus_rm_clone = Arc::clone(&record_muxer);
-        let bus_rb_clone = Arc::clone(&replay_buffer);
-        let bus = pipeline.bus().ok_or(ErrorCode::PipelineFailed)?;
-
-        let bus_task = tokio::spawn(async move {
-            let bus = bus;
-            tokio::task::spawn_blocking(move || {
-                while let Some(msg) = bus.timed_pop_filtered(
-                    gst::ClockTime::from_mseconds(500),
-                    &[gst::MessageType::Error, gst::MessageType::Eos],
-                ) {
-                    if let gst::MessageView::Error(err) = msg.view() {
-                        let err_msg = err.error().to_string();
-                        error!("Erro fatal no barramento do pipeline produtor: {err_msg}");
-                        *bus_err_clone.lock().unwrap() = Some(err_msg.clone());
-                        let rm = bus_rm_clone.lock().unwrap().take();
-                        if let Some(muxer) = rm {
-                            tokio::spawn(async move {
-                                let _ = muxer.stop().await;
-                            });
-                        }
-                        *bus_rb_clone.lock().unwrap() = None;
-                        tokio::spawn(async move {
-                            notify_error("Erro de captura", &err_msg).await;
-                        });
-                        break;
-                    }
-                }
-            })
-            .await
-        });
-
-        *lock = Some(CaptureSession {
-            pipeline,
-            _portal_session: portal_session,
-            audio_router,
-            encoder_name: enc.element.clone(),
-            tracks,
-            replay_buffer,
-            record_muxer,
-            hotkey_handle: None,
-            hotkey_bound: false,
-            hotkey_trigger: None,
-            replay_duration_secs: 30,
-            replay_max_ram_mb: 512,
-            last_error,
-            bus_abort: bus_task.abort_handle(),
-        });
+            .await?;
+        let encoder = session.encoder_name.clone();
+        *lock = Some(session);
 
         Ok(RecordStartResult {
-            encoder: enc.element,
+            encoder,
             path: output_path,
             format: params.format,
             shared_session: false,
@@ -469,15 +509,8 @@ impl SessionManager {
         // Se replay não estiver ativo, encerra a sessão de captura
         let replay_active = session.replay_buffer.lock().unwrap().is_some();
         if !replay_active {
-            if let Some(mut s) = lock.take() {
-                s.bus_abort.abort();
-                if let Some(mut router) = s.audio_router.take() {
-                    router.stop().await;
-                }
-                let _ = tokio::task::spawn_blocking(move || {
-                    let _ = s.pipeline.set_state(gst::State::Null);
-                })
-                .await;
+            if let Some(s) = lock.take() {
+                teardown_session(s).await;
             }
         }
 
@@ -517,207 +550,30 @@ impl SessionManager {
         }
 
         // Sessão não existe: cria nova sessão de captura para o Replay
-        let probed = encoder::probe();
-        let enc = if let Ok(override_enc) = std::env::var("LUNA_STREAM_ENCODER") {
-            probed
-                .into_iter()
-                .find(|e| e.element == override_enc)
-                .ok_or(ErrorCode::NoEncoder)?
-        } else {
-            probed.into_iter().next().ok_or(ErrorCode::NoEncoder)?
-        };
-
-        let (video_src, portal_session, audio_src) = match params.source {
-            SourceKind::Test => (VideoSource::Test, None, AudioSourceKind::Test),
-            SourceKind::Screen => {
-                #[cfg(unix)]
-                let result: Result<
-                    (VideoSource, Option<PortalSession>, AudioSourceKind),
-                    RpcError,
-                > = {
-                    let portal = portal::open_screen(token_store).await?;
-                    let raw_fd = portal.fd.as_raw_fd();
-                    let node_id = portal.node_id;
-                    Ok((
-                        VideoSource::PipeWire {
-                            fd: raw_fd,
-                            node_id,
-                        },
-                        Some(portal),
-                        AudioSourceKind::PipeWire,
-                    ))
-                };
-                #[cfg(windows)]
-                let result = Err(RpcError::new(
-                    ErrorCode::Internal as i32,
-                    "Captura de tela não implementada no Windows (marco W2)".to_string(),
-                ));
-                result?
-            }
-        };
-
-        let audio_router = if audio_src == AudioSourceKind::PipeWire
-            && params.audio.mode == SystemAudioMode::Isolated
-        {
-            let game = if params.audio.game {
-                Some("luna_game".to_string())
-            } else {
-                None
-            };
-            let call = if params.audio.call {
-                Some("luna_call".to_string())
-            } else {
-                None
-            };
-            if game.is_some() || call.is_some() {
-                let mut router = AudioRouter::new(game, call);
-                let _ = router.sync().await;
-                router.start_periodic_sync(Duration::from_secs(2));
-                Some(router)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        let (desc, tracks) = describe_producer(
-            &video_src,
-            &enc,
-            params.fps,
-            &params.video,
-            &params.audio,
-            audio_src,
-            params.format,
-        );
-
-        let elem = gst::parse::launch(&desc).map_err(|e| {
-            error!("Erro compilando pipeline produtor: {e}");
-            RpcError::with_data(
-                ErrorCode::PipelineFailed as i32,
-                ErrorCode::PipelineFailed.message(),
-                serde_json::json!({ "error": e.to_string(), "pipeline": desc }),
+        let session = self
+            .start_new_session(
+                token_store,
+                params.source,
+                params.fps,
+                &params.video,
+                &params.audio,
+                params.format,
+                Some((params.duration_secs, params.max_ram_mb)),
+                None,
+                params.hotkey,
             )
-        })?;
-
-        let pipeline = elem
-            .dynamic_cast::<gst::Pipeline>()
-            .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
-
-        let rb = ReplayRingBuffer::new(
-            Duration::from_secs(params.duration_secs as u64),
-            (params.max_ram_mb as u64) * 1024 * 1024,
-        );
-        let replay_buffer: Arc<Mutex<Option<ReplayRingBuffer>>> = Arc::new(Mutex::new(Some(rb)));
-        let record_muxer: Arc<Mutex<Option<LiveRecordMuxer>>> = Arc::new(Mutex::new(None));
-        let last_error = Arc::new(Mutex::new(None));
-
-        for track in &tracks {
-            let sink_elem = pipeline
-                .by_name(track.sink_name())
-                .ok_or(ErrorCode::PipelineFailed)?;
-            let appsink = sink_elem
-                .dynamic_cast::<AppSink>()
-                .map_err(|_| RpcError::from(ErrorCode::PipelineFailed))?;
-
-            let rb_clone = Arc::clone(&replay_buffer);
-            let rm_clone = Arc::clone(&record_muxer);
-            let trk = *track;
-
-            appsink.set_callbacks(
-                gstreamer_app::AppSinkCallbacks::builder()
-                    .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                if let Some(ref mut rb) = *rb_clone.lock().unwrap() {
-                                    rb.push(pkt.clone());
-                                }
-                                if let Some(ref rm) = *rm_clone.lock().unwrap() {
-                                    rm.push(&pkt);
-                                }
-                            }
-                        }
-                        Ok(gst::FlowSuccess::Ok)
-                    })
-                    .build(),
-            );
-        }
-
-        pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|e| RpcError::new(ErrorCode::PipelineFailed as i32, format!("{e:?}")))?;
-
-        let bus_err_clone = Arc::clone(&last_error);
-        let bus_rm_clone = Arc::clone(&record_muxer);
-        let bus_rb_clone = Arc::clone(&replay_buffer);
-        let bus = pipeline.bus().ok_or(ErrorCode::PipelineFailed)?;
-
-        let bus_task = tokio::spawn(async move {
-            let bus = bus;
-            tokio::task::spawn_blocking(move || {
-                while let Some(msg) = bus.timed_pop_filtered(
-                    gst::ClockTime::from_mseconds(500),
-                    &[gst::MessageType::Error, gst::MessageType::Eos],
-                ) {
-                    if let gst::MessageView::Error(err) = msg.view() {
-                        let err_msg = err.error().to_string();
-                        error!("Erro fatal no barramento do pipeline produtor: {err_msg}");
-                        *bus_err_clone.lock().unwrap() = Some(err_msg.clone());
-                        let rm = bus_rm_clone.lock().unwrap().take();
-                        if let Some(muxer) = rm {
-                            tokio::spawn(async move {
-                                let _ = muxer.stop().await;
-                            });
-                        }
-                        *bus_rb_clone.lock().unwrap() = None;
-                        tokio::spawn(async move {
-                            notify_error("Erro de captura", &err_msg).await;
-                        });
-                        break;
-                    }
-                }
-            })
-            .await
-        });
-
-        // Configuração de hotkey via gerenciador global de atalhos
-        let (hotkey_bound, hotkey_trigger) = if params.hotkey {
-            let cfg = self.hotkey_config.lock().await;
-            (cfg.replay_bound, Some(cfg.replay_trigger.clone()))
-        } else {
-            (false, None)
-        };
-
-        *lock = Some(CaptureSession {
-            pipeline,
-            _portal_session: portal_session,
-            audio_router,
-            encoder_name: enc.element.clone(),
-            tracks,
-            replay_buffer,
-            record_muxer,
-            hotkey_handle: None,
-            hotkey_bound,
-            hotkey_trigger: hotkey_trigger.clone(),
-            replay_duration_secs: params.duration_secs,
-            replay_max_ram_mb: params.max_ram_mb,
-            last_error,
-            bus_abort: bus_task.abort_handle(),
-        });
-
-        Ok(ReplayStartResult {
-            encoder: enc.element,
+            .await?;
+        let result = ReplayStartResult {
+            encoder: session.encoder_name.clone(),
             duration_secs: params.duration_secs,
             max_ram_mb: params.max_ram_mb,
             shared_session: false,
-            hotkey_bound,
-            hotkey_trigger,
-        })
+            hotkey_bound: session.hotkey_bound,
+            hotkey_trigger: session.hotkey_trigger.clone(),
+        };
+        *lock = Some(session);
+
+        Ok(result)
     }
 
     pub async fn replay_save(
@@ -846,15 +702,8 @@ impl SessionManager {
 
         let rec_active = session.record_muxer.lock().unwrap().is_some();
         if !rec_active {
-            if let Some(mut s) = lock.take() {
-                s.bus_abort.abort();
-                if let Some(mut router) = s.audio_router.take() {
-                    router.stop().await;
-                }
-                let _ = tokio::task::spawn_blocking(move || {
-                    let _ = s.pipeline.set_state(gst::State::Null);
-                })
-                .await;
+            if let Some(s) = lock.take() {
+                teardown_session(s).await;
             }
         }
 
@@ -868,27 +717,33 @@ impl SessionManager {
             h.close();
         }
         let mut lock = self.session.lock().await;
-        if let Some(mut s) = lock.take() {
-            s.bus_abort.abort();
+        if let Some(s) = lock.take() {
             let mut stop_res = None;
             let maybe_muxer = s.record_muxer.lock().unwrap().take();
             if let Some(muxer) = maybe_muxer {
                 stop_res = muxer.stop().await.ok();
             }
-            if let Some(h) = s.hotkey_handle.take() {
-                h.close();
-            }
-            if let Some(mut router) = s.audio_router.take() {
-                router.stop().await;
-            }
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = s.pipeline.set_state(gst::State::Null);
-            })
-            .await;
+            teardown_session(s).await;
             return stop_res;
         }
         None
     }
+}
+
+/// Encerra a sessão de captura: aborta o bus, fecha o hotkey, para o router de
+/// áudio e manda o pipeline para Null (sempre fora de callbacks do bus).
+async fn teardown_session(mut s: CaptureSession) {
+    s.bus_abort.abort();
+    if let Some(h) = s.hotkey_handle.take() {
+        h.close();
+    }
+    if let Some(mut router) = s.audio_router.take() {
+        router.stop().await;
+    }
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = s.pipeline.set_state(gst::State::Null);
+    })
+    .await;
 }
 
 impl Default for SessionManager {

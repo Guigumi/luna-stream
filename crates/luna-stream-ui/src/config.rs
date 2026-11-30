@@ -278,14 +278,22 @@ impl UiPreferences {
         }
 
         let tmp_path = path.with_extension("tmp");
-        fs::write(&tmp_path, json.as_bytes())?;
-
+        // Cria com 0600 desde o início: fs::write + chmod depois deixava uma
+        // janela com o arquivo legível pela umask padrão (tipicamente 0644)
         #[cfg(unix)]
         {
-            let mut file_perms = fs::metadata(&tmp_path)?.permissions();
-            file_perms.set_mode(0o600);
-            fs::set_permissions(&tmp_path, file_perms)?;
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&tmp_path)?
+                .write_all(json.as_bytes())?;
         }
+        #[cfg(not(unix))]
+        fs::write(&tmp_path, json.as_bytes())?;
 
         fs::rename(&tmp_path, path)?;
         Ok(())

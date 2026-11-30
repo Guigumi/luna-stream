@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::env;
 use std::io::Write;
 use std::path::PathBuf;
@@ -90,7 +91,8 @@ fn main() -> ExitCode {
     };
 
     // Estado compartilhado do overlay entre a thread tokio (supervisor) e a thread Slint (UI)
-    let shared_overlay: Arc<Mutex<Option<OverlayEvent>>> = Arc::new(Mutex::new(None));
+    // Fila: 2 eventos entre ticks não podem sobrescrever o anterior
+    let shared_overlay: Arc<Mutex<VecDeque<OverlayEvent>>> = Arc::new(Mutex::new(VecDeque::new()));
     let shared_overlay_for_callback = shared_overlay.clone();
 
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -427,7 +429,7 @@ fn main() -> ExitCode {
         app.on_check_overlay(move || {
             let event = {
                 let mut guard = shared.lock().unwrap();
-                guard.take()
+                guard.pop_front()
             };
             if let Some(event) = event {
                 eprintln!(
@@ -503,10 +505,10 @@ fn main() -> ExitCode {
             );
             std::io::stderr().flush().ok();
 
-            // Escreve no mutex compartilhado para a thread Slint processar
+            // Enfileira no mutex compartilhado para a thread Slint processar
             {
                 let mut guard = shared_overlay_for_callback.lock().unwrap();
-                *guard = Some(event.clone());
+                guard.push_back(event.clone());
             }
             eprintln!("[OVERLAY] evento escrito no mutex compartilhado");
             std::io::stderr().flush().ok();
@@ -518,8 +520,10 @@ fn main() -> ExitCode {
     };
 
     let daemon_sock = cli.socket.unwrap_or_else(|| {
+        // XDG_RUNTIME_DIR ausente já aborta no início de main; um fallback em
+        // /tmp seria previsível e sequestrável, então não existe
         luna_stream_proto::paths::daemon_socket_path(runtime_dir.as_deref())
-            .unwrap_or_else(|| PathBuf::from("/tmp/daemon.sock"))
+            .expect("XDG_RUNTIME_DIR ausente já foi tratado no início de main")
     });
 
     let sup_cfg = SupervisorConfig {
