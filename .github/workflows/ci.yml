@@ -37,8 +37,16 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
+
+      # quick-xml 0.38.4 vem via Slint (accesskit -> zbus_xml) sem versao corrigida
+      # compativel; as CVEs sao DoS em parse de XML local (D-Bus/atspi), nao de rede.
+      - name: Audit dependencies (cargo audit)
+        run: cargo audit --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195
 
       - name: Check formatting
         run: cargo fmt --all --check
