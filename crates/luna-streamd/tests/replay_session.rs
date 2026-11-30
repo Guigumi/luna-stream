@@ -10,8 +10,38 @@ use serde_json::json;
 use std::time::Duration;
 use tempfile::tempdir;
 
+/// Os testes deste arquivo sobem pipelines GStreamer pesados (encoder de video em
+/// software + varias trilhas de audio); em paralelo eles disputam CPU e o buffer
+/// pode nao acumular (flaky). Serializa os testes dentro deste binario.
+static SERIAL_PIPELINE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Espera o buffer do replay acumular ate `min_ms`, fazendo poll do status real
+/// em vez de um sleep fixo (evita flaky em runners lentos).
+async fn wait_buffered_ms(daemon: &Daemon, min_ms: u64) -> ReplayStatusResult {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let val = daemon
+            .handle(methods::REPLAY_STATUS, serde_json::Value::Null)
+            .await
+            .expect("replay status");
+        let status: ReplayStatusResult = serde_json::from_value(val).unwrap();
+        if status.buffered_ms >= min_ms {
+            return status;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "buffer nao acumulou {min_ms}ms em 15s (atual: {}ms, active: {}, last_error: {:?})",
+            status.buffered_ms,
+            status.active,
+            status.last_error
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
 #[tokio::test]
 async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
+    let _guard = SERIAL_PIPELINE.lock().await;
     tokio::time::timeout(Duration::from_secs(25), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -74,6 +104,7 @@ async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
 
 #[tokio::test]
 async fn shared_session_coexistence_between_replay_and_record() {
+    let _guard = SERIAL_PIPELINE.lock().await;
     tokio::time::timeout(Duration::from_secs(25), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -105,7 +136,8 @@ async fn shared_session_coexistence_between_replay_and_record() {
             "Gravação deve compartilhar a sessão do replay"
         );
 
-        tokio::time::sleep(Duration::from_millis(5000)).await;
+        // a gravacao compartilha a sessao do replay; esperar o buffer acumular garante dados em ambos
+        wait_buffered_ms(&daemon, 1).await;
 
         // 3. Para a gravação; Replay continua ativo
         let rec_stop = daemon
@@ -187,6 +219,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
 
 #[tokio::test]
 async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
+    let _guard = SERIAL_PIPELINE.lock().await;
     tokio::time::timeout(Duration::from_secs(20), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
@@ -200,7 +233,7 @@ async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
             .await
             .expect("replay start");
 
-        tokio::time::sleep(Duration::from_millis(5000)).await;
+        wait_buffered_ms(&daemon, 2000).await;
 
         // Salvar com pasta inválida e clear_after_save=true deve falhar e PRESERVAR o buffer
         let bad_save = daemon

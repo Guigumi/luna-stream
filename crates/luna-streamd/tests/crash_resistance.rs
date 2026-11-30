@@ -19,19 +19,11 @@ fn test_encoder() -> EncoderInfo {
     }
 }
 
-/// Pula testes de crash resistance em ambientes de CI (ex: GitHub Actions),
-/// onde nao ha suporte confiavel a ffprobe, openh264enc/x264enc e gst-launch.
-/// Os testes continuam rodando localmente para desenvolvedores.
-fn skip_in_ci() {
-    if std::env::var("CI").is_ok() {
-        eprintln!("crash_resistance: pulando no CI (depende de ffprobe/openh264enc/gst-launch)");
-    }
-}
-
 #[tokio::test]
 async fn test_fmp4_resists_sigkill() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
+    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
+    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
+    if std::env::var("GITHUB_ACTIONS").is_ok() {
         return;
     }
     gst::init().expect("gst init");
@@ -123,8 +115,9 @@ async fn test_fmp4_resists_sigkill() {
 
 #[tokio::test]
 async fn test_clusterized_mkv_resists_sigkill() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
+    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
+    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
+    if std::env::var("GITHUB_ACTIONS").is_ok() {
         return;
     }
     gst::init().expect("gst init");
@@ -225,8 +218,9 @@ async fn test_clusterized_mkv_resists_sigkill() {
 
 #[tokio::test]
 async fn test_live_record_muxer_resists_sigkill() {
-    skip_in_ci();
-    if std::env::var("CI").is_ok() {
+    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
+    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
+    if std::env::var("GITHUB_ACTIONS").is_ok() {
         return;
     }
     gst::init().expect("gst init");
