@@ -225,15 +225,15 @@ async fn test_live_record_muxer_resists_sigkill() {
     let out = dir.path().join("muxer_crash.mp4");
 
     let enc = test_encoder();
-    // x264enc usa key-int-max; openh264enc usa gop-size
-    let gop_prop = if enc.element == "x264enc" {
-        "key-int-max=60"
+    // x264enc precisa de tune=zerolatency (senao o lookahead segura os frames);
+    // openh264enc usa gop-size
+    let enc_part = if enc.element == "x264enc" {
+        "x264enc tune=zerolatency speed-preset=veryfast key-int-max=60".to_string()
     } else {
-        "gop-size=60"
+        "openh264enc gop-size=60".to_string()
     };
     let desc = format!(
-        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {} {gop_prop} ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
-        enc.element,
+        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {enc_part} ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
         out.to_str().unwrap()
     );
 
