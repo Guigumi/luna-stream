@@ -16,6 +16,7 @@ use tracing::{error, info, warn};
 
 use crate::recorder::validate_output;
 use crate::replay_buffer::{ClipSnapshot, EncodedPacket, TrackId};
+use crate::sync;
 
 fn rebase_buffer(packet: &EncodedPacket, base_pts: gst::ClockTime) -> Option<gst::Buffer> {
     let pts = packet.pts()?;
@@ -360,7 +361,7 @@ impl LiveRecordMuxer {
             if let Some(msg) = msg {
                 if let gst::MessageView::Error(err) = msg.view() {
                     error!("Erro no bus durante encerramento de gravação: {err}");
-                    *last_error.lock().unwrap() = Some(err.error().to_string());
+                    *sync::lock(&last_error) = Some(err.error().to_string());
                 }
             }
         }
@@ -383,12 +384,12 @@ impl LiveRecordMuxer {
         if !self.active.load(Ordering::Relaxed) {
             return;
         }
-        if let Some(ref tx) = *self.tx.lock().unwrap() {
+        if let Some(ref tx) = *sync::lock(&self.tx) {
             match tx.try_send(MuxMsg::Packet(packet.clone())) {
                 Ok(_) => {}
                 Err(TrySendError::Full(_)) => {
                     warn!("Fila de gravação cheia (disco lento); sinalizando parada");
-                    *self.last_error.lock().unwrap() =
+                    *sync::lock(&self.last_error) =
                         Some("Fila de gravação cheia (disco lento)".into());
                     self.active.store(false, Ordering::Relaxed);
                 }
@@ -402,7 +403,7 @@ impl LiveRecordMuxer {
     pub fn status(&self) -> (u64, u64, PathBuf, String, ContainerFormat, Option<String>) {
         let duration_ms = self.start_time.elapsed().as_millis() as u64;
         let bytes = self.bytes_written.load(Ordering::Relaxed);
-        let err = self.last_error.lock().unwrap().clone();
+        let err = sync::lock(&self.last_error).clone();
         (
             duration_ms,
             bytes,
@@ -414,10 +415,10 @@ impl LiveRecordMuxer {
     }
 
     pub async fn stop(&self) -> Result<RecordStopResult, RpcError> {
-        if let Some(tx) = self.tx.lock().unwrap().take() {
+        if let Some(tx) = sync::lock(&self.tx).take() {
             let _ = tx.send(MuxMsg::Stop);
         }
-        let worker = self.worker.lock().unwrap().take();
+        let worker = sync::lock(&self.worker).take();
         if let Some(worker) = worker {
             tokio::task::spawn_blocking(move || worker.join().map_err(|_| ErrorCode::Internal)?)
                 .await

@@ -27,6 +27,7 @@ use crate::naming::{resolve_clip_path, resolve_output_path};
 use crate::pipeline::{AudioSourceKind, VideoSource, describe_producer};
 use crate::portal::{self, PortalSession};
 use crate::replay_buffer::{EncodedPacket, ReplayRingBuffer, TrackId};
+use crate::sync;
 use crate::token_store::TokenStore;
 
 pub struct CaptureSession {
@@ -305,10 +306,10 @@ impl SessionManager {
                                     buffer: buffer.to_owned(),
                                     caps: caps.to_owned(),
                                 };
-                                if let Some(ref mut rb) = *rb_clone.lock().unwrap() {
+                                if let Some(ref mut rb) = *sync::lock(&rb_clone) {
                                     rb.push(pkt.clone());
                                 }
-                                if let Some(ref rm) = *rm_clone.lock().unwrap() {
+                                if let Some(ref rm) = *sync::lock(&rm_clone) {
                                     rm.push(&pkt);
                                 }
                             }
@@ -325,7 +326,7 @@ impl SessionManager {
 
         if let Some(output_path) = record_output {
             let muxer = LiveRecordMuxer::start(&tracks, format, output_path, enc.element.clone())?;
-            *record_muxer.lock().unwrap() = Some(muxer);
+            *sync::lock(&record_muxer) = Some(muxer);
         }
 
         let bus_err_clone = Arc::clone(&last_error);
@@ -343,14 +344,14 @@ impl SessionManager {
                     if let gst::MessageView::Error(err) = msg.view() {
                         let err_msg = err.error().to_string();
                         error!("Erro fatal no barramento do pipeline produtor: {err_msg}");
-                        *bus_err_clone.lock().unwrap() = Some(err_msg.clone());
-                        let rm = bus_rm_clone.lock().unwrap().take();
+                        *sync::lock(&bus_err_clone) = Some(err_msg.clone());
+                        let rm = sync::lock(&bus_rm_clone).take();
                         if let Some(muxer) = rm {
                             tokio::spawn(async move {
                                 let _ = muxer.stop().await;
                             });
                         }
-                        *bus_rb_clone.lock().unwrap() = None;
+                        *sync::lock(&bus_rb_clone) = None;
                         tokio::spawn(async move {
                             notify_error("Erro de captura", &err_msg).await;
                         });
@@ -420,7 +421,7 @@ impl SessionManager {
         let mut lock = self.session.lock().await;
 
         if let Some(ref mut session) = *lock {
-            if session.record_muxer.lock().unwrap().is_some() {
+            if sync::lock(&session.record_muxer).is_some() {
                 return Err(ErrorCode::AlreadyRecording.into());
             }
 
@@ -430,7 +431,7 @@ impl SessionManager {
                 output_path.clone(),
                 session.encoder_name.clone(),
             )?;
-            *session.record_muxer.lock().unwrap() = Some(muxer);
+            *sync::lock(&session.record_muxer) = Some(muxer);
             session.force_keyunit();
 
             return Ok(RecordStartResult {
@@ -469,7 +470,7 @@ impl SessionManager {
     pub async fn record_status(&self) -> RecordStatusResult {
         let lock = self.session.lock().await;
         if let Some(ref session) = *lock {
-            if let Some(ref muxer) = *session.record_muxer.lock().unwrap() {
+            if let Some(ref muxer) = *sync::lock(&session.record_muxer) {
                 let (duration_ms, bytes_written, path, encoder, format, last_err) = muxer.status();
                 return RecordStatusResult {
                     recording: true,
@@ -478,7 +479,7 @@ impl SessionManager {
                     bytes_written,
                     encoder: Some(encoder),
                     format: Some(format),
-                    last_error: last_err.or_else(|| session.last_error.lock().unwrap().clone()),
+                    last_error: last_err.or_else(|| sync::lock(&session.last_error).clone()),
                 };
             }
         }
@@ -507,7 +508,7 @@ impl SessionManager {
         let res = muxer.stop().await?;
 
         // Se replay não estiver ativo, encerra a sessão de captura
-        let replay_active = session.replay_buffer.lock().unwrap().is_some();
+        let replay_active = sync::lock(&session.replay_buffer).is_some();
         if !replay_active {
             if let Some(s) = lock.take() {
                 teardown_session(s).await;
@@ -527,7 +528,7 @@ impl SessionManager {
         let mut lock = self.session.lock().await;
 
         if let Some(ref mut session) = *lock {
-            if session.replay_buffer.lock().unwrap().is_some() {
+            if sync::lock(&session.replay_buffer).is_some() {
                 return Err(ErrorCode::AlreadyReplaying.into());
             }
 
@@ -535,7 +536,7 @@ impl SessionManager {
                 Duration::from_secs(params.duration_secs as u64),
                 (params.max_ram_mb as u64) * 1024 * 1024,
             );
-            *session.replay_buffer.lock().unwrap() = Some(rb);
+            *sync::lock(&session.replay_buffer) = Some(rb);
             session.replay_duration_secs = params.duration_secs;
             session.replay_max_ram_mb = params.max_ram_mb;
 
@@ -586,7 +587,7 @@ impl SessionManager {
         let (snapshot, game_name_auto) = {
             let lock = self.session.lock().await;
             let session = lock.as_ref().ok_or(ErrorCode::NotReplaying)?;
-            let mut rb_lock = session.replay_buffer.lock().unwrap();
+            let mut rb_lock = sync::lock(&session.replay_buffer);
             let rb = rb_lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
 
             let window = params.last_secs.map(|s| Duration::from_secs(s as u64));
@@ -637,7 +638,7 @@ impl SessionManager {
         if params.clear_after_save {
             let lock = self.session.lock().await;
             if let Some(ref session) = *lock {
-                if let Some(ref mut rb) = *session.replay_buffer.lock().unwrap() {
+                if let Some(ref mut rb) = *sync::lock(&session.replay_buffer) {
                     rb.clear_through(end_gop_seq);
                 }
             }
@@ -660,7 +661,7 @@ impl SessionManager {
         let lock = self.session.lock().await;
         let cfg = self.hotkey_config.lock().await;
         if let Some(ref session) = *lock {
-            if let Some(ref rb) = *session.replay_buffer.lock().unwrap() {
+            if let Some(ref rb) = *sync::lock(&session.replay_buffer) {
                 let (buffered_ms, ram_bytes) = rb.status();
                 return ReplayStatusResult {
                     active: true,
@@ -670,7 +671,7 @@ impl SessionManager {
                     max_ram_mb: session.replay_max_ram_mb,
                     encoder: Some(session.encoder_name.clone()),
                     hotkey_bound: cfg.replay_bound,
-                    last_error: session.last_error.lock().unwrap().clone(),
+                    last_error: sync::lock(&session.last_error).clone(),
                 };
             }
         }
@@ -691,7 +692,7 @@ impl SessionManager {
         let mut lock = self.session.lock().await;
         let session = lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
 
-        let mut rb_opt = session.replay_buffer.lock().unwrap().take();
+        let mut rb_opt = sync::lock(&session.replay_buffer).take();
         let rb = rb_opt.take().ok_or(ErrorCode::NotReplaying)?;
         let (buffered_ms, _) = rb.status();
 
@@ -700,7 +701,7 @@ impl SessionManager {
             session.hotkey_bound = false;
         }
 
-        let rec_active = session.record_muxer.lock().unwrap().is_some();
+        let rec_active = sync::lock(&session.record_muxer).is_some();
         if !rec_active {
             if let Some(s) = lock.take() {
                 teardown_session(s).await;
@@ -719,7 +720,7 @@ impl SessionManager {
         let mut lock = self.session.lock().await;
         if let Some(s) = lock.take() {
             let mut stop_res = None;
-            let maybe_muxer = s.record_muxer.lock().unwrap().take();
+            let maybe_muxer = sync::lock(&s.record_muxer).take();
             if let Some(muxer) = maybe_muxer {
                 stop_res = muxer.stop().await.ok();
             }

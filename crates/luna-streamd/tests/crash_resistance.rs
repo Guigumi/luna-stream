@@ -12,6 +12,17 @@ use std::time::Duration;
 use tempfile::tempdir;
 
 fn test_encoder() -> EncoderInfo {
+    // No runner do GitHub Actions o openh264enc quebra (cmInitParaError); o
+    // x264enc (software, via gstreamer1.0-plugins-ugly) funciona nos dois ambientes
+    for name in ["x264enc", "openh264enc"] {
+        if gst::ElementFactory::find(name).is_some() {
+            return EncoderInfo {
+                element: name.to_string(),
+                codec: Codec::H264,
+                kind: EncoderKind::Software,
+            };
+        }
+    }
     EncoderInfo {
         element: "openh264enc".to_string(),
         codec: Codec::H264,
@@ -21,11 +32,6 @@ fn test_encoder() -> EncoderInfo {
 
 #[tokio::test]
 async fn test_fmp4_resists_sigkill() {
-    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
-    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
-    if std::env::var("GITHUB_ACTIONS").is_ok() {
-        return;
-    }
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("crash_test.mp4");
@@ -115,11 +121,6 @@ async fn test_fmp4_resists_sigkill() {
 
 #[tokio::test]
 async fn test_clusterized_mkv_resists_sigkill() {
-    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
-    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
-    if std::env::var("GITHUB_ACTIONS").is_ok() {
-        return;
-    }
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("crash_test.mkv");
@@ -218,17 +219,20 @@ async fn test_clusterized_mkv_resists_sigkill() {
 
 #[tokio::test]
 async fn test_live_record_muxer_resists_sigkill() {
-    // shortcut: no runner do GitHub Actions o openh264enc falha com cmInitParaError;
-    // upgrade: prover um encoder H264 funcional no ci.yml para rodar esses testes no CI
-    if std::env::var("GITHUB_ACTIONS").is_ok() {
-        return;
-    }
     gst::init().expect("gst init");
     let dir = tempdir().unwrap();
     let out = dir.path().join("muxer_crash.mp4");
 
+    let enc = test_encoder();
+    // x264enc usa key-int-max; openh264enc usa gop-size
+    let gop_prop = if enc.element == "x264enc" {
+        "key-int-max=60"
+    } else {
+        "gop-size=60"
+    };
     let desc = format!(
-        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! openh264enc gop-size=60 ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
+        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {} {gop_prop} ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
+        enc.element,
         out.to_str().unwrap()
     );
 

@@ -26,6 +26,7 @@ jobs:
             gstreamer1.0-plugins-bad \
             gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav \
+            ffmpeg \
             libfontconfig1-dev \
             libxkbcommon-dev \
             libwayland-dev \

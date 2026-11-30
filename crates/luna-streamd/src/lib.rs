@@ -11,6 +11,7 @@ pub mod pipeline;
 pub mod recorder;
 pub mod replay_buffer;
 pub mod session;
+pub mod sync;
 pub mod token_store;
 
 #[cfg(unix)]
