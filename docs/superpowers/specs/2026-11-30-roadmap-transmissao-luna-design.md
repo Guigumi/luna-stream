@@ -126,6 +126,9 @@ Ao aplicar esta decisão ao roadmap:
 Esta especificação não altera código nem o backend privado. A alteração do
 roadmap só deve ocorrer após a revisão e aprovação desta especificação.
 
+> **Status:** aprovada pelo usuário em 2026-11-30 e aplicada ao `ROADMAP.md`,
+> `README.md`, `docs/plans/README.md` e `docs/adr/README.md`.
+
 ## 6. Fora de escopo
 
 - Implementar agora o transporte LiveKit, autenticação ou endpoints do site.

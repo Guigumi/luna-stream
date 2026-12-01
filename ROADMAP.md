@@ -21,7 +21,7 @@ Um app de bandeja que fica **quase parado** quando ocioso e só gasta recursos a
 3. **Áudio em trilhas separadas** (jogo, call, mic); cada destino escolhe quais trilhas usa.
 4. **Site é a autoridade** de identidade e salas; o app nunca guarda segredo do LiveKit.
 5. **LiveKit fica** enquanto não for gargalo — SFU no servidor não pesa no cliente; o cliente nativo publica direto nele.
-6. **Motor sem UI**: o motor (`luna-streamd`) expõe uma API local; qualquer UI (Electron hoje, nativa amanhã) é cliente dele.
+6. **Motor sem UI**: o motor (`luna-streamd`) expõe uma API local; a UI nativa (Slint) é cliente dele. O cliente Electron antigo foi descontinuado e não faz parte do plano.
 
 ## Arquitetura alvo
 
@@ -36,8 +36,8 @@ flowchart LR
     TEE --> RB["Replay buffer RAM: jogo + call + mic"]
     TEE --> REC["Gravação MKV: jogo + call + mic"]
   end
-  UI["UI bandeja / Electron"] <-->|"socket local JSON-RPC"| Motor
-  UI <-->|"HTTPS + luna://"| API["Site Luna API"]
+  UI["UI bandeja nativa (Slint)"] <-->|"socket local JSON-RPC"| Motor
+  UI <-->|"HTTPS + luna://"| API["Site Luna API (lunagg.com.br)"]
   LK --> SFU["LiveKit SFU"]
   SFU --> VIEW["Viewers: site e app"]
 ```
@@ -84,26 +84,21 @@ flowchart LR
 - Subcomandos completos no `luna-streamctl`: `replay start`, `replay save`, `replay status`, `replay stop`.
 - **Saída:** clipes salvos em < 1s com layout OBS (Mix + Game + Call + Mic), disparados por atalho global e com sessão única (relatório: [Gate M4](docs/testing/m4-manual.md), especificação: [Design M4](docs/superpowers/specs/2026-11-06-m4-replay-buffer-design.md), plano: [Plano M4](docs/superpowers/plans/2026-11-06-m4-replay-buffer-plan.md)).
 
-### M5 — Integração com o share-client atual
-- Electron fala com o motor pelo socket: botões Clipar / Gravar, status, configurações.
-- Electron continua transmitindo via LiveKit (fase de transição).
-- Motor distribuído junto ao app (AppImage) e como binário separado.
-- **Saída:** usuário da Luna usa clipes/gravação sem instalar nada novo.
-
-### M6 — Transmissão nativa
-- Motor publica no LiveKit (SDK Rust ou `livekitwebrtcsink` — decidir por ADR após benchmark).
-- Simulcast + parar encode de camadas sem viewers (equivalente ao dynacast).
+### M5 — Transmissão nativa para salas Luna (próximo)
+- Motor publica no LiveKit da sala criada pelo fluxo atual do bot (transporte decidido no **ADR-0002**, com E2EE compatível como requisito obrigatório).
+- Autenticação e credencial temporária de curta duração vêm de um contrato novo entre o app e o backend do site — o backend privado pode ser adaptado; visual do site e fluxo do bot ficam intactos.
 - **Mesmo encode** alimenta stream, buffer e gravação; stream só com a trilha **jogo**.
-- Login pelo navegador + código de conexão alternativo (mesma experiência do app atual; ver [ideias herdadas](docs/plans/2026-11-05-ideias-electron.md)).
-- **Criptografia de ponta a ponta (E2EE)** quando a sala exigir, compatível com o site.
-- Sessão guardada no cofre de senhas do sistema.
-- **Saída:** transmitir + clipar com um único encode; Electron não captura mais nada.
+- Simulcast + parar encode de camadas sem viewers (equivalente ao dynacast).
+- **Saída:** usuário autorizado inicia a transmissão pelo app Rust, amigos assistem pelo site sem mudança visual, e gravar/clipar continuam funcionando com um único encode. O app não guarda nenhum segredo do LiveKit/Luna.
 
-### M7 — UI leve e visualizador sob demanda
+### M6 — Robustez da transmissão e adaptação por forks
+- Reconexão automática ou falha clara ao usuário; presença e ciclo de vida da sala coerentes com o estado real do app; encerramento seguro de publicação, sessão e credenciais.
+- Documentar os pontos públicos que um fork pode substituir (autenticação e destino de publicação) sem trocar o núcleo de captura/encode. Sem implementar vários provedores sem destino concreto.
+- **Saída:** transmissão sobrevive a queda de rede e encerra limpo; um fork consegue apontar o app para outro serviço seguindo a documentação.
+
+### M7 — UI nativa (entregue) + visualizador opcional
 - App desktop nativo em Slint + ksni (`crates/luna-stream-ui`, binário `luna-stream` com interface completa `920×620` entregue na `v0.6.0` com abas Home, Galeria unificada com miniaturas, Ajustes com bitrate em Kbps, binds editáveis e alternador Somente jogo / Áudio do sistema).
-- Visualizador abre só ao assistir alguém: assinatura manual, decode GPU; ao fechar, libera tudo.
-- Electron vira opcional/legado **só depois** de cobrir as [ideias herdadas do app atual](docs/plans/2026-11-05-ideias-electron.md).
-- Prévia leve na grade; vídeo completo assinado só ao abrir o palco.
+- Visualizador nativo sob demanda (assinatura manual, decode GPU) sai do caminho crítico — o site já é a experiência de visualização; volta só se houver necessidade de assistir sem o site.
 - **Saída:** metas da tabela "Visão final" atingidas e medidas (< 30 MB RAM, 0 MB VRAM gaming mode).
 
 ### M8 — Gate Linux ("100% e rodando muito bem")
@@ -136,6 +131,6 @@ flowchart LR
 | ID | Decisão | Quando |
 |---|---|---|
 | ADR-1 | Licença do repo — **MIT (aceita)** | M0 |
-| ADR-2 | SDK Rust LiveKit vs `livekitwebrtcsink` (critério obrigatório: E2EE) | antes de M6 |
-| ADR-3 | Toolkit da UI nativa — **Slint Royalty-Free 2.0 + ksni (aceita: ADR-0003)** | M5/M7 |
+| ADR-2 | SDK Rust LiveKit vs `livekitwebrtcsink` (critério obrigatório: E2EE) | antes de M5 |
+| ADR-3 | Toolkit da UI nativa — **Slint Royalty-Free 2.0 + ksni (aceita: ADR-0003)** | entregue na v0.6.0 |
 | ADR-4 | Contrato IPC (JSON-RPC sobre unix socket) | M0 |

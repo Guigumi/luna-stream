@@ -15,8 +15,8 @@ O M4 adiciona ao `luna-streamd` um **replay buffer em RAM** com pacotes já codi
 
 ### Fora de escopo no M4
 
-- Publicação no LiveKit (M6). O `PacketHub` fica pronto para receber um terceiro consumidor, mas nenhum publicador é implementado agora.
-- UI e integração com o Electron (M5).
+- Publicação no LiveKit (M5, transmissão Luna). O `PacketHub` fica pronto para receber um terceiro consumidor, mas nenhum publicador é implementado agora.
+- Integração com o Electron — descontinuado; a UI nativa foi entregue na v0.6.0.
 - Edição ou corte de clipes (M10+).
 - Mudar encoder, resolução ou fps de uma sessão já ativa.
 

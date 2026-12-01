@@ -80,7 +80,7 @@ cargo run -p luna-streamctl -- record stop
 
 ## A ideia
 
-Hoje o `/share` da Luna roda em um cliente Electron que captura e codifica a tela pelo Chromium. Funciona, mas pesa mesmo quando ninguém está assistindo e não grava nem faz clipes.
+O `/share` da Luna já rodou em um cliente Electron (descontinuado) que capturava e codificava a tela pelo Chromium. Funcionava, mas pesava mesmo quando ninguém estava assistindo e não gravava nem fazia clipes.
 
 O Luna Stream é um motor nativo (Rust + GStreamer) que:
 
