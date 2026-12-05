@@ -20,7 +20,7 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
     let audio = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: true,
         mic_device: None,
         output_device: None,
@@ -42,7 +42,7 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
             TrackId::Video,
             TrackId::AudioMix,
             TrackId::AudioGame,
-            TrackId::AudioCall,
+            TrackId::AudioVoice,
             TrackId::AudioMic
         ]
     );

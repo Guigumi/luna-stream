@@ -54,7 +54,7 @@ impl AudioGraph {
 pub struct AudioRouter;
 
 impl AudioRouter {
-    pub fn new(_game: Option<String>, _call: Option<String>) -> Self {
+    pub fn new(_game: Option<String>, _voice: Option<String>) -> Self {
         warn!("AudioRouter::new não implementado no Windows (marco W2).");
         Self
     }

@@ -1,6 +1,6 @@
 # Luna Stream
 
-Motor nativo e leve para **transmitir, gravar e clipar** a tela, feito para as salas privadas da [Luna](https://lunagg.com.br).
+Motor nativo e leve para **gravar e clipar** a tela, feito para a [Luna](https://lunagg.com.br).
 
 > **Status:** M0 a M4 concluídos, e **App Desktop Nativo em Slint (`luna-stream`) entregue na v0.6.0** (< 30 MB RAM ocioso, 0 MB VRAM na GPU). Veja o [ROADMAP](ROADMAP.md), [ADR-0003](docs/adr/0003-toolkit-ui-nativa-slint.md) e o [Guia Manual da UI](docs/testing/slint-ui-manual.md).
 
@@ -74,41 +74,41 @@ cargo run -p luna-streamctl -- record stop
 # --audio-mode <isolated|desktop-loopback> (padrão: isolated)
 # --mic-device <NOME>                     (seleciona microfone específico)
 # --no-audio                              (desativa todo o áudio)
-# --no-call                               (desativa áudio do Discord/voz)
+# --no-voice                              (desativa áudio de voz)
 # --no-mic                                (desativa microfone)
 ```
 
 ## A ideia
 
-O `/share` da Luna já rodou em um cliente Electron (descontinuado) que capturava e codificava a tela pelo Chromium. Funcionava, mas pesava mesmo quando ninguém estava assistindo e não gravava nem fazia clipes.
+O Luna Stream é um motor nativo (Rust + GStreamer) de gravação de tela que:
 
-O Luna Stream é um motor nativo (Rust + GStreamer) que:
-
-- **Transmite** a tela para a sala da Luna via LiveKit, **só com o áudio do jogo** (sem call e sem microfone).
 - **Grava** sessões inteiras em arquivo com trilhas de áudio separadas.
-- **Faz clipes** com um replay buffer na RAM: aperte uma tecla e os últimos N segundos viram um arquivo, **com o áudio do jogo, da call (Discord) e do microfone**.
-- Fica **quase parado quando ocioso** e só gasta recursos ao transmitir, gravar ou assistir outro membro.
+- **Faz clipes** com um replay buffer na RAM: aperte uma tecla e os últimos N segundos viram um arquivo, **com o áudio do jogo, da voz (chamadas) e do microfone**.
+- Fica **quase parado quando ocioso** e só gasta recursos ao gravar ou salvar clipes.
 
 Ideia central: **uma captura e um encode na GPU, vários destinos**.
 
 ```mermaid
 flowchart LR
   CAP["Tela (PipeWire)"] --> ENC["Encode GPU"]
-  AUD["Áudio: jogo / call / mic"] --> TEE{{tee}}
+  AUD["Áudio: jogo / voz / mic"] --> TEE{{tee}}
   ENC --> TEE
-  TEE --> LK["LiveKit (só jogo)"]
-  TEE --> RB["Replay buffer (jogo + call + mic)"]
-  TEE --> REC["Gravação (jogo + call + mic)"]
+  TEE --> RB["Replay buffer (jogo + voz + mic)"]
+  TEE --> REC["Gravação (jogo + voz + mic)"]
 ```
 
 ## Plataformas
 
 1. **Linux** primeiro (Wayland e X11; AMD, Intel e NVIDIA).
-2. **Windows** só depois que o Linux passar pelo [Gate Linux](ROADMAP.md#m8--gate-linux-100-e-rodando-muito-bem).
+2. **Windows** só depois que o Linux passar pelo [Gate Linux](ROADMAP.md#m6--gate-linux-100-e-rodando-muito-bem).
 
 ## Inspiração
 
 O desenho conceitual se inspira no [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) de dec05eba (encode na GPU, replay buffer, captura de áudio por aplicativo). **Nenhum código dele é copiado**; este projeto é uma implementação independente.
+
+## Desenvolvimento
+
+- Testes rodam **por crate** (`cargo test -p <crate>`); a suíte inteira (`cargo test --workspace`) trava máquinas modestas.
 
 ## Documentação
 

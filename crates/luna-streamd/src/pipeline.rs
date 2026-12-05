@@ -225,12 +225,12 @@ fn game_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> St
     }
 }
 
-fn call_audio_source_part(audio_src: AudioSourceKind) -> String {
+fn voice_audio_source_part(audio_src: AudioSourceKind) -> String {
     match audio_src {
         AudioSourceKind::Test => "audiotestsrc is-live=true freq=880".to_string(),
         AudioSourceKind::Silence => "audiotestsrc is-live=true wave=silence".to_string(),
         AudioSourceKind::PipeWire => {
-            r#"pulsesrc client-name="luna-audio-call" device="luna_call.monitor" do-timestamp=true"#
+            r#"pulsesrc client-name="luna-audio-voice" device="luna_voice.monitor" do-timestamp=true"#
                 .to_string()
         }
     }
@@ -254,7 +254,7 @@ pub fn describe(src: &VideoSource, enc: &EncoderInfo, fps: u32, output: &Path) -
     let empty_audio = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: false,
-        call: false,
+        voice: false,
         microphone: false,
         mic_device: None,
         output_device: None,
@@ -312,7 +312,7 @@ pub fn describe_record(
         "{src_part} ! videorate ! video/x-raw,framerate={fps}/1 {enc_part} ! h264parse ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! mux."
     ));
 
-    let has_audio = audio.game || audio.call || audio.microphone;
+    let has_audio = audio.game || audio.voice || audio.microphone;
 
     if has_audio {
         // Trilha 1: Master Mix (OBS Standard)
@@ -339,20 +339,20 @@ pub fn describe_record(
             }
         }
 
-        // Ramo de Áudio: Call / Voz (Discord, etc.)
-        if audio.call {
-            let call_src = call_audio_source_part(audio_src);
+        // Ramo de Áudio: Voz (chamadas, etc.)
+        if audio.voice {
+            let voice_src = voice_audio_source_part(audio_src);
 
             if audio.separate_tracks {
                 let track_enc = audio_track_encoder(format, 128000, true);
                 parts.push(format!(
-                    "{call_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_call"
+                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_voice"
                 ));
-                parts.push("t_call. ! queue ! mix.".to_string());
-                parts.push(format!("t_call. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
+                parts.push("t_voice. ! queue ! mix.".to_string());
+                parts.push(format!("t_voice. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
             } else {
                 parts.push(format!(
-                    "{call_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
+                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
                 ));
             }
         }
@@ -413,7 +413,7 @@ pub fn describe_producer(
         "{src_part} ! videorate ! video/x-raw,framerate={fps}/1 {enc_part} ! h264parse config-interval=-1 ! video/x-h264,stream-format=avc,alignment=au ! appsink name=vsink sync=false emit-signals=false max-buffers=60 drop=true"
     ));
 
-    let has_audio = audio.game || audio.call || audio.microphone;
+    let has_audio = audio.game || audio.voice || audio.microphone;
 
     if has_audio {
         let mix_sink = audio_track_appsink(format, 192000, true, "asink_mix");
@@ -439,21 +439,21 @@ pub fn describe_producer(
             }
         }
 
-        if audio.call {
-            let call_src = call_audio_source_part(audio_src);
+        if audio.voice {
+            let voice_src = voice_audio_source_part(audio_src);
             if audio.separate_tracks {
-                let track_sink = audio_track_appsink(format, 128000, true, "asink_call");
+                let track_sink = audio_track_appsink(format, 128000, true, "asink_voice");
                 parts.push(format!(
-                    "{call_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_call"
+                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_voice"
                 ));
-                parts.push("t_call. ! queue ! mix.".to_string());
+                parts.push("t_voice. ! queue ! mix.".to_string());
                 parts.push(format!(
-                    "t_call. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_sink}"
+                    "t_voice. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_sink}"
                 ));
-                tracks.push(TrackId::AudioCall);
+                tracks.push(TrackId::AudioVoice);
             } else {
                 parts.push(format!(
-                    "{call_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
+                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
                 ));
             }
         }

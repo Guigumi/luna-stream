@@ -206,7 +206,7 @@ pub enum SystemAudioMode {
 #[serde(rename_all = "snake_case")]
 pub enum AudioTrackKind {
     Game,
-    Call,
+    Voice,
     Microphone,
 }
 
@@ -271,7 +271,7 @@ pub struct AudioConfig {
     #[serde(default = "default_true")]
     pub game: bool,
     #[serde(default = "default_true")]
-    pub call: bool,
+    pub voice: bool,
     #[serde(default = "default_true")]
     pub microphone: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -287,7 +287,7 @@ impl Default for AudioConfig {
         Self {
             mode: SystemAudioMode::Isolated,
             game: true,
-            call: true,
+            voice: true,
             microphone: true,
             mic_device: None,
             output_device: None,

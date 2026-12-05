@@ -1,4 +1,4 @@
-//! Daemon de captura e streaming nativo Luna Stream.
+//! Daemon de captura e gravação nativo Luna Stream.
 
 pub mod audio;
 pub mod capabilities;

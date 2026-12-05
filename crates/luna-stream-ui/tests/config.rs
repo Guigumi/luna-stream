@@ -102,7 +102,7 @@ fn audio_profile_game_only_isolates_and_ignores_mic_and_output() {
     let audio = prefs.to_audio_config();
     assert_eq!(audio.mode, SystemAudioMode::Isolated);
     assert!(audio.game);
-    assert!(!audio.call);
+    assert!(!audio.voice);
     assert!(!audio.microphone);
     assert_eq!(audio.mic_device, None);
     assert_eq!(audio.output_device, None);
@@ -139,7 +139,7 @@ fn legacy_v050_json_migration_defaults_new_fields() {
         "quality": "high",
         "fps": 60,
         "audio_game": true,
-        "audio_call": true,
+        "audio_voice": true,
         "audio_mic": true,
         "clear_after_save": true,
         "start_minimized": false

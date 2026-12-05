@@ -29,7 +29,7 @@ async fn generates_fmp4_with_obs_audio_layout() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: true,
         mic_device: None,
         output_device: None,
@@ -95,7 +95,7 @@ async fn omits_separate_tracks_when_disabled() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: true,
         mic_device: None,
         output_device: None,
@@ -151,7 +151,7 @@ async fn generates_clusterized_mkv_with_opus() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: false,
+        voice: false,
         microphone: true,
         mic_device: None,
         output_device: None,

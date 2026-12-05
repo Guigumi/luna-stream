@@ -29,7 +29,7 @@ fn cli_parses_replay_start_with_full_flags() {
         "1920",
         "--height",
         "1080",
-        "--no-call",
+        "--no-voice",
     ];
 
     let cli = Cli::try_parse_from(args).expect("parse replay start");
@@ -42,7 +42,7 @@ fn cli_parses_replay_start_with_full_flags() {
                 assert_eq!(start_args.parse_quality(), QualityPreset::Ultra);
                 assert_eq!(start_args.width, Some(1920));
                 assert_eq!(start_args.height, Some(1080));
-                assert!(start_args.no_call);
+                assert!(start_args.no_voice);
             }
             _ => panic!("esperado ReplaySubcommand::Start"),
         },

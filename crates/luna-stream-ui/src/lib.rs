@@ -132,7 +132,7 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_pref_audio_profile(profile_str.into());
     window.set_pref_audio_game(snap.prefs.audio_game);
     window.set_pref_audio_mic(snap.prefs.audio_mic);
-    window.set_pref_audio_call(snap.prefs.audio_call);
+    window.set_pref_audio_voice(snap.prefs.audio_voice);
     window.set_pref_output_device(snap.prefs.output_device.as_str().into());
     window.set_pref_mic_device(snap.prefs.mic_device.as_str().into());
     window.set_pref_clear_after_save(snap.prefs.clear_after_save);
@@ -183,7 +183,7 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         _ => AudioCaptureProfile::SystemAndMic,
     };
 
-    let (audio_mic, audio_call, mic_device) = match audio_profile {
+    let (audio_mic, audio_voice, mic_device) = match audio_profile {
         AudioCaptureProfile::GameOnly => (false, false, String::new()),
         AudioCaptureProfile::SystemAndMic => (
             window.get_pref_audio_mic(),
@@ -204,7 +204,7 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         audio_profile,
         audio_game: true,
         audio_mic,
-        audio_call,
+        audio_voice,
         mic_device,
         output_device,
         clear_after_save: window.get_pref_clear_after_save(),

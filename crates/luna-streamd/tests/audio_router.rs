@@ -41,7 +41,7 @@ const SAMPLE_PW_DUMP: &str = r#"[
     "info": {
       "props": {
         "media.class": "Stream/Input/Unknown",
-        "node.name": "luna-audio-call"
+        "node.name": "luna-audio-voice"
       }
     }
   },
@@ -188,7 +188,7 @@ fn router_plans_links_and_removes_spurious_monitor() {
     let plan = plan_routing(
         &graph,
         Some("luna-audio-game"),
-        Some("luna-audio-call"),
+        Some("luna-audio-voice"),
         own_pid,
     );
 
@@ -199,7 +199,7 @@ fn router_plans_links_and_removes_spurious_monitor() {
     assert!(plan.links_to_create.contains(&(31, 11)));
     assert!(plan.links_to_create.contains(&(32, 12)));
 
-    // Discord should link to luna-audio-call (ports 41->21 and 42->22)
+    // Discord should link to luna-audio-voice (ports 41->21 and 42->22)
     assert!(plan.links_to_create.contains(&(41, 21)));
     assert!(plan.links_to_create.contains(&(42, 22)));
 
@@ -207,12 +207,12 @@ fn router_plans_links_and_removes_spurious_monitor() {
     assert!(!plan.links_to_create.contains(&(41, 11)));
     assert!(!plan.links_to_create.contains(&(42, 12)));
 
-    // CS2 must NOT link to luna-audio-call
+    // CS2 must NOT link to luna-audio-voice
     assert!(!plan.links_to_create.contains(&(31, 21)));
     assert!(!plan.links_to_create.contains(&(32, 22)));
 
     assert_eq!(plan.game_streams, 1);
-    assert_eq!(plan.call_streams, 1);
+    assert_eq!(plan.voice_streams, 1);
 }
 
 #[tokio::test]
@@ -220,7 +220,7 @@ async fn router_creates_and_cleans_links() {
     // Test that AudioRouter can be instantiated and stopped cleanly
     let mut router = AudioRouter::new(
         Some("luna-audio-game".into()),
-        Some("luna-audio-call".into()),
+        Some("luna-audio-voice".into()),
     );
     assert!(!router.is_running());
 

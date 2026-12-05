@@ -6,7 +6,7 @@ fn audio_config_defaults() {
     let params: RecordStartParams = serde_json::from_str(raw).expect("deserialize params");
     assert_eq!(params.audio.mode, SystemAudioMode::Isolated);
     assert!(params.audio.game);
-    assert!(params.audio.call);
+    assert!(params.audio.voice);
     assert!(params.audio.microphone);
     assert_eq!(params.audio.mic_device, None);
     assert_eq!(params.audio.output_device, None);
@@ -19,7 +19,7 @@ fn audio_config_custom() {
         "audio": {
             "mode": "desktop_loopback",
             "game": true,
-            "call": false,
+            "voice": false,
             "microphone": true,
             "mic_device": "Fifine Mic",
             "output_device": "alsa_output.usb-HyperX"
@@ -28,7 +28,7 @@ fn audio_config_custom() {
     let params: RecordStartParams = serde_json::from_str(raw).expect("deserialize custom params");
     assert_eq!(params.audio.mode, SystemAudioMode::DesktopLoopback);
     assert!(params.audio.game);
-    assert!(!params.audio.call);
+    assert!(!params.audio.voice);
     assert!(params.audio.microphone);
     assert_eq!(params.audio.mic_device.as_deref(), Some("Fifine Mic"));
     assert_eq!(
@@ -39,9 +39,9 @@ fn audio_config_custom() {
 
 #[test]
 fn audio_track_kind_serde() {
-    let kind = AudioTrackKind::Call;
+    let kind = AudioTrackKind::Voice;
     let serialized = serde_json::to_string(&kind).expect("serialize AudioTrackKind");
-    assert_eq!(serialized, r#""call""#);
+    assert_eq!(serialized, r#""voice""#);
 
     let deserialized: AudioTrackKind =
         serde_json::from_str(r#""microphone""#).expect("deserialize AudioTrackKind");

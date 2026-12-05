@@ -25,7 +25,7 @@ async fn generates_three_audio_tracks_in_mkv() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: true,
         mic_device: None,
         output_device: None,
@@ -88,7 +88,7 @@ async fn omits_disabled_tracks() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: false,
+        voice: false,
         microphone: false,
         mic_device: None,
         output_device: None,

@@ -46,8 +46,8 @@ export component SettingsAudioPanel inherits VerticalLayout {
                         }
                         Text {
                             text: root.pref-audio-profile == "game_only"
-                                ? "Somente jogo: áudio do jogo isolado via PipeWire (sem mic, sem call)."
-                                : "Áudio do sistema: mistura jogo, chamadas, saída geral e microfone.";
+                                ? "Somente jogo: áudio do jogo isolado via PipeWire (sem mic, sem voz)."
+                                : "Áudio do sistema: mistura jogo, voz, saída geral e microfone.";
                             color: root.pref-audio-profile == "game_only" ? Theme.accent-hover : Theme.text-secondary;
                             font-size: 11px;
                         }

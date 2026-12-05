@@ -16,7 +16,7 @@ fn cli_parses_audio_flags() {
         "desktop-loopback",
         "--mic-device",
         "alsa_input.usb_mic",
-        "--no-call",
+        "--no-voice",
         "--no-mic",
     ];
 
@@ -31,13 +31,13 @@ fn cli_parses_audio_flags() {
             assert_eq!(rec.mic_device.as_deref(), Some("alsa_input.usb_mic"));
             assert!(!rec.no_audio);
             assert!(rec.no_mic);
-            assert!(rec.no_call);
+            assert!(rec.no_voice);
 
             let audio_cfg = rec.build_audio_config();
 
             assert_eq!(audio_cfg.mode, SystemAudioMode::DesktopLoopback);
             assert!(audio_cfg.game);
-            assert!(!audio_cfg.call);
+            assert!(!audio_cfg.voice);
             assert!(!audio_cfg.microphone);
             assert_eq!(audio_cfg.mic_device.as_deref(), Some("alsa_input.usb_mic"));
         }
@@ -62,7 +62,7 @@ fn cli_no_audio_disables_all() {
         Commands::Record(rec) => {
             let audio_cfg = rec.build_audio_config();
             assert!(!audio_cfg.game);
-            assert!(!audio_cfg.call);
+            assert!(!audio_cfg.voice);
             assert!(!audio_cfg.microphone);
         }
         _ => panic!("esperado comando Record"),

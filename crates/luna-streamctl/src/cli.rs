@@ -93,8 +93,8 @@ pub struct RecordArgs {
     #[arg(long = "no-mic", help = "Desativa microfone")]
     pub no_mic: bool,
 
-    #[arg(long = "no-call", help = "Desativa áudio de chamadas/Discord")]
-    pub no_call: bool,
+    #[arg(long = "no-voice", help = "Desativa áudio de voz")]
+    pub no_voice: bool,
 }
 
 #[derive(Subcommand, Debug, Clone)]
@@ -165,8 +165,8 @@ pub struct RecordStartArgs {
     #[arg(long = "no-mic", help = "Desativa microfone")]
     pub no_mic: bool,
 
-    #[arg(long = "no-call", help = "Desativa áudio de chamadas/Discord")]
-    pub no_call: bool,
+    #[arg(long = "no-voice", help = "Desativa áudio de voz")]
+    pub no_voice: bool,
 }
 
 pub fn parse_container_format(format: &str) -> ContainerFormat {
@@ -221,7 +221,7 @@ impl RecordStartArgs {
             self.mic_device.clone(),
             self.no_audio,
             self.no_mic,
-            self.no_call,
+            self.no_voice,
             !self.no_separate_tracks,
         )
     }
@@ -255,7 +255,7 @@ impl RecordArgs {
             self.mic_device.clone(),
             self.no_audio,
             self.no_mic,
-            self.no_call,
+            self.no_voice,
             !self.no_separate_tracks,
         )
     }
@@ -278,7 +278,7 @@ impl RecordArgs {
             mic_device: self.mic_device.clone(),
             no_audio: self.no_audio,
             no_mic: self.no_mic,
-            no_call: self.no_call,
+            no_voice: self.no_voice,
         }
     }
 }
@@ -359,8 +359,8 @@ pub struct ReplayStartArgs {
     #[arg(long = "no-mic", help = "Desativa microfone")]
     pub no_mic: bool,
 
-    #[arg(long = "no-call", help = "Desativa áudio de chamadas/Discord")]
-    pub no_call: bool,
+    #[arg(long = "no-voice", help = "Desativa áudio de voz")]
+    pub no_voice: bool,
 }
 
 impl ReplayStartArgs {
@@ -378,7 +378,7 @@ impl ReplayStartArgs {
             self.mic_device.clone(),
             self.no_audio,
             self.no_mic,
-            self.no_call,
+            self.no_voice,
             !self.no_separate_tracks,
         )
     }
@@ -426,14 +426,14 @@ pub fn build_audio_config(
     mic_device: Option<String>,
     no_audio: bool,
     no_mic: bool,
-    no_call: bool,
+    no_voice: bool,
     separate_tracks: bool,
 ) -> AudioConfig {
     if no_audio {
         return AudioConfig {
             mode: SystemAudioMode::Isolated,
             game: false,
-            call: false,
+            voice: false,
             microphone: false,
             mic_device: None,
             output_device: None,
@@ -449,7 +449,7 @@ pub fn build_audio_config(
     AudioConfig {
         mode,
         game: true,
-        call: !no_call,
+        voice: !no_voice,
         microphone: !no_mic,
         mic_device,
         output_device: None,

@@ -1,7 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamCategory {
     Game,
-    Call,
+    Voice,
     Ignored,
 }
 
@@ -52,7 +52,7 @@ pub fn classify(props: &StreamProps, own_pid: u32) -> StreamCategory {
         let lower = field.to_lowercase();
         for keyword in VOICE_KEYWORDS {
             if lower.contains(keyword) {
-                return StreamCategory::Call;
+                return StreamCategory::Voice;
             }
         }
     }

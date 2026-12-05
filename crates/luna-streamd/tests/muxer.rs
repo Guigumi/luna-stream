@@ -31,7 +31,7 @@ async fn test_write_clip_offline_under_one_second() {
         let audio = AudioConfig {
             mode: SystemAudioMode::Isolated,
             game: true,
-            call: true,
+            voice: true,
             microphone: true,
             mic_device: None,
             output_device: None,
@@ -120,7 +120,7 @@ async fn test_write_clip_offline_with_empty_track_does_not_hang() {
         let dir = tempdir().unwrap();
         let clip_path = dir.path().join("clip_partial.mp4");
 
-        // Monta um snapshot artificial onde AudioCall está ausente
+        // Monta um snapshot artificial onde AudioVoice está ausente
         let mut vbuf = gst::Buffer::with_size(1000).unwrap();
         {
             let b = vbuf.get_mut().unwrap();
@@ -186,7 +186,7 @@ async fn test_live_record_muxer_lifecycle() {
         let audio = AudioConfig {
             mode: SystemAudioMode::Isolated,
             game: true,
-            call: false,
+            voice: false,
             microphone: false,
             mic_device: None,
             output_device: None,

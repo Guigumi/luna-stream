@@ -42,7 +42,7 @@ async fn test_fmp4_resists_sigkill() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: true,
         mic_device: None,
         output_device: None,
@@ -131,7 +131,7 @@ async fn test_clusterized_mkv_resists_sigkill() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::Isolated,
         game: true,
-        call: true,
+        voice: true,
         microphone: false,
         mic_device: None,
         output_device: None,

@@ -149,14 +149,14 @@ impl Recorder {
                 } else {
                     None
                 };
-                let call_target = if audio.call {
-                    Some("luna_call".to_string())
+                let voice_target = if audio.voice {
+                    Some("luna_voice".to_string())
                 } else {
                     None
                 };
 
-                if game_target.is_some() || call_target.is_some() {
-                    let mut router = AudioRouter::new(game_target, call_target);
+                if game_target.is_some() || voice_target.is_some() {
+                    let mut router = AudioRouter::new(game_target, voice_target);
                     let _ = router.sync().await;
                     router.start_periodic_sync(Duration::from_secs(2));
                     Some(router)

@@ -222,7 +222,7 @@ impl AudioGraph {
                     id: name.to_string(),
                     label,
                 });
-            } else if class == "Audio/Sink" && name != "luna_game" && name != "luna_call" {
+            } else if class == "Audio/Sink" && name != "luna_game" && name != "luna_voice" {
                 outputs.push(AudioDeviceEntry {
                     id: name.to_string(),
                     label,
@@ -257,19 +257,19 @@ pub struct RoutingPlan {
     pub links_to_create: Vec<(u32, u32)>,
     pub links_to_remove: Vec<u32>,
     pub game_streams: usize,
-    pub call_streams: usize,
+    pub voice_streams: usize,
 }
 
 pub fn plan_routing(
     graph: &AudioGraph,
     game_target_name: Option<&str>,
-    call_target_name: Option<&str>,
+    voice_target_name: Option<&str>,
     own_pid: u32,
 ) -> RoutingPlan {
     let mut plan = RoutingPlan::default();
 
     let game_target = game_target_name.and_then(|name| graph.find_node_by_name(name));
-    let call_target = call_target_name.and_then(|name| graph.find_node_by_name(name));
+    let voice_target = voice_target_name.and_then(|name| graph.find_node_by_name(name));
 
     let existing_links: HashSet<(u32, u32)> = graph
         .links
@@ -297,19 +297,19 @@ pub fn plan_routing(
         }
     }
 
-    if let Some(target) = call_target {
+    if let Some(target) = voice_target {
         for link in &graph.links {
             if link.input_node == target.id {
-                let is_valid_call = graph
+                let is_valid_voice = graph
                     .nodes
                     .get(&link.output_node)
                     .map(|n| {
                         n.media_class.as_deref() == Some("Stream/Output/Audio")
-                            && classify(&n.stream_props, own_pid) == StreamCategory::Call
+                            && classify(&n.stream_props, own_pid) == StreamCategory::Voice
                     })
                     .unwrap_or(false);
 
-                if !is_valid_call {
+                if !is_valid_voice {
                     plan.links_to_remove.push(link.id);
                 }
             }
@@ -336,9 +336,9 @@ pub fn plan_routing(
                     }
                 }
             }
-            StreamCategory::Call => {
-                plan.call_streams += 1;
-                if let Some(target) = call_target {
+            StreamCategory::Voice => {
+                plan.voice_streams += 1;
+                if let Some(target) = voice_target {
                     let out_ports = graph.ports_for_node(node.id, "output");
                     let in_ports = graph.ports_for_node(target.id, "input");
                     for (out_p, in_p) in match_ports(&out_ports, &in_ports) {
@@ -448,14 +448,14 @@ pub struct SyncStats {
     pub linked: usize,
     pub unlinked: usize,
     pub active_game_streams: usize,
-    pub active_call_streams: usize,
+    pub active_voice_streams: usize,
 }
 
 pub struct AudioRouter {
     game_target: Option<String>,
-    call_target: Option<String>,
+    voice_target: Option<String>,
     game_module: Option<u32>,
-    call_module: Option<u32>,
+    voice_module: Option<u32>,
     own_pid: u32,
     created_links: Arc<Mutex<HashSet<(u32, u32)>>>,
     stop_tx: Option<tokio::sync::oneshot::Sender<()>>,
@@ -463,24 +463,24 @@ pub struct AudioRouter {
 }
 
 impl AudioRouter {
-    pub fn new(game_target: Option<String>, call_target: Option<String>) -> Self {
+    pub fn new(game_target: Option<String>, voice_target: Option<String>) -> Self {
         let game_module = if game_target.as_deref() == Some("luna_game") {
             load_null_sink("luna_game", "LunaGameAudio")
         } else {
             None
         };
 
-        let call_module = if call_target.as_deref() == Some("luna_call") {
-            load_null_sink("luna_call", "LunaCallAudio")
+        let voice_module = if voice_target.as_deref() == Some("luna_voice") {
+            load_null_sink("luna_voice", "LunaVoiceAudio")
         } else {
             None
         };
 
         Self {
             game_target,
-            call_target,
+            voice_target,
             game_module,
-            call_module,
+            voice_module,
             own_pid: std::process::id(),
             created_links: Arc::new(Mutex::new(HashSet::new())),
             stop_tx: None,
@@ -517,7 +517,7 @@ impl AudioRouter {
         let plan = plan_routing(
             &graph,
             self.game_target.as_deref(),
-            self.call_target.as_deref(),
+            self.voice_target.as_deref(),
             self.own_pid,
         );
 
@@ -525,7 +525,7 @@ impl AudioRouter {
             linked: 0,
             unlinked: 0,
             active_game_streams: plan.game_streams,
-            active_call_streams: plan.call_streams,
+            active_voice_streams: plan.voice_streams,
         };
 
         // Remove spurious links
@@ -570,7 +570,7 @@ impl AudioRouter {
         self.stop_tx = Some(stop_tx);
 
         let game_target = self.game_target.clone();
-        let call_target = self.call_target.clone();
+        let voice_target = self.voice_target.clone();
         let own_pid = self.own_pid;
         let created_links = Arc::clone(&self.created_links);
 
@@ -592,7 +592,7 @@ impl AudioRouter {
                                         let plan = plan_routing(
                                             &graph,
                                             game_target.as_deref(),
-                                            call_target.as_deref(),
+                                            voice_target.as_deref(),
                                             own_pid,
                                         );
 
@@ -645,7 +645,7 @@ impl AudioRouter {
         if let Some(id) = self.game_module.take() {
             unload_null_sink(id);
         }
-        if let Some(id) = self.call_module.take() {
+        if let Some(id) = self.voice_module.take() {
             unload_null_sink(id);
         }
     }

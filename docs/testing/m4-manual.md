@@ -80,9 +80,9 @@ ffprobe -v error -show_entries stream=index,codec_name,channels -of default=nopr
 ```
 *Estrutura esperada:*
 - Stream 0: Vídeo H.264 acelerado por hardware.
-- Stream 1: Master Mix (Áudio consolidado Jogo + Call + Mic).
+- Stream 1: Master Mix (Áudio consolidado Jogo + Voz + Mic).
 - Stream 2: Áudio isolado do Jogo / Apps.
-- Stream 3: Áudio isolado da Call / Voz (Discord / WebRTC).
+- Stream 3: Áudio isolado da Voz (Discord / WebRTC).
 - Stream 4: Áudio isolado do Microfone.
 
 ### 6. Testar a Coexistência com Gravação sem Segundo Encode

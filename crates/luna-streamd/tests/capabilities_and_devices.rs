@@ -47,9 +47,9 @@ fn audio_graph_lists_real_sinks_and_sources_excluding_virtual_luna_nodes() {
             "type": "PipeWire:Interface:Node",
             "info": {
                 "props": {
-                    "node.name": "luna_call",
+                    "node.name": "luna_voice",
                     "media.class": "Audio/Sink",
-                    "node.description": "Luna Call Sink"
+                    "node.description": "Luna Voice Sink"
                 }
             }
         },
@@ -90,7 +90,7 @@ fn desktop_loopback_pipeline_targets_selected_output_monitor() {
     let audio_cfg = AudioConfig {
         mode: SystemAudioMode::DesktopLoopback,
         game: true,
-        call: false,
+        voice: false,
         microphone: false,
         mic_device: None,
         output_device: Some("alsa_output.usb-HyperX".to_string()),

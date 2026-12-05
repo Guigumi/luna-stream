@@ -1,7 +1,7 @@
 use luna_streamd::audio::filter::{StreamCategory, StreamProps, classify};
 
 #[test]
-fn identifies_discord_as_call() {
+fn identifies_discord_as_voice() {
     let own_pid = 1000;
 
     let p1 = StreamProps {
@@ -11,7 +11,7 @@ fn identifies_discord_as_call() {
         media_name: Some("Playback".into()),
         process_id: Some(5432),
     };
-    assert_eq!(classify(&p1, own_pid), StreamCategory::Call);
+    assert_eq!(classify(&p1, own_pid), StreamCategory::Voice);
 
     let p2 = StreamProps {
         application_name: Some("Vesktop".into()),
@@ -20,7 +20,7 @@ fn identifies_discord_as_call() {
         media_name: None,
         process_id: Some(5433),
     };
-    assert_eq!(classify(&p2, own_pid), StreamCategory::Call);
+    assert_eq!(classify(&p2, own_pid), StreamCategory::Voice);
 
     let p3 = StreamProps {
         application_name: None,
@@ -29,7 +29,7 @@ fn identifies_discord_as_call() {
         media_name: None,
         process_id: Some(5434),
     };
-    assert_eq!(classify(&p3, own_pid), StreamCategory::Call);
+    assert_eq!(classify(&p3, own_pid), StreamCategory::Voice);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn ignores_self() {
     let p2 = StreamProps {
         application_name: None,
         binary_name: None,
-        node_name: Some("luna-audio-call".into()),
+        node_name: Some("luna-audio-voice".into()),
         media_name: None,
         process_id: Some(99999),
     };

@@ -241,13 +241,13 @@ impl SessionManager {
                 } else {
                     None
                 };
-                let call = if audio.call {
-                    Some("luna_call".to_string())
+                let voice = if audio.voice {
+                    Some("luna_voice".to_string())
                 } else {
                     None
                 };
-                if game.is_some() || call.is_some() {
-                    let mut router = AudioRouter::new(game, call);
+                if game.is_some() || voice.is_some() {
+                    let mut router = AudioRouter::new(game, voice);
                     let _ = router.sync().await;
                     router.start_periodic_sync(Duration::from_secs(2));
                     Some(router)

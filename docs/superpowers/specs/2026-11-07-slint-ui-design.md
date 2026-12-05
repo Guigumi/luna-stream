@@ -196,7 +196,7 @@ Cabeçalho compacto (`48 px`): marca **Luna** à esquerda + seletor segmentado c
 3. **Aba `Ajustes`** *(seções descem um nível sem repetir "Ajustes")*:
    - **Seção `Buffer de Replay`:** Seletor de duração (`15s`, `30s`, `60s`, `2 min`, `5 min`), limite de RAM (`256 MB`, `512 MB`, `1 GB`) e opção `Limpar buffer após salvar`.
    - **Seção `Vídeo`:** Qualidade (`Ultra`, `Alta`, `Média`, `Baixa`), Formato (`MP4`, `MKV`) e Taxa de quadros (`60 fps`, `30 fps`).
-   - **Seção `Faixas de Áudio`:** Chaves independentes `Áudio do jogo`, `Voz (Discord / Call)` e `Microfone`.
+   - **Seção `Faixas de Áudio`:** Chaves independentes `Áudio do jogo`, `Voz (Discord / chamadas)` e `Microfone`.
    - **Seção `Sistema & Sobre`:** Chave `Iniciar recolhido na bandeja` e rodapé de conformidade obrigatória: `"Luna Stream v0.5.0 · Interface construída com Slint"` com link clicável `slint.dev`.
 
 ---

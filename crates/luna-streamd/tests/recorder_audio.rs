@@ -51,7 +51,7 @@ async fn records_screen_and_three_audio_tracks() {
     assert_eq!(
         audio_streams.len(),
         4,
-        "deve conter 4 streams de áudio (mix, jogo, call, mic)"
+        "deve conter 4 streams de áudio (mix, jogo, voz, mic)"
     );
 
     let _ = std::fs::remove_file(output_path);
@@ -73,7 +73,7 @@ async fn records_with_disabled_audio() {
 
     let audio_cfg = AudioConfig {
         game: false,
-        call: false,
+        voice: false,
         microphone: false,
         ..Default::default()
     };

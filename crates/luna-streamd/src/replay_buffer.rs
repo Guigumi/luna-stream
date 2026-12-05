@@ -10,7 +10,7 @@ pub enum TrackId {
     Video,
     AudioMix,
     AudioGame,
-    AudioCall,
+    AudioVoice,
     AudioMic,
 }
 
@@ -20,7 +20,7 @@ impl TrackId {
             Self::Video => "vsink",
             Self::AudioMix => "asink_mix",
             Self::AudioGame => "asink_game",
-            Self::AudioCall => "asink_call",
+            Self::AudioVoice => "asink_voice",
             Self::AudioMic => "asink_mic",
         }
     }

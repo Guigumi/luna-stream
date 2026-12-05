@@ -44,7 +44,7 @@ async fn test_record_status_lifecycle() {
         audio: AudioConfig {
             mode: SystemAudioMode::Isolated,
             game: true,
-            call: false,
+            voice: false,
             microphone: false,
             mic_device: None,
             output_device: None,

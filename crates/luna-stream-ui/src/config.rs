@@ -135,7 +135,7 @@ pub struct UiPreferences {
     #[serde(default = "default_true", skip_serializing)]
     pub audio_game: bool,
     #[serde(default = "default_true", skip_serializing)]
-    pub audio_call: bool,
+    pub audio_voice: bool,
     #[serde(default = "default_true", skip_serializing)]
     pub audio_mic: bool,
 }
@@ -159,7 +159,7 @@ impl Default for UiPreferences {
             replay_max_ram_mb: 512,
             quality: QualityPreset::High,
             audio_game: true,
-            audio_call: true,
+            audio_voice: true,
             audio_mic: true,
         }
     }
@@ -305,7 +305,7 @@ impl UiPreferences {
             AudioCaptureProfile::GameOnly => AudioConfig {
                 mode: SystemAudioMode::Isolated,
                 game: true,
-                call: false,
+                voice: false,
                 microphone: false,
                 mic_device: None,
                 output_device: None,
@@ -314,7 +314,7 @@ impl UiPreferences {
             AudioCaptureProfile::SystemAndMic => AudioConfig {
                 mode: SystemAudioMode::DesktopLoopback,
                 game: self.output_device != AUDIO_DEVICE_OFF,
-                call: false,
+                voice: false,
                 microphone: self.mic_device != AUDIO_DEVICE_OFF,
                 mic_device: if self.mic_device != AUDIO_DEVICE_DEFAULT
                     && self.mic_device != AUDIO_DEVICE_OFF

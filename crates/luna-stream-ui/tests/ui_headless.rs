@@ -74,7 +74,7 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
     assert_eq!(prefs.format, luna_stream_proto::ContainerFormat::Mkv);
     // Somente jogo desativa microfone e chamadas
     assert!(!prefs.audio_mic);
-    assert!(!prefs.audio_call);
+    assert!(!prefs.audio_voice);
 
     // 5. Confirmação dupla na exclusão de mídia
     let requested = Rc::new(Mutex::new(String::new()));
