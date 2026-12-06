@@ -40,13 +40,13 @@ cargo run -p luna-streamctl -- ping
 cargo run -p luna-streamctl -- encoders
 
 # --- Replay Buffer & Clipes (Marco M4) ---
-# Iniciar o buffer circular de replay na RAM (ex: 30s, máx 512MB RAM, com atalho global ALT+F10)
+# Iniciar o buffer circular de replay na RAM (ex: 30s, máx 512MB RAM, com atalho global ALT+F8)
 cargo run -p luna-streamctl -- replay start --duration 30 --max-ram 512
 
 # Consultar o status e uso de memória em tempo real
 cargo run -p luna-streamctl -- replay status
 
-# Salvar clipe manualmente (ou pressione o atalho global ALT+F10 em qualquer jogo/janela)
+# Salvar clipe manualmente (ou pressione o atalho global ALT+F8 em qualquer jogo/janela)
 cargo run -p luna-streamctl -- replay save
 
 # Parar o buffer de replay

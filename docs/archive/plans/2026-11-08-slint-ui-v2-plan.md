@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (`edition = "2024"`), Slint `1.18` (`LicenseRef-Slint-Royalty-free-2.0`), `ksni 0.3`, `tokio`, `ashpd 0.10` (`GlobalShortcuts`), GStreamer `0.23` (`gstreamer`, `gstreamer-app`, `gstreamer-pbutils`), PipeWire (`pw-dump` / `pulsesrc`).
 
-**Spec:** `docs/superpowers/specs/2026-11-08-slint-ui-v2-design.md`
+**Spec:** `docs/archive/specs/2026-11-08-slint-ui-v2-design.md`
 
 ## Global Constraints
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (edition 2024), GStreamer (Opus encoder, audioresample, audioconvert, queue), PipeWire (`pw-dump`/`pw-link` e integração direta), tokio, serde/serde_json.
 
-**Spec:** [ROADMAP.md](../../ROADMAP.md) (Marco M2), [ideias herdadas do Electron](2026-11-05-ideias-electron.md) (Seção Áudio: transmissão sem call/mic; clipe/gravação com call e mic; pegar apps abertos durante a transmissão).
+**Spec:** [ROADMAP.md](../../../ROADMAP.md) (Marco M2), [ideias herdadas do Electron](2026-11-05-ideias-electron.md) (Seção Áudio: transmissão sem call/mic; clipe/gravação com call e mic; pegar apps abertos durante a transmissão).
 
 ## Global Constraints
 

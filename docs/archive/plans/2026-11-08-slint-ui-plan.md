@@ -1,6 +1,6 @@
 # App Desktop Nativo e Bandeja do Sistema em Slint (`luna-stream-ui`) — Implementation Plan
 
-> **Status:** **supersedido** por `docs/superpowers/plans/2026-11-08-slint-ui-v2-plan.md`. Este plano descreve a implementação inicial (`clips.rs`, abas `control_tab`/`clips_tab`) que foi substituída pela Galeria unificada (`gallery.rs`) e pelas abas `home_tab`/`gallery_tab`/`settings_tab`. Mantenha apenas como referência histórica; para trabalhar, use o plano v2.
+> **Status:** **supersedido** por `docs/archive/plans/2026-11-08-slint-ui-v2-plan.md`. Este plano descreve a implementação inicial (`clips.rs`, abas `control_tab`/`clips_tab`) que foi substituída pela Galeria unificada (`gallery.rs`) e pelas abas `home_tab`/`gallery_tab`/`settings_tab`. Mantenha apenas como referência histórica; para trabalhar, use o plano v2.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -10,13 +10,13 @@
 
 **Tech Stack:** Rust (edition 2024, MSRV `1.92`), `slint 1.18` (`winit-wayland`, `winit-x11`, `renderer-software`, `renderer-femtovg`), `slint-build 1.18`, `i-slint-backend-testing 1.18`, `ksni 0.3` (`tokio`/`zbus`), `tokio 1.43`, `clap 4.5`, `serde`/`serde_json`, `chrono 0.4`, `nix 0.29`.
 
-**Spec:** [docs/superpowers/specs/2026-11-07-slint-ui-design.md](../specs/2026-11-07-slint-ui-design.md) · **ADR:** [docs/adr/0003-toolkit-ui-nativa-slint.md](../../adr/0003-toolkit-ui-nativa-slint.md)
+**Spec:** [docs/archive/specs/2026-11-07-slint-ui-design.md](../specs/2026-11-07-slint-ui-design.md) · **ADR:** [docs/adr/0003-toolkit-ui-nativa-slint.md](../../adr/0003-toolkit-ui-nativa-slint.md)
 
 ## Global Constraints
 
 - **Licença (`ADR-0001` & `ADR-0003`):** Repositório MIT, zero código GPL. `slint` é adotado exclusivamente sob `LicenseRef-Slint-Royalty-free-2.0`; a seção *Sistema & Sobre* da aba *Ajustes* deve exibir obrigatoriamente `"Interface construída com Slint"` com ação para abrir `https://slint.dev`, validada por teste automatizado.
 - **Idioma:** Todo texto de UI, mensagens de erro, comentários, logs, commits e documentação em português (`pt-BR`).
-- **Ambiente de build:** Sempre prefixar comandos `cargo` com `export PATH="$HOME/.cargo/bin:$PATH"` em `/home/guig/GitHub/luna-stream`.
+- **Ambiente de build:** Sempre prefixar comandos `cargo` com `export PATH="$HOME/.cargo/bin:$PATH"` na raiz do repositório.
 - **Zero VRAM por padrão:** Se `SLINT_BACKEND` não estiver definido no ambiente antes da abertura da janela, definir `"winit-software"`.
 - **Regras de UX (`frontend-design`):**
   - Paleta Luna Obsidian: `#0B0D13` (canvas), `#131722` (superfície), `#1E2433` (borda/hover), `#8B5CF6` (violeta Luna), `#10B981` (esmeralda replay), `#EF4444` (carmesim gravação/erro), `#F3F4F6` (texto primário), `#9CA3AF` (texto secundário).
@@ -305,7 +305,7 @@ git commit -m "feat(ui): inicializa crate luna-stream-ui e preferências persist
 
 ### Task 3: Galeria de Clipes e Exclusão Diferida com *Desfazer* (`gallery.rs`)
 
-> *(Atualizado: `clips.rs` foi substituído por `gallery.rs` no plano v2; veja `docs/superpowers/plans/2026-11-08-slint-ui-v2-plan.md`.)*
+> *(Atualizado: `clips.rs` foi substituído por `gallery.rs` no plano v2; veja `docs/archive/plans/2026-11-08-slint-ui-v2-plan.md`.)*
 
 **Files:**
 - Create: `crates/luna-stream-ui/src/gallery.rs`

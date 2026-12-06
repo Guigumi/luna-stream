@@ -89,7 +89,7 @@ Impedir que o usuário salve clipes em sequência rápida. Intervalo mínimo de 
 - `crates/luna-stream-ui/src/main.rs` — callback `on_overlay` envia para `overlay_sender` (stub)
 - `crates/luna-stream-ui/tests/overlay.rs` — testes do renderizador (já passam)
 - `crates/luna-stream-ui/tests/ui_headless.rs` — testes headless da UI
-- `docs/superpowers/plans/2026-11-09-calendar-popup-plan.md` — modelo de plano seguido
+- `docs/archive/plans/2026-11-09-calendar-popup-plan.md` — modelo de plano seguido
 
 ---
 

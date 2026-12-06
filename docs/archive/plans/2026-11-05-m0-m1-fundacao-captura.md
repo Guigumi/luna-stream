@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (edition 2024), tokio, serde/serde_json, clap, thiserror, tracing, ashpd, gstreamer-rs (+ gstreamer-pbutils nos testes), tempfile.
 
-**Spec:** [ROADMAP.md](../../ROADMAP.md) — marcos M0 e M1, princípios 1, 2 e 6. Contrato IPC definido neste plano e registrado em ADR-0004 (Task 2).
+**Spec:** [ROADMAP.md](../../../ROADMAP.md) — marcos M0 e M1, princípios 1, 2 e 6. Contrato IPC definido neste plano e registrado em ADR-0004 (Task 2).
 
 ## Global Constraints
 

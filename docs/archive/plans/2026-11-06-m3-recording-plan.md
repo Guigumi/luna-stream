@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (edition 2024), GStreamer 1.28.8 (`mp4mux`, `matroskamux`, `audiomixer`, `vah264enc`/VA-API, AAC, Opus), PipeWire, Tokio, Serde/JSON-RPC 2.0.
 
-**Spec:** [docs/superpowers/specs/2026-11-06-m3-recording-design.md](../specs/2026-11-06-m3-recording-design.md)
+**Spec:** [docs/archive/specs/2026-11-06-m3-recording-design.md](../specs/2026-11-06-m3-recording-design.md)
 
 ## Global Constraints
 

@@ -8,13 +8,13 @@
 
 **Tech Stack:** Rust (edition 2024), GStreamer 1.28 (`gstreamer 0.23`, `gstreamer-app 0.23`, `gstreamer-video 0.23`), `ashpd 0.10` (`GlobalShortcuts`, `Notification`, `zbus`), PipeWire, Tokio, Clap 4.5, Serde / JSON-RPC 2.0.
 
-**Spec:** [docs/superpowers/specs/2026-11-06-m4-replay-buffer-design.md](../specs/2026-11-06-m4-replay-buffer-design.md)
+**Spec:** [docs/archive/specs/2026-11-06-m4-replay-buffer-design.md](../specs/2026-11-06-m4-replay-buffer-design.md)
 
 ## Global Constraints
 
 - Licença MIT apenas; zero código GPL e nenhuma cópia de código externo não-MIT.
 - Idioma português (pt-BR) em mensagens de CLI, logs, comentários, commits e documentação.
-- Sempre prefixar comandos Cargo com `export PATH="$HOME/.cargo/bin:$PATH"` no diretório `/home/guig/GitHub/luna-stream`.
+- Sempre prefixar comandos Cargo com `export PATH="$HOME/.cargo/bin:$PATH"` na raiz do repositório.
 - **Anti-travamento obrigatório:** nunca chamar `gst::Element::set_state` de dentro de callbacks de streaming (`new_sample`); sempre executar `bus.timed_pop_filtered` e `set_state(gst::State::Null)` dentro de `tokio::task::spawn_blocking`; todo teste de integração assíncrono deve envolver seu corpo em `tokio::time::timeout(Duration::from_secs(25), ...)` para falhar com erro explícito em vez de pendurar o `cargo test`.
 - `appsink`s do produtor devem usar `sync=false emit-signals=false max-buffers=60 drop=true` (vídeo) e `max-buffers=100 drop=true` (áudio) para nunca bloquear a captura durante encerramento.
 - Limites de validação do protocolo: `duration_secs` em `5..=600` (padrão `30`), `max_ram_mb >= 64` (padrão `512`), `last_secs >= 1` quando informado.
