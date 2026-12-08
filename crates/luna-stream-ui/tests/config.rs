@@ -1,8 +1,8 @@
-use luna_stream_proto::{ContainerFormat, EncoderKind, SystemAudioMode, SystemCapabilitiesResult};
-use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
 use luna_stream_overlay::{
     OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
 };
+use luna_stream_proto::{ContainerFormat, EncoderKind, SystemAudioMode, SystemCapabilitiesResult};
+use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 

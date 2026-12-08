@@ -7,8 +7,8 @@ use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 
-pub use luna_stream_overlay::{OverlayAppearance, OverlayEvent, OverlayKind};
 use luna_stream_overlay::OverlayRequest;
+pub use luna_stream_overlay::{OverlayAppearance, OverlayEvent, OverlayKind};
 
 /// Comando interno para o loop do controlador da overlay.
 #[derive(Debug, Clone)]
@@ -55,10 +55,7 @@ pub fn spawn_overlay_controller(
     sender
 }
 
-fn spawn_child(
-    event: &OverlayEvent,
-    appearance: OverlayAppearance,
-) -> std::io::Result<Child> {
+fn spawn_child(event: &OverlayEvent, appearance: OverlayAppearance) -> std::io::Result<Child> {
     let exe = std::env::current_exe()?
         .parent()
         .map(|dir| dir.join("luna-stream-overlay"))

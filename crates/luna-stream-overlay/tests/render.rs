@@ -130,9 +130,15 @@ fn render_overlay_frame_animation_progress_slide_and_fade() {
     };
 
     let static_frame = render(OverlayAnimationStyle::Slide, false, 0.0);
-    assert_eq!(render(OverlayAnimationStyle::Slide, true, 1.0), static_frame);
+    assert_eq!(
+        render(OverlayAnimationStyle::Slide, true, 1.0),
+        static_frame
+    );
     assert_eq!(render(OverlayAnimationStyle::Fade, true, 1.0), static_frame);
-    assert_eq!(render(OverlayAnimationStyle::Slide, true, 2.0), static_frame);
+    assert_eq!(
+        render(OverlayAnimationStyle::Slide, true, 2.0),
+        static_frame
+    );
 
     let slide_zero = render(OverlayAnimationStyle::Slide, true, 0.0);
     assert!(slide_zero.iter().all(|&b| b == 0));
