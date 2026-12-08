@@ -4,6 +4,7 @@ members = [
     "crates/luna-stream-proto",
     "crates/luna-streamd",
     "crates/luna-streamctl",
+    "crates/luna-stream-overlay",
     "crates/luna-stream-ui",
 ]
 
@@ -19,6 +20,7 @@ repository = "https://github.com/Guigumi/luna-stream"
 luna-stream-proto = { path = "crates/luna-stream-proto" }
 luna-streamd = { path = "crates/luna-streamd" }
 luna-streamctl = { path = "crates/luna-streamctl" }
+luna-stream-overlay = { path = "crates/luna-stream-overlay" }
 tokio = { version = "1.43", features = ["full"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -44,6 +46,7 @@ ksni = "0.3"
 tiny-skia = "0.11"
 ab_glyph = "0.2"
 fontdb = "0.24"
-calloop = { version = "0.12" }
+smithay-client-toolkit = "0.19"
+wayland-client = "0.31"
 
 

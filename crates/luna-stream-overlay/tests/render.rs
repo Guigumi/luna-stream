@@ -1,8 +1,8 @@
-use luna_stream_ui::overlay::{OverlayEvent, OverlayKind, render_overlay_frame};
+use luna_stream_overlay::{OverlayEvent, OverlayKind, render_overlay_frame};
 
 #[test]
 fn test_render_overlay_frame_dimensions_and_semantic_colors() {
-    let icon_bytes = include_bytes!("../assets/icon.png");
+    let icon_bytes = include_bytes!("../../luna-stream-ui/assets/icon.png");
 
     // 1. ClipSaved deve ter barra semântica #EB4141
     let clip_event = OverlayEvent {

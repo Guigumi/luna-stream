@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
 use std::env;
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -10,7 +9,9 @@ use clap::Parser;
 use luna_stream_ui::config::UiPreferences;
 use luna_stream_ui::gallery::{GalleryFilter, GallerySortField, MediaKind, SortOrder};
 use luna_stream_ui::keybind;
-use luna_stream_ui::overlay::{OverlayEvent, OverlayKind, spawn_overlay_controller};
+use luna_stream_ui::overlay::{
+    OverlayCommand, OverlayEvent, OverlayKind, spawn_overlay_controller,
+};
 use luna_stream_ui::single_instance::{InstanceRole, UiIncomingEvent, acquire_or_notify};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, run_supervisor,
@@ -101,29 +102,20 @@ fn main() -> ExitCode {
     let tray = runtime.block_on(spawn_tray(tray_action_tx));
     let tray_available = tray.is_some();
 
-    // Carrega ícone para overlay
-    let icon_png =
-        std::fs::read(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icon.png"))
-            .unwrap_or_default();
-
-    // Spawn do OverlayController
-    let overlay_sender = spawn_overlay_controller(icon_png, true);
+    let initial_prefs = UiPreferences::load_from(&UiPreferences::default_path());
+    let overlay_sender = spawn_overlay_controller(initial_prefs.overlay_enabled);
 
     // Encaminha sinais de socket (show / overlay) para o supervisor
     let tx_for_incoming = cmd_tx.clone();
-    let overlay_sender_for_socket = overlay_sender.clone();
     runtime.spawn(async move {
         while let Some(event) = incoming_rx.recv().await {
             match event {
                 UiIncomingEvent::ShowWindow => {
                     let _ = tx_for_incoming.send(UiCommand::ShowWindow);
                 }
+                // O supervisor reemite via on_overlay, que alimenta toast e HUD.
                 UiIncomingEvent::Overlay(event) => {
-                    // Dispara overlay via supervisor (exibe notificação na UI + refresh da galeria se clipe)
-                    let _ = tx_for_incoming.send(UiCommand::OverlayEvent(event.clone()));
-                    // Mantém envio ao stub do controller (compatibilidade futura com Wayland layer-shell)
-                    let _ = overlay_sender_for_socket
-                        .send(luna_stream_ui::overlay::OverlayCommand::Show(event));
+                    let _ = tx_for_incoming.send(UiCommand::OverlayEvent(event));
                 }
             }
         }
@@ -216,9 +208,11 @@ fn main() -> ExitCode {
     {
         let tx = cmd_tx.clone();
         let app_weak = app.as_weak();
+        let overlay_sender = overlay_sender.clone();
         app.on_preferences_changed(move || {
             if let Some(window) = app_weak.upgrade() {
                 let prefs = read_preferences_from_window(&window);
+                let _ = overlay_sender.send(OverlayCommand::SetEnabled(prefs.overlay_enabled));
                 let _ = tx.send(UiCommand::UpdatePreferences(prefs));
             }
         });
@@ -432,12 +426,6 @@ fn main() -> ExitCode {
                 guard.pop_front()
             };
             if let Some(event) = event {
-                eprintln!(
-                    "[OVERLAY_TIMER] processando evento: kind={:?} title={}",
-                    event.kind, event.title
-                );
-                std::io::stderr().flush().ok();
-
                 let kind = match event.kind {
                     OverlayKind::ReplayStarted => 0,
                     OverlayKind::ReplayStopped => 1,
@@ -453,11 +441,6 @@ fn main() -> ExitCode {
                     window.set_overlay_title(title.as_str().into());
                     window.set_overlay_subtitle(subtitle.as_str().into());
                     window.set_overlay_kind(kind);
-                    eprintln!(
-                        "[OVERLAY_TIMER] overlay definido: visible={}",
-                        window.get_overlay_visible()
-                    );
-                    std::io::stderr().flush().ok();
 
                     // Auto-fade: esconde após 3 segundos
                     let weak_fade = weak.clone();
@@ -499,23 +482,13 @@ fn main() -> ExitCode {
             });
         }),
         on_overlay: Box::new(move |event| {
-            eprintln!(
-                "[OVERLAY] evento recebido: kind={:?} title={}",
-                event.kind, event.title
-            );
-            std::io::stderr().flush().ok();
-
             // Enfileira no mutex compartilhado para a thread Slint processar
             {
                 let mut guard = shared_overlay_for_callback.lock().unwrap();
                 guard.push_back(event.clone());
             }
-            eprintln!("[OVERLAY] evento escrito no mutex compartilhado");
-            std::io::stderr().flush().ok();
 
-            // Mantém envio ao stub do controller (compatibilidade futura com Wayland layer-shell)
-            let _ = overlay_sender_for_callback
-                .send(luna_stream_ui::overlay::OverlayCommand::Show(event));
+            let _ = overlay_sender_for_callback.send(OverlayCommand::Show(event));
         }),
     };
 
@@ -536,7 +509,6 @@ fn main() -> ExitCode {
 
     runtime.spawn(run_supervisor(sup_cfg, cmd_rx, tray, callbacks));
 
-    let initial_prefs = UiPreferences::load_from(&UiPreferences::default_path());
     let start_hidden =
         should_start_hidden(cli.minimized, initial_prefs.start_minimized, tray_available);
 

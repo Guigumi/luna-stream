@@ -13,7 +13,7 @@
 - Pendências reais confirmadas: Gate Linux, Windows funcional, overlay externa sobre jogos, melhorias de áudio/captura/galeria/codec.
 - Código atual não tem publicador de transmissão; `call` foi renomeado para `voice`.
 - Áudio ainda usa `pactl`, `pw-dump` e `pw-link` com varredura a cada 2s.
-- Overlay externa Wayland Layer-Shell é stub; hoje existem notificação nativa e toast dentro da janela.
+- Overlay externa Wayland Layer-Shell implementada em binário one-shot (`luna-stream-overlay`), validada em KDE Wayland; falta validação manual em outros compositores.
 - Windows tem apenas scaffolding; IPC, captura, áudio, hotkeys, tray e UI não funcionam.
 
 ## Princípios mantidos
@@ -97,6 +97,12 @@ Manter como referência concluída. Não reabrir. Ajustar apenas interpretaçõe
 - disparo apenas por interação do usuário (hotkey/clique/tray); sem interação, zero CPU/VRAM; após o evento, volta a dormir e libera GPU;
 - fazer a preferência de overlay controlar de fato o comportamento;
 - fallback honesto em X11/headless sem layer-shell: notificação nativa/toast, sem travar o app.
+
+**Overlay — estado atual:**
+- implementado como binário one-shot `crates/luna-stream-overlay`: a UI spawna por evento, envia o JSON no stdin, o filho desenha 280×56 no canto superior direito (`Layer::Overlay`, margem 20 px, região de input vazia, `KeyboardInteractivity::None`), dorme 2,5 s e sai;
+- sem evento não existe processo, thread ou buffer; a preferência "overlay" liga/desliga o spawn;
+- validado em KDE Wayland 6.x: cartão visível sobre janela, encerra sem processo/zumbi residual;
+- teste manual pendente em GNOME (sem layer-shell → só toast), Hyprland e Sway, além de clique atravessando e foco intacto sobre jogo fullscreen.
 
 **Saída:** áudio sem processos externos em loop e HUD aparecendo sobre jogo em tela cheia quando o usuário acionar, sem gasto contínuo de recursos.
 

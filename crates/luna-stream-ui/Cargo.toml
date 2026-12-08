@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 luna-stream-proto.workspace = true
 luna-streamctl.workspace = true
+luna-stream-overlay.workspace = true
 slint.workspace = true
 ksni.workspace = true
 tokio.workspace = true
@@ -26,10 +27,6 @@ serde_json.workspace = true
 tracing.workspace = true
 chrono.workspace = true
 nix.workspace = true
-tiny-skia.workspace = true
-ab_glyph.workspace = true
-fontdb.workspace = true
-calloop.workspace = true
 
 
 [build-dependencies]
