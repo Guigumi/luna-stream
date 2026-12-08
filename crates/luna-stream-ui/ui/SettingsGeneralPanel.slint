@@ -7,6 +7,10 @@ export component SettingsGeneralPanel inherits VerticalLayout {
     in-out property <bool> pref-clear-after-save: false;
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;
+    in-out property <string> pref-overlay-speed: "normal";
+    in-out property <string> pref-overlay-text-size: "normal";
+    in-out property <bool> pref-overlay-animation-enabled: false;
+    in-out property <string> pref-overlay-animation-style: "slide";
 
     in property <string> slint-attribution: "Interface construída com Slint";
     in property <string> app-version: "v0.6.0";
@@ -81,18 +85,34 @@ export component SettingsGeneralPanel inherits VerticalLayout {
                 }
             }
 
+        }
+    }
+
+    LunaCard {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 16px;
+            alignment: start;
+
+            Text {
+                text: "HUD Overlay";
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 700;
+            }
+
             HorizontalLayout {
                 alignment: space-between;
                 VerticalLayout {
                     spacing: 2px;
                     Text {
-                        text: "Overlay na tela";
+                        text: "Exibir HUD in-game";
                         color: Theme.text-primary;
                         font-size: 13px;
                         font-weight: 600;
                     }
                     Text {
-                        text: "Exibe avisos rápidos sobre jogos ao salvar clipes ou gravar.";
+                        text: "Avisos rápidos sobre jogos ao salvar clipes ou gravar.";
                         color: Theme.text-secondary;
                         font-size: 11px;
                     }
@@ -104,6 +124,159 @@ export component SettingsGeneralPanel inherits VerticalLayout {
                         root.pref-overlay-enabled = !root.pref-overlay-enabled;
                         root.overlay-enabled-changed(root.pref-overlay-enabled);
                         root.preferences-changed();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Duração";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Tempo que o cartão permanece visível.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FlatFilterChip {
+                        text: "Rápida 1,5s";
+                        selected: root.pref-overlay-speed == "fast";
+                        clicked => {
+                            root.pref-overlay-speed = "fast";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "Normal 2,5s";
+                        selected: root.pref-overlay-speed == "normal";
+                        clicked => {
+                            root.pref-overlay-speed = "normal";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "Lenta 4s";
+                        selected: root.pref-overlay-speed == "slow";
+                        clicked => {
+                            root.pref-overlay-speed = "slow";
+                            root.preferences-changed();
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Tamanho do texto";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Título e subtítulo da HUD.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FlatFilterChip {
+                        text: "Pequeno";
+                        selected: root.pref-overlay-text-size == "small";
+                        clicked => {
+                            root.pref-overlay-text-size = "small";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "Normal";
+                        selected: root.pref-overlay-text-size == "normal";
+                        clicked => {
+                            root.pref-overlay-text-size = "normal";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "Grande";
+                        selected: root.pref-overlay-text-size == "large";
+                        clicked => {
+                            root.pref-overlay-text-size = "large";
+                            root.preferences-changed();
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Animação";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Entrada e saída suave do cartão (0,18s).";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                FlatFilterChip {
+                    text: root.pref-overlay-animation-enabled ? "Ativada" : "Desativada";
+                    selected: root.pref-overlay-animation-enabled;
+                    clicked => {
+                        root.pref-overlay-animation-enabled = !root.pref-overlay-animation-enabled;
+                        root.preferences-changed();
+                    }
+                }
+            }
+
+            if root.pref-overlay-animation-enabled : HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Estilo da animação";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Como o cartão aparece e desaparece.";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FlatFilterChip {
+                        text: "Deslizar";
+                        selected: root.pref-overlay-animation-style == "slide";
+                        clicked => {
+                            root.pref-overlay-animation-style = "slide";
+                            root.preferences-changed();
+                        }
+                    }
+                    FlatFilterChip {
+                        text: "Fade";
+                        selected: root.pref-overlay-animation-style == "fade";
+                        clicked => {
+                            root.pref-overlay-animation-style = "fade";
+                            root.preferences-changed();
+                        }
                     }
                 }
             }

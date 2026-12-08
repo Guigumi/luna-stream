@@ -1,5 +1,8 @@
 slint::include_modules!();
 
+use luna_stream_overlay::{
+    OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
+};
 use luna_stream_proto::ContainerFormat;
 use slint::VecModel;
 use std::rc::Rc;
@@ -138,6 +141,25 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_pref_clear_after_save(snap.prefs.clear_after_save);
     window.set_pref_start_minimized(snap.prefs.start_minimized);
     window.set_pref_overlay_enabled(snap.prefs.overlay_enabled);
+    let overlay = snap.prefs.overlay_appearance;
+    let overlay_speed = match overlay.speed {
+        OverlaySpeed::Fast => "fast",
+        OverlaySpeed::Normal => "normal",
+        OverlaySpeed::Slow => "slow",
+    };
+    let overlay_text_size = match overlay.text_size {
+        OverlayTextSize::Small => "small",
+        OverlayTextSize::Normal => "normal",
+        OverlayTextSize::Large => "large",
+    };
+    let overlay_animation_style = match overlay.animation_style {
+        OverlayAnimationStyle::Slide => "slide",
+        OverlayAnimationStyle::Fade => "fade",
+    };
+    window.set_pref_overlay_speed(overlay_speed.into());
+    window.set_pref_overlay_text_size(overlay_text_size.into());
+    window.set_pref_overlay_animation_enabled(overlay.animation_enabled);
+    window.set_pref_overlay_animation_style(overlay_animation_style.into());
 
     // Limites de Hardware da máquina
     if snap.caps.max_replay_secs > 0 {
@@ -194,6 +216,24 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
 
     let output_device = window.get_pref_output_device().to_string();
 
+    let overlay_appearance = OverlayAppearance {
+        speed: match window.get_pref_overlay_speed().as_str() {
+            "fast" => OverlaySpeed::Fast,
+            "slow" => OverlaySpeed::Slow,
+            _ => OverlaySpeed::Normal,
+        },
+        text_size: match window.get_pref_overlay_text_size().as_str() {
+            "small" => OverlayTextSize::Small,
+            "large" => OverlayTextSize::Large,
+            _ => OverlayTextSize::Normal,
+        },
+        animation_enabled: window.get_pref_overlay_animation_enabled(),
+        animation_style: match window.get_pref_overlay_animation_style().as_str() {
+            "fade" => OverlayAnimationStyle::Fade,
+            _ => OverlayAnimationStyle::Slide,
+        },
+    };
+
     UiPreferences {
         replay_duration_secs: window.get_pref_replay_duration_secs() as u32,
         replay_max_ram_mb: window.get_pref_replay_ram_mb() as u32,
@@ -210,6 +250,7 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         clear_after_save: window.get_pref_clear_after_save(),
         start_minimized: window.get_pref_start_minimized(),
         overlay_enabled: window.get_pref_overlay_enabled(),
+        overlay_appearance,
         ..Default::default()
     }
 }

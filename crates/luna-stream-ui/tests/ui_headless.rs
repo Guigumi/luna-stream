@@ -1,4 +1,7 @@
-use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset};
+use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
+use luna_stream_overlay::{
+    OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
+};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
     AppWindow, apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
@@ -733,5 +736,50 @@ fn gallery_sort_label_and_chips_share_vertical_center() {
     assert!(
         (label_y - chip_y).abs() <= 1.0,
         "rótulo e chips devem estar no mesmo eixo vertical: rótulo={label_y} chip={chip_y}"
+    );
+}
+
+/// Valida o mapeamento bidirecional da aparência da HUD entre preferências e Slint.
+#[test]
+fn overlay_appearance_maps_between_preferences_and_slint() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+
+    let appearance = OverlayAppearance {
+        speed: OverlaySpeed::Slow,
+        text_size: OverlayTextSize::Large,
+        animation_enabled: true,
+        animation_style: OverlayAnimationStyle::Fade,
+    };
+    apply_snapshot_to_window(
+        &app,
+        &UiSnapshot {
+            prefs: UiPreferences {
+                overlay_appearance: appearance,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+
+    assert_eq!(app.get_pref_overlay_speed().as_str(), "slow");
+    assert_eq!(app.get_pref_overlay_text_size().as_str(), "large");
+    assert!(app.get_pref_overlay_animation_enabled());
+    assert_eq!(app.get_pref_overlay_animation_style().as_str(), "fade");
+
+    app.set_pref_overlay_speed("fast".into());
+    app.set_pref_overlay_text_size("small".into());
+    app.set_pref_overlay_animation_enabled(false);
+    app.set_pref_overlay_animation_style("slide".into());
+
+    let prefs = read_preferences_from_window(&app);
+    assert_eq!(
+        prefs.overlay_appearance,
+        OverlayAppearance {
+            speed: OverlaySpeed::Fast,
+            text_size: OverlayTextSize::Small,
+            animation_enabled: false,
+            animation_style: OverlayAnimationStyle::Slide,
+        }
     );
 }

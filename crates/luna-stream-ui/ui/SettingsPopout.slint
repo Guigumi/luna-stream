@@ -41,6 +41,10 @@ export component SettingsPopout inherits Rectangle {
     in-out property <bool> pref-clear-after-save: false;
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;
+    in-out property <string> pref-overlay-speed: "normal";
+    in-out property <string> pref-overlay-text-size: "normal";
+    in-out property <bool> pref-overlay-animation-enabled: false;
+    in-out property <string> pref-overlay-animation-style: "slide";
 
     // Limites
     in-out property <int> cap-max-ram-mb: 8192;
@@ -387,6 +391,10 @@ export component SettingsPopout inherits Rectangle {
                             pref-clear-after-save <=> root.pref-clear-after-save;
                             pref-start-minimized <=> root.pref-start-minimized;
                             pref-overlay-enabled <=> root.pref-overlay-enabled;
+                            pref-overlay-speed <=> root.pref-overlay-speed;
+                            pref-overlay-text-size <=> root.pref-overlay-text-size;
+                            pref-overlay-animation-enabled <=> root.pref-overlay-animation-enabled;
+                            pref-overlay-animation-style <=> root.pref-overlay-animation-style;
                             slint-attribution: root.slint-attribution;
                             app-version: root.app-version;
                             preferences-changed => { root.preferences-changed(); root.settings-has-unsaved = true; }
