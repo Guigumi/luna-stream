@@ -263,27 +263,17 @@ fn draw_text<F: ab_glyph::Font>(
     }
 }
 
-/// Renderiza um quadro gráfico da overlay no formato 280x56 px ARGB8888.
-///
-/// Desenha o cartão arredondado com fundo `#141414`, borda `#2C2C2C`,
-/// faixa semântica lateral esquerda com a cor do estado, ícone oficial centralizado
-/// e tipografia com título e subtítulo.
-///
-/// Retorna buffer cru `Vec<u8>` de 62.720 bytes em formato ARGB8888 (ordem `[B, G, R, A]` em little-endian).
-pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
-    const OVERLAY_WIDTH: u32 = 280;
-    const OVERLAY_HEIGHT: u32 = 56;
+const OVERLAY_WIDTH: u32 = 280;
+const OVERLAY_HEIGHT: u32 = 56;
 
-    let Some(mut pixmap) = tiny_skia::Pixmap::new(OVERLAY_WIDTH, OVERLAY_HEIGHT) else {
-        return vec![0u8; (OVERLAY_WIDTH * OVERLAY_HEIGHT * 4) as usize];
-    };
+fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tiny_skia::Pixmap> {
+    let mut pixmap = tiny_skia::Pixmap::new(OVERLAY_WIDTH, OVERLAY_HEIGHT)?;
 
     let card_path = rounded_rect(0.5, 0.5, 279.0, 55.0, 6.0).unwrap_or_else(|| {
         let r = tiny_skia::Rect::from_xywh(0.5, 0.5, 279.0, 55.0).unwrap();
         tiny_skia::PathBuilder::from_rect(r)
     });
 
-    // 1. Fundo #141414
     let mut bg_paint = tiny_skia::Paint::default();
     bg_paint.set_color_rgba8(0x14, 0x14, 0x14, 0xFF);
     bg_paint.anti_alias = true;
@@ -295,7 +285,6 @@ pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
         None,
     );
 
-    // 2. Borda #2C2C2C de 1px
     let mut border_paint = tiny_skia::Paint::default();
     border_paint.set_color_rgba8(0x2C, 0x2C, 0x2C, 0xFF);
     border_paint.anti_alias = true;
@@ -311,7 +300,7 @@ pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
         None,
     );
 
-    // 3. Barra lateral semântica esquerda de 3px, clipada ao formato arredondado
+    // Faixa semântica clipada ao formato arredondado do cartão.
     if let Some(mut mask) = tiny_skia::Mask::new(OVERLAY_WIDTH, OVERLAY_HEIGHT) {
         mask.fill_path(
             &card_path,
@@ -344,30 +333,15 @@ pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
         }
     }
 
-    // 4. Ícone oficial (28x28px em x=14, y=14)
-    if let Ok(icon) = tiny_skia::Pixmap::decode_png(icon_png) {
-        let iw = icon.width() as f32;
-        let ih = icon.height() as f32;
-        if iw > 0.0 && ih > 0.0 {
-            let transform =
-                tiny_skia::Transform::from_translate(14.0, 14.0).pre_scale(28.0 / iw, 28.0 / ih);
-            let paint = tiny_skia::PixmapPaint {
-                quality: tiny_skia::FilterQuality::Bilinear,
-                ..Default::default()
-            };
-            pixmap.draw_pixmap(0, 0, icon.as_ref(), &paint, transform, None);
-        }
-    }
-
-    // 5. Tipografia com ab_glyph (Título 13px Bold #FFFFFF, Subtítulo 11px #A0A0A0)
     let fonts = get_fonts();
+    let (title_size, subtitle_size) = appearance.text_size.font_sizes();
     if let Some(bold_font) = &fonts.bold {
         draw_text(
             &mut pixmap,
             bold_font,
             &event.title,
-            13.0,
-            52.0,
+            title_size,
+            16.0,
             12.0,
             tiny_skia::Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
         );
@@ -377,18 +351,74 @@ pub fn render_overlay_frame(event: &OverlayEvent, icon_png: &[u8]) -> Vec<u8> {
             &mut pixmap,
             regular_font,
             &event.subtitle,
-            11.0,
-            52.0,
+            subtitle_size,
+            16.0,
             31.0,
             tiny_skia::Color::from_rgba8(0xA0, 0xA0, 0xA0, 0xFF),
         );
     }
 
-    // 6. Conversão de RGBA pré-multiplicado para ARGB8888 (formato wl_shm em little-endian: [B, G, R, A])
-    let data = pixmap.data();
+    Some(pixmap)
+}
+
+// tiny-skia entrega RGBA pré-multiplicado; wl_shm Argb8888 espera [B, G, R, A].
+fn rgba_to_argb(data: &[u8]) -> Vec<u8> {
     let mut argb = Vec::with_capacity(data.len());
     for chunk in data.chunks_exact(4) {
         argb.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
     }
     argb
+}
+
+fn slide_frame(pixmap: &tiny_skia::Pixmap, progress: f32) -> Vec<u8> {
+    let row_bytes = OVERLAY_WIDTH as usize * 4;
+    let shift = ((1.0 - progress) * OVERLAY_WIDTH as f32).round() as usize;
+    if shift * 4 >= row_bytes {
+        return vec![0u8; row_bytes * OVERLAY_HEIGHT as usize];
+    }
+
+    let mut out = vec![0u8; row_bytes * OVERLAY_HEIGHT as usize];
+    let visible = row_bytes - shift * 4;
+    let src = pixmap.data();
+    for y in 0..OVERLAY_HEIGHT as usize {
+        let src_start = y * row_bytes;
+        let dst_start = src_start + shift * 4;
+        out[dst_start..dst_start + visible].copy_from_slice(&src[src_start..src_start + visible]);
+    }
+    rgba_to_argb(&out)
+}
+
+fn fade_frame(pixmap: &tiny_skia::Pixmap, progress: f32) -> Vec<u8> {
+    let faded: Vec<u8> = pixmap
+        .data()
+        .iter()
+        .map(|&b| (b as f32 * progress).round() as u8)
+        .collect();
+    rgba_to_argb(&faded)
+}
+
+/// Renderiza um quadro gráfico da overlay no formato 280x56 px ARGB8888.
+///
+/// `animation_progress` vai de 0 (invisível) a 1 (cartão estático). Quando a animação
+/// está desligada, o quadro é sempre o cartão estático.
+///
+/// Retorna buffer cru `Vec<u8>` de 62.720 bytes em formato ARGB8888 (ordem `[B, G, R, A]` em little-endian).
+pub fn render_overlay_frame(
+    event: &OverlayEvent,
+    appearance: &OverlayAppearance,
+    animation_progress: f32,
+) -> Vec<u8> {
+    let progress = animation_progress.clamp(0.0, 1.0);
+    let Some(pixmap) = draw_card(event, appearance) else {
+        return vec![0u8; (OVERLAY_WIDTH * OVERLAY_HEIGHT * 4) as usize];
+    };
+
+    if !appearance.animation_enabled || progress >= 1.0 {
+        return rgba_to_argb(pixmap.data());
+    }
+
+    match appearance.animation_style {
+        OverlayAnimationStyle::Slide => slide_frame(&pixmap, progress),
+        OverlayAnimationStyle::Fade => fade_frame(&pixmap, progress),
+    }
 }

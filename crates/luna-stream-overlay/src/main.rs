@@ -6,7 +6,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-use luna_stream_overlay::OverlayEvent;
+use luna_stream_overlay::{OverlayAppearance, OverlayEvent};
 
 const SHOW_MS: u64 = 2500;
 
@@ -62,7 +62,6 @@ mod imp {
     const WIDTH: u32 = 280;
     const HEIGHT: u32 = 56;
     const MARGIN: i32 = 20;
-    const ICON: &[u8] = include_bytes!("../../luna-stream-ui/assets/icon.png");
 
     struct App {
         registry_state: RegistryState,
@@ -146,7 +145,11 @@ mod imp {
             if self.configured {
                 return;
             }
-            let frame = luna_stream_overlay::render_overlay_frame(&self.event, ICON);
+            let frame = luna_stream_overlay::render_overlay_frame(
+                &self.event,
+                &OverlayAppearance::default(),
+                1.0,
+            );
             let Ok((buffer, canvas)) = self.pool.create_buffer(
                 WIDTH as i32,
                 HEIGHT as i32,
