@@ -4,6 +4,7 @@
 //! do sistema (fontdb), sem depender do toolkit de janelas principal.
 
 use std::sync::OnceLock;
+use std::time::Duration;
 
 /// Tipo de evento notificado pela overlay HUD.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -26,6 +27,74 @@ pub struct OverlayEvent {
     pub kind: OverlayKind,
     pub title: String,
     pub subtitle: String,
+}
+
+/// Tempo que o cartão permanece visível após a animação de entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlaySpeed {
+    Fast,
+    #[default]
+    Normal,
+    Slow,
+}
+
+/// Preset de tamanho para título e subtítulo da HUD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayTextSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+}
+
+impl OverlayTextSize {
+    /// Retorna `(título, subtítulo)` em pixels.
+    pub fn font_sizes(&self) -> (f32, f32) {
+        match self {
+            Self::Small => (12.0, 10.0),
+            Self::Normal => (15.0, 12.0),
+            Self::Large => (18.0, 14.0),
+        }
+    }
+}
+
+/// Estilo da animação de entrada e saída da HUD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayAnimationStyle {
+    #[default]
+    Slide,
+    Fade,
+}
+
+/// Aparência configurável da HUD, persistida nas preferências da UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct OverlayAppearance {
+    pub speed: OverlaySpeed,
+    pub text_size: OverlayTextSize,
+    pub animation_enabled: bool,
+    pub animation_style: OverlayAnimationStyle,
+}
+
+impl OverlayAppearance {
+    /// Tempo que o cartão fica visível após a entrada.
+    pub fn visible_duration(&self) -> Duration {
+        match self.speed {
+            OverlaySpeed::Fast => Duration::from_millis(1500),
+            OverlaySpeed::Normal => Duration::from_millis(2500),
+            OverlaySpeed::Slow => Duration::from_millis(4000),
+        }
+    }
+}
+
+/// Envelope enviado à HUD externa: evento + aparência escolhida.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OverlayRequest {
+    pub event: OverlayEvent,
+    pub appearance: OverlayAppearance,
 }
 
 struct FontCache {

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
+use luna_stream_overlay::OverlayAppearance;
 use luna_stream_proto::{
     AudioConfig, ContainerFormat, HotkeysConfigureParams, QualityPreset, RecordStartParams,
     ReplaySaveParams, ReplayStartParams, SourceKind, SystemAudioMode, SystemCapabilitiesResult,
@@ -126,6 +127,8 @@ pub struct UiPreferences {
     pub start_minimized: bool,
     #[serde(default = "default_true")]
     pub overlay_enabled: bool,
+    #[serde(default)]
+    pub overlay_appearance: OverlayAppearance,
 
     // Campos legados para retrocompatibilidade Slint v1 antes de Task 8
     #[serde(default = "default_ram_mb", skip_serializing)]
@@ -156,6 +159,7 @@ impl Default for UiPreferences {
             clear_after_save: false,
             start_minimized: false,
             overlay_enabled: true,
+            overlay_appearance: OverlayAppearance::default(),
             replay_max_ram_mb: 512,
             quality: QualityPreset::High,
             audio_game: true,

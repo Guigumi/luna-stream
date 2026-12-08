@@ -1,5 +1,8 @@
 use luna_stream_proto::{ContainerFormat, EncoderKind, SystemAudioMode, SystemCapabilitiesResult};
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
+use luna_stream_overlay::{
+    OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
+};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
@@ -182,4 +185,41 @@ fn test_overlay_enabled_default_and_roundtrip() {
     let legacy_json = r#"{"bitrate_kbps": 12000}"#;
     let loaded: UiPreferences = serde_json::from_str(legacy_json).unwrap();
     assert!(loaded.overlay_enabled);
+}
+
+#[test]
+fn overlay_appearance_defaults_and_roundtrip() {
+    let prefs = UiPreferences::default();
+    assert_eq!(prefs.overlay_appearance, OverlayAppearance::default());
+
+    let prefs = UiPreferences {
+        overlay_appearance: OverlayAppearance {
+            speed: OverlaySpeed::Slow,
+            text_size: OverlayTextSize::Large,
+            animation_enabled: true,
+            animation_style: OverlayAnimationStyle::Fade,
+        },
+        ..Default::default()
+    };
+    let json = serde_json::to_string(&prefs).unwrap();
+    let loaded: UiPreferences = serde_json::from_str(&json).unwrap();
+    assert_eq!(loaded.overlay_appearance, prefs.overlay_appearance);
+}
+
+#[test]
+fn overlay_appearance_migrates_legacy_and_partial_json() {
+    let legacy_json = r#"{"bitrate_kbps": 12000, "overlay_enabled": false}"#;
+    let loaded: UiPreferences = serde_json::from_str(legacy_json).unwrap();
+    assert!(!loaded.overlay_enabled);
+    assert_eq!(loaded.overlay_appearance, OverlayAppearance::default());
+
+    let partial_json = r#"{"overlay_appearance": {"speed": "slow"}}"#;
+    let loaded: UiPreferences = serde_json::from_str(partial_json).unwrap();
+    assert_eq!(loaded.overlay_appearance.speed, OverlaySpeed::Slow);
+    assert_eq!(loaded.overlay_appearance.text_size, OverlayTextSize::Normal);
+    assert!(!loaded.overlay_appearance.animation_enabled);
+    assert_eq!(
+        loaded.overlay_appearance.animation_style,
+        OverlayAnimationStyle::Slide
+    );
 }

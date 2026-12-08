@@ -1,4 +1,8 @@
-use luna_stream_overlay::{OverlayEvent, OverlayKind, render_overlay_frame};
+use luna_stream_overlay::{
+    OverlayAnimationStyle, OverlayAppearance, OverlayEvent, OverlayKind, OverlayRequest,
+    OverlaySpeed, OverlayTextSize, render_overlay_frame,
+};
+use std::time::Duration;
 
 #[test]
 fn test_render_overlay_frame_dimensions_and_semantic_colors() {
@@ -85,4 +89,56 @@ fn test_overlay_event_serialization() {
     let json = serde_json::to_string(&event).expect("serialização falhou");
     let parsed: OverlayEvent = serde_json::from_str(&json).expect("desserialização falhou");
     assert_eq!(event, parsed);
+}
+
+#[test]
+fn overlay_appearance_defaults_and_presets() {
+    let default = OverlayAppearance::default();
+    assert_eq!(default.speed, OverlaySpeed::Normal);
+    assert_eq!(default.text_size, OverlayTextSize::Normal);
+    assert!(!default.animation_enabled);
+    assert_eq!(default.animation_style, OverlayAnimationStyle::Slide);
+
+    assert_eq!(
+        OverlayAppearance {
+            speed: OverlaySpeed::Fast,
+            ..Default::default()
+        }
+        .visible_duration(),
+        Duration::from_millis(1500)
+    );
+    assert_eq!(default.visible_duration(), Duration::from_millis(2500));
+    assert_eq!(
+        OverlayAppearance {
+            speed: OverlaySpeed::Slow,
+            ..Default::default()
+        }
+        .visible_duration(),
+        Duration::from_millis(4000)
+    );
+
+    assert_eq!(OverlayTextSize::Small.font_sizes(), (12.0, 10.0));
+    assert_eq!(OverlayTextSize::Normal.font_sizes(), (15.0, 12.0));
+    assert_eq!(OverlayTextSize::Large.font_sizes(), (18.0, 14.0));
+}
+
+#[test]
+fn overlay_request_serialization_roundtrip() {
+    let request = OverlayRequest {
+        event: OverlayEvent {
+            kind: OverlayKind::ClipSaved,
+            title: "Clipe salvo".to_string(),
+            subtitle: "2026-11-08_20-00.mp4".to_string(),
+        },
+        appearance: OverlayAppearance {
+            speed: OverlaySpeed::Slow,
+            text_size: OverlayTextSize::Large,
+            animation_enabled: true,
+            animation_style: OverlayAnimationStyle::Fade,
+        },
+    };
+
+    let json = serde_json::to_string(&request).expect("serialização falhou");
+    let parsed: OverlayRequest = serde_json::from_str(&json).expect("desserialização falhou");
+    assert_eq!(request, parsed);
 }
