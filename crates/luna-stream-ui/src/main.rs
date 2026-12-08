@@ -103,7 +103,8 @@ fn main() -> ExitCode {
     let tray_available = tray.is_some();
 
     let initial_prefs = UiPreferences::load_from(&UiPreferences::default_path());
-    let overlay_sender = spawn_overlay_controller(initial_prefs.overlay_enabled);
+    let overlay_sender =
+        spawn_overlay_controller(initial_prefs.overlay_enabled, initial_prefs.overlay_appearance);
 
     // Encaminha sinais de socket (show / overlay) para o supervisor
     let tx_for_incoming = cmd_tx.clone();
@@ -213,6 +214,8 @@ fn main() -> ExitCode {
             if let Some(window) = app_weak.upgrade() {
                 let prefs = read_preferences_from_window(&window);
                 let _ = overlay_sender.send(OverlayCommand::SetEnabled(prefs.overlay_enabled));
+                let _ =
+                    overlay_sender.send(OverlayCommand::SetAppearance(prefs.overlay_appearance));
                 let _ = tx.send(UiCommand::UpdatePreferences(prefs));
             }
         });

@@ -1,14 +1,13 @@
 //! HUD in-game: cartão Wayland layer-shell one-shot.
 //!
-//! Lê um `OverlayEvent` JSON do stdin, mostra o cartão acima de janelas em tela
-//! cheia por 2,5 s e encerra. Sem processo residente e sem GPU.
+//! Lê um `OverlayRequest` JSON do stdin (evento + aparência), anima a entrada e a
+//! saída quando configurado, mantém o cartão visível pelo tempo escolhido e encerra.
+//! Sem processo residente e sem GPU.
 
 use std::io::Read;
 use std::time::Duration;
 
-use luna_stream_overlay::{OverlayAppearance, OverlayEvent};
-
-const SHOW_MS: u64 = 2500;
+use luna_stream_overlay::OverlayRequest;
 
 #[cfg(not(target_os = "linux"))]
 fn main() {}
@@ -19,7 +18,7 @@ fn main() {
     if std::io::stdin().read_to_string(&mut input).is_err() {
         return;
     }
-    let Ok(event) = serde_json::from_str::<OverlayEvent>(input.trim()) else {
+    let Ok(request) = parse_request(&input) else {
         return;
     };
 
@@ -29,9 +28,14 @@ fn main() {
         std::process::exit(0);
     });
 
-    if let Err(e) = imp::show(&event) {
+    if let Err(e) = imp::show(&request) {
         eprintln!("luna-stream-overlay: {e}");
     }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_request(input: &str) -> Result<OverlayRequest, serde_json::Error> {
+    serde_json::from_str(input.trim())
 }
 
 #[cfg(target_os = "linux")]
@@ -62,6 +66,8 @@ mod imp {
     const WIDTH: u32 = 280;
     const HEIGHT: u32 = 56;
     const MARGIN: i32 = 20;
+    const FRAME_MS: u64 = 30;
+    const ANIMATION_FRAMES: u32 = 6;
 
     struct App {
         registry_state: RegistryState,
@@ -71,10 +77,10 @@ mod imp {
         layer: LayerSurface,
         configured: bool,
         closed: bool,
-        event: OverlayEvent,
+        request: OverlayRequest,
     }
 
-    pub fn show(event: &OverlayEvent) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn show(request: &OverlayRequest) -> Result<(), Box<dyn std::error::Error>> {
         let conn = Connection::connect_to_env()?;
         let (globals, mut queue) = registry_queue_init::<App>(&conn)?;
         let qh = queue.handle();
@@ -116,17 +122,74 @@ mod imp {
             layer,
             configured: false,
             closed: false,
-            event: event.clone(),
+            request: request.clone(),
         };
 
         while !app.configured && !app.closed {
             queue.blocking_dispatch(&mut app)?;
         }
-        if app.configured {
-            std::thread::sleep(Duration::from_millis(SHOW_MS));
+        if app.configured && !app.closed {
+            let animated = app.request.appearance.animation_enabled;
+            if animated {
+                for i in 1..=ANIMATION_FRAMES {
+                    app.present(&conn, i as f32 / ANIMATION_FRAMES as f32)?;
+                    let _ = queue.dispatch_pending(&mut app);
+                    std::thread::sleep(Duration::from_millis(FRAME_MS));
+                }
+            } else {
+                app.present(&conn, 1.0)?;
+                let _ = queue.dispatch_pending(&mut app);
+            }
+
+            std::thread::sleep(app.request.appearance.visible_duration());
+
+            if animated {
+                for i in (0..ANIMATION_FRAMES).rev() {
+                    app.present(&conn, i as f32 / ANIMATION_FRAMES as f32)?;
+                    let _ = queue.dispatch_pending(&mut app);
+                    std::thread::sleep(Duration::from_millis(FRAME_MS));
+                }
+            }
         }
         conn.flush()?;
         Ok(())
+    }
+
+    impl App {
+        // Um buffer novo por quadro: nunca reescreve memória que o compositor ainda possui.
+        fn present(
+            &mut self,
+            conn: &Connection,
+            progress: f32,
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            let frame = luna_stream_overlay::render_overlay_frame(
+                &self.request.event,
+                &self.request.appearance,
+                progress,
+            );
+            let Ok((buffer, canvas)) = self.pool.create_buffer(
+                WIDTH as i32,
+                HEIGHT as i32,
+                (WIDTH * 4) as i32,
+                wl_shm::Format::Argb8888,
+            ) else {
+                return Ok(());
+            };
+            if canvas.len() < frame.len() {
+                return Ok(());
+            }
+            canvas[..frame.len()].copy_from_slice(&frame);
+
+            self.layer
+                .wl_surface()
+                .damage_buffer(0, 0, WIDTH as i32, HEIGHT as i32);
+            if buffer.attach_to(self.layer.wl_surface()).is_err() {
+                return Ok(());
+            }
+            self.layer.commit();
+            conn.flush()?;
+            Ok(())
+        }
     }
 
     impl LayerShellHandler for App {
@@ -136,42 +199,12 @@ mod imp {
 
         fn configure(
             &mut self,
-            conn: &Connection,
+            _: &Connection,
             _: &QueueHandle<Self>,
             _: &LayerSurface,
             _: LayerSurfaceConfigure,
             _: u32,
         ) {
-            if self.configured {
-                return;
-            }
-            let frame = luna_stream_overlay::render_overlay_frame(
-                &self.event,
-                &OverlayAppearance::default(),
-                1.0,
-            );
-            let Ok((buffer, canvas)) = self.pool.create_buffer(
-                WIDTH as i32,
-                HEIGHT as i32,
-                (WIDTH * 4) as i32,
-                wl_shm::Format::Argb8888,
-            ) else {
-                return;
-            };
-            if canvas.len() < frame.len() {
-                return;
-            }
-            canvas[..frame.len()].copy_from_slice(&frame);
-
-            self.layer
-                .wl_surface()
-                .damage_buffer(0, 0, WIDTH as i32, HEIGHT as i32);
-            if buffer.attach_to(self.layer.wl_surface()).is_err() {
-                return;
-            }
-            self.layer.commit();
-            // Sem flush o compositor só veria o cartão no encerramento do processo.
-            let _ = conn.flush();
             self.configured = true;
         }
     }
@@ -272,4 +305,29 @@ mod imp {
     delegate_shm!(App);
     delegate_layer!(App);
     delegate_registry!(App);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use luna_stream_overlay::{OverlayAnimationStyle, OverlaySpeed, OverlayTextSize};
+
+    #[test]
+    fn parse_request_uses_appearance() {
+        let json = r#"{
+            "event": {"kind": "ClipSaved", "title": "Clipe salvo", "subtitle": "clipe.mp4"},
+            "appearance": {"speed": "slow", "text_size": "large", "animation_enabled": true, "animation_style": "fade"}
+        }"#;
+        let request = parse_request(json).expect("JSON válido");
+        assert_eq!(request.event.title, "Clipe salvo");
+        assert_eq!(request.appearance.speed, OverlaySpeed::Slow);
+        assert_eq!(request.appearance.text_size, OverlayTextSize::Large);
+        assert!(request.appearance.animation_enabled);
+        assert_eq!(
+            request.appearance.animation_style,
+            OverlayAnimationStyle::Fade
+        );
+
+        assert!(parse_request("{not-json").is_err());
+    }
 }
