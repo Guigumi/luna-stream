@@ -739,6 +739,39 @@ fn gallery_sort_label_and_chips_share_vertical_center() {
     );
 }
 
+#[test]
+fn settings_popout_content_is_scrollable() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    app.set_settings_popout_open(true);
+    // Janela mínima: o conteúdo do painel passa do viewport, exigindo rolagem.
+    app.window().set_size(slint::LogicalSize::new(820.0, 540.0));
+
+    let wrapper = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "SettingsPopout::content-wrapper",
+    )
+    .next()
+    .expect("wrapper de conteúdo do popout não encontrado");
+    let area = i_slint_backend_testing::ElementHandle::find_by_element_id(
+        &app,
+        "SettingsPopout::content-area",
+    )
+    .next()
+    .expect("área rolável do popout não encontrada");
+
+    assert!(
+        wrapper.size().height > 0.0,
+        "o conteúdo do popout precisa de altura calculada"
+    );
+    assert!(
+        wrapper.size().height > area.size().height,
+        "o conteúdo deve exceder o viewport para existir rolagem: conteúdo={} viewport={}",
+        wrapper.size().height,
+        area.size().height
+    );
+}
+
 /// Valida o mapeamento bidirecional da aparência da HUD entre preferências e Slint.
 #[test]
 fn overlay_appearance_maps_between_preferences_and_slint() {

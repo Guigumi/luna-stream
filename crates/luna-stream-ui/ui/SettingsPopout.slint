@@ -97,7 +97,7 @@ export component SettingsPopout inherits Rectangle {
         background: Theme.surface;
         border-width: 1px;
         border-color: Theme.border;
-        border-radius: 10px;
+        border-radius: 2px;
         clip: true;
         opacity: root.card-opacity;
         animate opacity { duration: 150ms; easing: ease-out; }
@@ -113,7 +113,7 @@ export component SettingsPopout inherits Rectangle {
                 width: parent.width;
                 height: 48px;
                 background: Theme.surface-elevated;
-                border-radius: 10px;
+                border-radius: 2px;
 
                 Rectangle {
                     y: 10px;
@@ -339,10 +339,14 @@ export component SettingsPopout inherits Rectangle {
             content := Flickable {
                 width: parent.width;
                 height: parent.height;
+                content-width: self.width;
+                content-height: content-wrapper.height;
+
                 content-wrapper := Rectangle {
                     width: parent.width;
+                    height: settings-layout.preferred-height;
 
-                    VerticalLayout {
+                    settings-layout := VerticalLayout {
                         padding: 16px;
                         spacing: 16px;
 
@@ -418,7 +422,7 @@ export component SettingsPopout inherits Rectangle {
                 width: parent.width;
                 height: 44px;
                 background: Theme.surface-elevated;
-                border-radius: 10px;
+                border-radius: 2px;
 
                 Rectangle {
                     width: parent.width;

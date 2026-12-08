@@ -101,7 +101,7 @@ mod imp {
             None,
         );
         layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
-        layer.set_margin(MARGIN, MARGIN, MARGIN, MARGIN);
+        layer.set_margin(0, 0, MARGIN, MARGIN);
         layer.set_size(WIDTH, HEIGHT);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_exclusive_zone(-1);

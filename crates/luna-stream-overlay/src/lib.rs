@@ -269,7 +269,7 @@ const OVERLAY_HEIGHT: u32 = 56;
 fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tiny_skia::Pixmap> {
     let mut pixmap = tiny_skia::Pixmap::new(OVERLAY_WIDTH, OVERLAY_HEIGHT)?;
 
-    let card_path = rounded_rect(0.5, 0.5, 279.0, 55.0, 6.0).unwrap_or_else(|| {
+    let card_path = rounded_rect(0.5, 0.5, 279.0, 55.0, 2.0).unwrap_or_else(|| {
         let r = tiny_skia::Rect::from_xywh(0.5, 0.5, 279.0, 55.0).unwrap();
         tiny_skia::PathBuilder::from_rect(r)
     });

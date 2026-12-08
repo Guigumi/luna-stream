@@ -72,14 +72,14 @@ export component HomeTab inherits VerticalLayout {
                     Rectangle {
                         height: 8px;
                         background: Theme.surface-elevated;
-                        border-radius: 4px;
+                        border-radius: 2px;
 
                         Rectangle {
                             x: 0px;
                             width: root.replay-active ? ((parent.width * root.replay-progress) / 100) : 0px;
                             height: parent.height;
                             background: Theme.accent;
-                            border-radius: 4px;
+                            border-radius: 2px;
                         }
                     }
                     HorizontalLayout {
@@ -193,7 +193,7 @@ export component HomeTab inherits VerticalLayout {
                 if root.recording : Rectangle {
                     height: 28px;
                     background: Theme.surface-elevated;
-                    border-radius: 4px;
+                    border-radius: 2px;
                     border-width: 1px;
                     border-color: Theme.emerald;
 
@@ -302,7 +302,7 @@ export component HomeTab inherits VerticalLayout {
 
             if root.recent-items.length == 0 : Rectangle {
                 background: Theme.surface-elevated;
-                border-radius: 6px;
+                border-radius: 2px;
                 border-width: 1px;
                 border-color: Theme.border;
                 height: 100px;
@@ -335,7 +335,7 @@ export component HomeTab inherits VerticalLayout {
                             : 220px;
                         height: 185px;
                         background: Theme.surface-elevated;
-                        border-radius: 6px;
+                        border-radius: 2px;
                         border-width: 1px;
                         border-color: recent-touch.has-hover ? Theme.border-active : Theme.border;
 
@@ -353,7 +353,7 @@ export component HomeTab inherits VerticalLayout {
                         Rectangle {
                             height: (parent.width - 16px) * 9 / 16;
                             background: #0D0D0D;
-                            border-radius: 4px;
+                            border-radius: 2px;
                             clip: true;
 
                             if item.has-thumbnail : Image {
