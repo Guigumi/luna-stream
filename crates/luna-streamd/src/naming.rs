@@ -180,14 +180,6 @@ pub fn default_clips_dir() -> PathBuf {
     luna_stream_proto::paths::default_clips_dir()
 }
 
-/// Gera nome de arquivo de clipe: `Clip_YYYY-MM-DD_HH-MM-SS_<Game>.<ext>`
-pub fn generate_clip_filename(game_name: &str, format: ContainerFormat) -> String {
-    let now = Local::now();
-    let timestamp = now.format("%Y-%m-%d_%H-%M-%S").to_string();
-    let safe_game = sanitize_filename(game_name);
-    format!("Clip_{timestamp}_{safe_game}.{}", format.extension())
-}
-
 /// Resolve o caminho final completo para salvar um clipe.
 /// Cria a pasta pai se não existir, checa espaço em disco (estimativa + margem)
 /// e se já houver um arquivo com o mesmo nome gerado no mesmo segundo, adiciona
