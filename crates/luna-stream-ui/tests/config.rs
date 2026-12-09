@@ -188,6 +188,19 @@ fn test_overlay_enabled_default_and_roundtrip() {
 }
 
 #[test]
+fn ignores_removed_smooth_scroll_preference() {
+    let prefs: UiPreferences =
+        serde_json::from_str(r#"{"bitrate_kbps":12000,"smooth_scroll":false}"#).unwrap();
+    assert_eq!(prefs.bitrate_kbps, 12_000);
+    assert!(
+        serde_json::to_value(prefs)
+            .unwrap()
+            .get("smooth_scroll")
+            .is_none()
+    );
+}
+
+#[test]
 fn overlay_appearance_defaults_and_roundtrip() {
     let prefs = UiPreferences::default();
     assert_eq!(prefs.overlay_appearance, OverlayAppearance::default());
