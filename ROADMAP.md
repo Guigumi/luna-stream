@@ -72,6 +72,6 @@ Detalhamento, critérios e decisões em aberto: [plano ativo](docs/plans/2026-12
 |---|---|---|
 | ADR-1 | Licença do repo — MIT (aceita) | M0 |
 | ADR-3 | Toolkit da UI nativa — Slint Royalty-Free 2.0 + ksni (aceita) | M5 |
-| ADR-4 | Contrato IPC (JSON-RPC sobre unix socket) | M0 |
+| ADR-4 | Contrato IPC (JSON-RPC sobre unix socket) (aceita) | M0 |
 
 Novas decisões de UI/overlay, áudio e recursos entram no [plano ativo](docs/plans/2026-12-06-novo-roadmap-luna-stream.md).

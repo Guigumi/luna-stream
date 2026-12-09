@@ -1,6 +1,8 @@
 # Gate M4 — Replay Buffer em RAM e Clipes por Atalho Global — Verificação em Hardware Real
 
-Este documento registra a validação prática, benchmarks e roteiro de homologação do buffer circular de replay em RAM (`ReplayRingBuffer`), escrita rápida de clipes (< 1s), captura e encode único compartilhado (`CaptureSession`), atalho global via portal (`ALT+F10`) e notificações nativas do `luna-stream` no Linux (Marco M4, versão `0.4.0`).
+Este documento registra a validação prática, benchmarks e roteiro de homologação do buffer circular de replay em RAM (`ReplayRingBuffer`), escrita rápida de clipes (< 1s), captura e encode único compartilhado (`CaptureSession`), atalho global via portal (`Alt+F8`) e notificações nativas do `luna-stream` no Linux (Marco M4, versão `0.4.0`).
+
+> **Nota:** a validação original do M4 (2026-11-07) rodou com o atalho `ALT+F10`. O atalho atual do replay é `Alt+F8` (`Alt+F9` para gravação).
 
 ## Ambiente de Referência
 
@@ -40,14 +42,14 @@ cargo run -p luna-streamd
 
 ### 2. Iniciar o buffer de replay na RAM
 ```bash
-# Inicia buffer de 30 segundos (limite 512 MB RAM) com atalho global ALT+F10 ativado
+# Inicia buffer de 30 segundos (limite 512 MB RAM) com atalho global Alt+F8 ativado
 cargo run -p luna-streamctl -- replay start --duration 30 --max-ram 512
 ```
 *Saída esperada:*
 ```text
 Buffer de replay iniciado com sucesso!
 Janela: 30s | Limite RAM: 512 MB | Encoder: vah264enc
-Atalho global registrado: ALT+F10 (pressione para salvar clipe)
+Atalho global registrado: Alt+F8 (pressione para salvar clipe)
 Para consultar o status: luna-streamctl replay status
 Para salvar manualmente: luna-streamctl replay save
 Para encerrar o replay: luna-streamctl replay stop
@@ -65,7 +67,7 @@ Atalho global: ativo
 ```
 
 ### 4. Salvar clipe pelo atalho global ou CLI
-- Pressione o atalho global **ALT+F10** no teclado, ou execute:
+- Pressione o atalho global **Alt+F8** no teclado, ou execute:
 ```bash
 cargo run -p luna-streamctl -- replay save
 ```

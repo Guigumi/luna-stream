@@ -100,7 +100,7 @@ flowchart LR
 ## Plataformas
 
 1. **Linux** primeiro (Wayland e X11; AMD, Intel e NVIDIA).
-2. **Windows** só depois que o Linux passar pelo [Gate Linux](ROADMAP.md#m6--gate-linux-100-e-rodando-muito-bem).
+2. **Windows** só depois que o Linux passar pelo [Gate Linux](ROADMAP.md#marcos-do-ciclo-atual).
 
 ## Inspiração
 

@@ -165,7 +165,7 @@ Manter como referência concluída. Não reabrir. Ajustar apenas interpretaçõe
 - formato final do plano no repositório: este arquivo em `docs/plans/` com o `ROADMAP.md` como resumo.
 
 **Definir dentro do próprio marco:**
-- M8 áudio: contrato novo (`audio.*`), regras de foco por compositor, formato de exceções/ganhos por app no `ui.json`, política de classificação de voz;
+- M8 áudio: contrato novo (`audio.*`), regras de foco por compositor, formato de exceções/ganhos por app no `$XDG_CONFIG_HOME/luna-stream/ui.json`, política de classificação de voz;
 - M8 overlay: tamanho, conteúdo e duração da HUD, âncora por monitor, processo separado vs thread, go/no-go do spike GPUI;
 - M9: limites do portal para janela/app, permissões do v4l2loopback, formato do avatar VTuber na captura;
 - M10: player embutido com GStreamer vs player externo, corte por remux vs re-encode, onde ficam tags e favoritos;
