@@ -173,7 +173,7 @@ fn overlay_appearance_defaults_and_presets() {
     let default = OverlayAppearance::default();
     assert_eq!(default.speed, OverlaySpeed::Normal);
     assert_eq!(default.text_size, OverlayTextSize::Normal);
-    assert!(!default.animation_enabled);
+    assert!(default.animation_enabled);
     assert_eq!(default.animation_style, OverlayAnimationStyle::Slide);
 
     assert_eq!(

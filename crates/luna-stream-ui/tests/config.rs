@@ -217,7 +217,7 @@ fn overlay_appearance_migrates_legacy_and_partial_json() {
     let loaded: UiPreferences = serde_json::from_str(partial_json).unwrap();
     assert_eq!(loaded.overlay_appearance.speed, OverlaySpeed::Slow);
     assert_eq!(loaded.overlay_appearance.text_size, OverlayTextSize::Normal);
-    assert!(!loaded.overlay_appearance.animation_enabled);
+    assert!(loaded.overlay_appearance.animation_enabled);
     assert_eq!(
         loaded.overlay_appearance.animation_style,
         OverlayAnimationStyle::Slide

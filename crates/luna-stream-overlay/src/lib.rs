@@ -70,13 +70,24 @@ pub enum OverlayAnimationStyle {
 }
 
 /// Aparência configurável da HUD, persistida nas preferências da UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct OverlayAppearance {
     pub speed: OverlaySpeed,
     pub text_size: OverlayTextSize,
     pub animation_enabled: bool,
     pub animation_style: OverlayAnimationStyle,
+}
+
+impl Default for OverlayAppearance {
+    fn default() -> Self {
+        Self {
+            speed: OverlaySpeed::default(),
+            text_size: OverlayTextSize::default(),
+            animation_enabled: true,
+            animation_style: OverlayAnimationStyle::default(),
+        }
+    }
 }
 
 impl OverlayAppearance {
