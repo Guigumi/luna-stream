@@ -231,7 +231,7 @@ async fn main() {
                         let ram = res["max_ram_mb"].as_u64().unwrap_or(0);
                         let shared = res["shared_session"].as_bool().unwrap_or(false);
                         let hotkey_bound = res["hotkey_bound"].as_bool().unwrap_or(false);
-                        let trigger = res["hotkey_trigger"].as_str().unwrap_or("ALT+F10");
+                        let trigger = res["hotkey_trigger"].as_str().unwrap_or("Alt+F8");
                         println!("Buffer de replay iniciado com sucesso!");
                         println!("Janela: {dur}s | Limite RAM: {ram} MB | Encoder: {enc}");
                         if shared {
