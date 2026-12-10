@@ -141,21 +141,40 @@ impl SessionManager {
                             .and_then(|rb| rb.snapshot(None).ok())
                     })
                 };
-                if let Some(snapshot) = snap_opt {
-                    if let Ok(path) = resolve_clip_path(
-                        output_dir.as_deref(),
-                        None,
-                        format,
-                        None,
-                        std::process::id(),
-                        snapshot.total_bytes,
-                    ) {
-                        let res = tokio::task::spawn_blocking(move || {
-                            write_clip_offline(snapshot, format, &path).map(|_| path)
-                        })
+                match snap_opt {
+                    None => {
+                        notify_error(
+                            "Nada para salvar",
+                            "Ative o replay buffer antes de salvar um clipe.",
+                        )
                         .await;
-                        if let Ok(Ok(saved_path)) = res {
-                            notify_clip_saved(&saved_path).await;
+                    }
+                    Some(snapshot) => {
+                        let path = resolve_clip_path(
+                            output_dir.as_deref(),
+                            None,
+                            format,
+                            None,
+                            std::process::id(),
+                            snapshot.total_bytes,
+                        );
+                        match path {
+                            Ok(path) => {
+                                let res = tokio::task::spawn_blocking(move || {
+                                    write_clip_offline(snapshot, format, &path).map(|_| path)
+                                })
+                                .await;
+                                match res {
+                                    Ok(Ok(saved_path)) => notify_clip_saved(&saved_path).await,
+                                    Ok(Err(e)) => {
+                                        notify_error("Falha ao salvar clipe", &e.to_string()).await
+                                    }
+                                    Err(_) => {
+                                        notify_error("Falha ao salvar clipe", "erro interno").await
+                                    }
+                                }
+                            }
+                            Err(e) => notify_error("Falha ao salvar clipe", &e.to_string()).await,
                         }
                     }
                 }

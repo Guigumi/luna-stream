@@ -170,17 +170,39 @@ pub fn write_clip_offline(
         let _ = appsrc.end_of_stream();
     }
 
-    // Aguarda o término da muxagem
+    // Aguarda o término da muxagem; erro no bus ou timeout = clipe inválido
     if let Some(bus) = pipeline.bus() {
-        let _ = bus.timed_pop_filtered(
+        match bus.timed_pop_filtered(
             gst::ClockTime::from_seconds(5),
             &[gst::MessageType::Eos, gst::MessageType::Error],
-        );
+        ) {
+            Some(msg) => {
+                if let gst::MessageView::Error(err) = msg.view() {
+                    let _ = pipeline.set_state(gst::State::Null);
+                    let _ = fs::remove_file(output);
+                    return Err(RpcError::with_data(
+                        ErrorCode::PipelineFailed as i32,
+                        ErrorCode::PipelineFailed.message(),
+                        serde_json::json!({ "error": err.error().to_string() }),
+                    ));
+                }
+            }
+            None => {
+                let _ = pipeline.set_state(gst::State::Null);
+                let _ = fs::remove_file(output);
+                return Err(RpcError::new(
+                    ErrorCode::Internal as i32,
+                    "timeout aguardando EOS da muxagem do clipe",
+                ));
+            }
+        }
     }
 
     let _ = pipeline.set_state(gst::State::Null);
 
-    let bytes = fs::metadata(output).map(|m| m.len()).unwrap_or(0);
+    let bytes = fs::metadata(output)
+        .map(|m| m.len())
+        .map_err(|_| RpcError::from(ErrorCode::Internal))?;
     let _ = video_packets; // Mantém referência viva
     Ok(bytes)
 }
