@@ -115,10 +115,6 @@ export component HomeTab inherits VerticalLayout {
                             fg: Theme.text-primary;
                             border-col: Theme.border-active;
                         }
-                        FlatIconButton {
-                            text: "Alterar";
-                            clicked => { root.start-capture-replay(); }
-                        }
                     }
                     if root.capturing-replay : HorizontalLayout {
                         spacing: 8px;
@@ -238,10 +234,6 @@ export component HomeTab inherits VerticalLayout {
                             bg: Theme.surface-elevated;
                             fg: Theme.text-primary;
                             border-col: Theme.border-active;
-                        }
-                        FlatIconButton {
-                            text: "Alterar";
-                            clicked => { root.start-capture-record(); }
                         }
                     }
                     if root.capturing-record : HorizontalLayout {

@@ -142,11 +142,20 @@ pub fn parse_key_event(
         Some(KeyInterpretation::ModifierOnly) => return KeyCaptureOutcome::IgnoredModifierOnly,
         Some(KeyInterpretation::Named(name)) => name.to_string(),
         None => {
-            // Ignora códigos de controle não imprimíveis
-            if trimmed.chars().any(|c| c.is_control()) {
+            // Alt/Ctrl+letra chega como caractere de controle \u{0001}..=\u{001a} (A..Z):
+            // ex.: Alt+G chega como \u{0007}; as flags de modifier dizem qual deles.
+            if let Some(c) = trimmed.chars().next()
+                && trimmed.chars().count() == 1
+                && ('\u{0001}'..='\u{001a}').contains(&c)
+                && (alt || ctrl)
+            {
+                ((b'A' + (c as u8) - 1) as char).to_string()
+            } else if trimmed.chars().any(|c| c.is_control()) {
+                // Ignora códigos de controle não imprimíveis
                 return KeyCaptureOutcome::IgnoredModifierOnly;
+            } else {
+                trimmed.to_ascii_uppercase()
             }
-            trimmed.to_ascii_uppercase()
         }
     };
 
@@ -201,4 +210,38 @@ pub fn validate_hotkey_pair(candidate: &str, other_hotkey: &str) -> Result<Strin
         .join("+");
 
     Ok(xdg_trigger)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alt_letter_control_char_is_captured() {
+        // Alt+G chega do Slint como \u{0007} (BEL)
+        match parse_key_event("\u{0007}", true, false, false, false) {
+            KeyCaptureOutcome::Captured(t) => assert_eq!(t, "ALT+G"),
+            other => panic!("esperado Captured, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn ctrl_letter_control_char_is_captured() {
+        match parse_key_event("\u{0007}", false, true, false, false) {
+            KeyCaptureOutcome::Captured(t) => assert_eq!(t, "CTRL+G"),
+            other => panic!("esperado Captured, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn plain_letter_and_modifier_only_unchanged() {
+        match parse_key_event("g", false, false, false, false) {
+            KeyCaptureOutcome::Captured(t) => assert_eq!(t, "G"),
+            other => panic!("esperado Captured, veio {other:?}"),
+        }
+        assert_eq!(
+            parse_key_event("\u{0012}", false, false, false, false),
+            KeyCaptureOutcome::IgnoredModifierOnly
+        );
+    }
 }

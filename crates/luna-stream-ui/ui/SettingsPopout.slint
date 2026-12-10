@@ -58,6 +58,9 @@ export component SettingsPopout inherits Rectangle {
     in property <string> slint-attribution: "Interface construída com Slint";
     in property <string> app-version: "v0.6.0";
 
+    // Sessão ativa (gravando ou replay ligado): bloqueia configs que exigem nova sessão
+    in-out property <bool> session-active: false;
+
     // Estado interno
     in-out property <bool> settings-has-unsaved: false;
     in-out property <int> active-settings-tab: 0;
@@ -349,6 +352,19 @@ export component SettingsPopout inherits Rectangle {
                     settings-layout := VerticalLayout {
                         padding: 16px;
                         spacing: 16px;
+
+                        if root.session-active && root.active-settings-tab != 2 : Rectangle {
+                            height: 28px;
+                            background: Theme.accent-muted;
+                            border-radius: 2px;
+                            Text {
+                                text: "Pare a gravação ou o replay para alterar estas configurações.";
+                                color: Theme.accent-hover;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                horizontal-alignment: center;
+                            }
+                        }
 
                         if root.active-settings-tab == 0 : SettingsVideoPanel {
                             pref-replay-duration-secs <=> root.pref-replay-duration-secs;

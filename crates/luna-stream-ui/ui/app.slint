@@ -542,6 +542,9 @@ export component AppWindow inherits Window {
             // Estado de unsaved (two-way binding)
             settings-has-unsaved <=> root.settings-has-unsaved;
 
+            // Bloqueia configs de sessão enquanto grava/replay ativo
+            session-active: root.recording || root.replay-active;
+
             // Callbacks
             preferences-changed => { root.preferences-changed(); }
             overlay-enabled-changed(enabled) => { root.overlay-enabled-changed(enabled); }

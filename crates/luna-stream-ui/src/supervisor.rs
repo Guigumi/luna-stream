@@ -445,6 +445,13 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
+                        let session_active = snapshot.recording || snapshot.replay_active;
+                        if session_active && prefs.requires_session_restart(&new_prefs) {
+                            // Bloqueia: configs que exigem nova sessão não mudam durante captura
+                            snapshot.error_banner = "Pare a gravação ou o replay antes de alterar estas configurações.".to_string();
+                            (callbacks.on_snapshot)(snapshot.clone());
+                            continue;
+                        }
                         if snapshot.replay_active && prefs.requires_session_restart(&new_prefs) {
                             snapshot.restart_hint = "Reinicie o Replay para aplicar na sessão atual".to_string();
                         } else {
