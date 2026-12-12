@@ -265,9 +265,15 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             assert_eq!(snap.prefs.record_hotkey, "CTRL+F12");
         }
 
+        // Durante replay ativo, UpdatePreferences bloqueia se houver qualquer mudança
+        // que exija restart (bitrate, fps, resolution, etc.). Testa que configurações
+        // que NÃO exigem restart são aplicadas, e binds customizados são preservados.
         let mut prefs_update = last_snapshot.lock().unwrap().prefs.clone();
-        prefs_update.bitrate_kbps = 28000;
         prefs_update.record_hotkey = "ALT+F9".into(); // simula default do read_preferences_from_window
+        // overlay_enabled NÃO exige restart → deve ser aplicado mesmo durante replay
+        prefs_update.overlay_enabled = false;
+        // clear_after_save também não exige restart
+        prefs_update.clear_after_save = true;
         cmd_tx
             .send(UiCommand::UpdatePreferences(prefs_update))
             .unwrap();
@@ -275,10 +281,34 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
 
         {
             let snap = last_snapshot.lock().unwrap().clone();
-            assert_eq!(snap.prefs.bitrate_kbps, 28000);
+            // configurações sem restart devem ter sido aplicadas
+            assert!(!snap.prefs.overlay_enabled, "overlay_enabled deve mudar durante replay ativo");
+            assert!(snap.prefs.clear_after_save, "clear_after_save deve mudar durante replay ativo");
+            // bind customizado deve ser preservado
             assert_eq!(
                 snap.prefs.record_hotkey, "CTRL+F12",
                 "UpdatePreferences deve preservar binds customizados"
+            );
+        }
+
+        // Tenta mudar bitrate durante replay ativo → deve ser BLOQUEADO com banner de erro
+        let mut prefs_update2 = last_snapshot.lock().unwrap().prefs.clone();
+        prefs_update2.bitrate_kbps = 28000;
+        prefs_update2.record_hotkey = "ALT+F9".into();
+        cmd_tx
+            .send(UiCommand::UpdatePreferences(prefs_update2))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        {
+            let snap = last_snapshot.lock().unwrap().clone();
+            // bitrate deve permanecer no valor original (bloqueado por replay ativo)
+            assert_eq!(snap.prefs.bitrate_kbps, 15000, "bitrate_kbps não deve mudar durante replay ativo");
+            // banner de erro deve ter sido exibido
+            assert!(
+                snap.error_banner.contains("Pare a gravação ou o replay"),
+                "deve exibir banner de erro ao tentar mudar config que exige restart: {}",
+                snap.error_banner
             );
         }
 
