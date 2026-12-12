@@ -443,6 +443,7 @@ impl SessionManager {
             if sync::lock(&session.record_muxer).is_some() {
                 return Err(ErrorCode::AlreadyRecording.into());
             }
+            ensure_audio_tracks_available(session, &params.audio)?;
 
             let muxer = LiveRecordMuxer::start(
                 &session.tracks,
@@ -550,6 +551,7 @@ impl SessionManager {
             if sync::lock(&session.replay_buffer).is_some() {
                 return Err(ErrorCode::AlreadyReplaying.into());
             }
+            ensure_audio_tracks_available(session, &params.audio)?;
 
             let rb = ReplayRingBuffer::new(
                 Duration::from_secs(params.duration_secs as u64),
@@ -748,6 +750,45 @@ impl SessionManager {
         }
         None
     }
+}
+
+/// Trilhas de áudio que um AudioConfig exige no pipeline (mesma regra do describe_producer).
+fn required_audio_tracks(audio: &AudioConfig) -> Vec<TrackId> {
+    let mut tracks = Vec::new();
+    if audio.game || audio.voice || audio.microphone {
+        tracks.push(TrackId::AudioMix);
+        if audio.separate_tracks {
+            if audio.game {
+                tracks.push(TrackId::AudioGame);
+            }
+            if audio.voice {
+                tracks.push(TrackId::AudioVoice);
+            }
+            if audio.microphone {
+                tracks.push(TrackId::AudioMic);
+            }
+        }
+    }
+    tracks
+}
+
+/// Numa sessão existente as trilhas são fixas; se a config nova pede trilha que
+/// não existe, falha em vez de entregar clipe/gravação sem áudio.
+fn ensure_audio_tracks_available(
+    session: &CaptureSession,
+    audio: &AudioConfig,
+) -> Result<(), RpcError> {
+    let missing = required_audio_tracks(audio)
+        .into_iter()
+        .any(|t| !session.tracks.contains(&t));
+    if missing {
+        return Err(RpcError::new(
+            ErrorCode::InvalidParams as i32,
+            "A sessão atual não tem as trilhas de áudio pedidas; pare a captura e reinicie."
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Encerra a sessão de captura: aborta o bus, fecha o hotkey, para o router de
