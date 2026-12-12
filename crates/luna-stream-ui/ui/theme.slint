@@ -753,7 +753,7 @@ export component CalendarPopup inherits Rectangle {
                                 : "{root.next-year}-{root.next-month:02d}-{day-next:02d}";
                             property <int> day-num: is-prev || is-next ? 0 : day-curr;
                             property <bool> is-today-cell: cell-date == root.today-date;
-                            property <bool> is-selected: cell-date == root.selected-date || (root.selected-date == "" && cell-date == root.selected-day && root.selected-day != "");
+                            property <bool> is-selected: is-current && cell-date == root.selected-date;
                             property <bool> is-focused: cell-idx == root.focused-cell;
 
                             date: cell-date;
