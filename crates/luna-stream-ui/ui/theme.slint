@@ -515,8 +515,8 @@ export component CalendarPopup inherits Rectangle {
     in property <int> current-day: 8;
     callback date-selected(string);
 
-    property <int> view-year: 2026;
-    property <int> view-month: 11;
+    property <int> view-year: root.current-year;
+    property <int> view-month: root.current-month;
     out property <string> selected-day: cell-date-from-index(root.focused-cell);
     in-out property <int> focused-cell: 0;
     out property <bool> popup-open: popup.is-open;
@@ -524,6 +524,9 @@ export component CalendarPopup inherits Rectangle {
     callback popup-close();
 
     property <[string]> weekday-labels: ["Do", "Se", "Te", "Qu", "Qu", "Se", "Sá"];
+
+    // A data formatada para exibição (DD/MM/YYYY) vem do Rust via property
+    in property <string> display-date: "";
 
     function cell-date-from-index(idx: int) -> string {
         if (idx < root.first-weekday) {
@@ -581,7 +584,7 @@ export component CalendarPopup inherits Rectangle {
 
         Text {
             horizontal-stretch: 1;
-            text: root.selected-date != "" ? "{root.selected-date}" : "Selecionar data";
+            text: root.selected-date != "" ? root.display-date : "Selecionar data";
             color: root.selected-date == "" ? Theme.text-muted : Theme.text-primary;
             font-size: 12px;
             vertical-alignment: center;
@@ -706,10 +709,12 @@ export component CalendarPopup inherits Rectangle {
                     prev-month => {
                         root.view-month = root.view-month == 1 ? 12 : root.view-month - 1;
                         root.view-year = root.view-month == 12 ? root.view-year - 1 : root.view-year;
+                        root.focused-cell = root.first-weekday;
                     }
                     next-month => {
                         root.view-month = root.view-month == 12 ? 1 : root.view-month + 1;
                         root.view-year = root.view-month == 1 ? root.view-year + 1 : root.view-year;
+                        root.focused-cell = root.first-weekday;
                     }
                 }
 

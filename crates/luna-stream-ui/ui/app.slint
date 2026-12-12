@@ -56,6 +56,12 @@ export component AppWindow inherits Window {
     in-out property <string> sort-field: "recent";
     in-out property <string> sort-order: "desc";
 
+    // Data atual para o calendário
+    in-out property <int> current-year: 2026;
+    in-out property <int> current-month: 1;
+    in-out property <int> current-day: 1;
+    in-out property <string> display-date: "";
+
     // Ajustes
     in-out property <int> pref-replay-duration-secs: 30;
     in-out property <int> pref-replay-ram-mb: 512;
@@ -474,6 +480,10 @@ export component AppWindow inherits Window {
                         filter-kind <=> root.filter-kind;
                         filter-format <=> root.filter-format;
                         filter-date <=> root.filter-date;
+                        display-date <=> root.display-date;
+                        current-year <=> root.current-year;
+                        current-month <=> root.current-month;
+                        current-day <=> root.current-day;
                         facet-years: root.facet-years;
                         sort-field <=> root.sort-field;
                         sort-order <=> root.sort-order;

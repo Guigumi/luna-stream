@@ -76,6 +76,24 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     // Sincroniza filtro de data (ISO 8601 YYYY-MM-DD, vazio = todos)
     window.set_filter_date(snap.filter_date.as_str().into());
 
+    // Data atual para o calendário
+    window.set_current_year(snap.current_year);
+    window.set_current_month(snap.current_month as i32);
+    window.set_current_day(snap.current_day as i32);
+
+    // Data formatada para exibição no calendário (DD/MM/YYYY)
+    let display_date = if snap.filter_date.len() == 10 {
+        format!(
+            "{}/{}/{}",
+            &snap.filter_date[8..10],
+            &snap.filter_date[5..7],
+            &snap.filter_date[0..4]
+        )
+    } else {
+        String::new()
+    };
+    window.set_display_date(display_date.as_str().into());
+
     // Mídias recentes da Home (até 3 itens)
     let recent_ui: Vec<UiMediaItem> = snap.recent_items.iter().map(to_ui_media_item).collect();
     window.set_recent_items(Rc::new(VecModel::from(recent_ui)).into());

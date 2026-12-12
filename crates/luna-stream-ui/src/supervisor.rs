@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+use chrono::Datelike;
 use luna_stream_proto::{
     AudioDeviceEntry, AudioDevicesResult, EncoderListResult, HotkeysConfigureResult,
     MediaInspectResult, RecordStatusResult, ReplayStatusResult, SystemCapabilitiesResult, methods,
@@ -119,6 +120,10 @@ pub struct UiSnapshot {
     pub sort_order: SortOrder,
     pub confirming_delete_path: String,
     pub profile_summary_label: String,
+    // Data atual para o calendário
+    pub current_year: i32,
+    pub current_month: u32,
+    pub current_day: u32,
 }
 
 /// Traduz erros de transporte e códigos RPC do motor para mensagens claras em pt-BR.
@@ -235,6 +240,10 @@ pub async fn run_supervisor(
         sort_order: SortOrder::Desc,
         confirming_delete_path: String::new(),
         profile_summary_label: format_profile_summary(&prefs),
+        // Data atual (padrão fixo; será atualizado no timer)
+        current_year: 2026,
+        current_month: 1,
+        current_day: 1,
     };
 
     let mut window_visible = true;
@@ -610,6 +619,12 @@ pub async fn run_supervisor(
                 }
             }
             _ = poll_timer.tick() => {
+                // Atualiza data atual para o calendário
+                let now = chrono::Local::now();
+                snapshot.current_year = now.year();
+                snapshot.current_month = now.month();
+                snapshot.current_day = now.day();
+
                 if let Some(child) = spawned_child.as_mut()
                     && let Ok(Some(_)) = child.try_wait()
                 {
