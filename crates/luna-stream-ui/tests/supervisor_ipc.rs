@@ -351,56 +351,6 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
 }
 
 #[test]
-fn test_filter_date_parsing() {
-    use luna_stream_ui::gallery::GalleryFilter;
-    use luna_stream_ui::gallery::MediaKind;
-
-    // Test parsing "2026-11-08" -> year=2026, month=11, day=8
-    let date_str = "2026-11-08";
-    let parts: Vec<&str> = date_str.split('-').collect();
-    assert_eq!(parts.len(), 3);
-    let year = parts[0].parse::<u16>().ok();
-    let month = parts[1].parse::<u8>().ok();
-    let day = parts[2].parse::<u8>().ok();
-    assert_eq!(year, Some(2026));
-    assert_eq!(month, Some(11));
-    assert_eq!(day, Some(8));
-
-    // Verify GalleryFilter construction with parsed date
-    let filter = GalleryFilter {
-        kind: Some(MediaKind::Clip),
-        format: Some("mp4".to_string()),
-        year,
-        month,
-        day,
-        date: Some(date_str.to_string()),
-    };
-    assert_eq!(filter.year, Some(2026));
-    assert_eq!(filter.month, Some(11));
-    assert_eq!(filter.day, Some(8));
-    assert_eq!(filter.date, Some("2026-11-08".to_string()));
-
-    // Test empty string -> all None
-    let (year, month, day) = (None, None, None);
-    assert_eq!(year, None);
-    assert_eq!(month, None);
-    assert_eq!(day, None);
-
-    let filter = GalleryFilter {
-        kind: None,
-        format: None,
-        year,
-        month,
-        day,
-        date: None,
-    };
-    assert_eq!(filter.year, None);
-    assert_eq!(filter.month, None);
-    assert_eq!(filter.day, None);
-    assert_eq!(filter.date, None);
-}
-
-#[test]
 fn format_rpc_error_pt_br_messages() {
     use luna_streamctl::client::ClientError;
 
@@ -537,23 +487,25 @@ async fn test_supervisor_syncs_filter_date() {
 
     tokio::time::sleep(Duration::from_millis(800)).await;
 
-    // Initial snapshot should have empty filter_date
+    // Initial snapshot should have empty filter dates
     {
         let snap = last_snapshot.lock().unwrap().clone();
         assert!(snap.daemon_connected);
         assert_eq!(snap.filter_date.as_str(), "");
+        assert_eq!(snap.filter_end_date.as_str(), "");
         assert_eq!(snap.gallery_items.len(), 3);
     }
 
-    // Send UpdateGalleryFilter with date filter
+    // Send UpdateGalleryFilter with a single-day filter
     cmd_tx
         .send(UiCommand::UpdateGalleryFilter(GalleryFilter {
             kind: None,
             format: None,
-            year: Some(2026),
-            month: Some(11),
-            day: Some(8),
+            year: None,
+            month: None,
+            day: None,
             date: Some("2026-11-08".to_string()),
+            end_date: None,
         }))
         .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -562,10 +514,32 @@ async fn test_supervisor_syncs_filter_date() {
     {
         let snap = last_snapshot.lock().unwrap().clone();
         assert_eq!(snap.filter_date.as_str(), "2026-11-08");
+        assert_eq!(snap.filter_end_date.as_str(), "");
         // Gallery items should be filtered (only Nov 8)
         assert_eq!(snap.gallery_items.len(), 1);
         assert_eq!(snap.gallery_items[0].day, 8);
         assert_eq!(snap.gallery_items[0].month, 11);
+    }
+
+    // Range filter spanning Oct 15 to Nov 9 includes all three clips
+    cmd_tx
+        .send(UiCommand::UpdateGalleryFilter(GalleryFilter {
+            kind: None,
+            format: None,
+            year: None,
+            month: None,
+            day: None,
+            date: Some("2026-10-15".to_string()),
+            end_date: Some("2026-11-09".to_string()),
+        }))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    {
+        let snap = last_snapshot.lock().unwrap().clone();
+        assert_eq!(snap.filter_date.as_str(), "2026-10-15");
+        assert_eq!(snap.filter_end_date.as_str(), "2026-11-09");
+        assert_eq!(snap.gallery_items.len(), 3);
     }
 
     // Clear filter (empty date)
@@ -577,6 +551,7 @@ async fn test_supervisor_syncs_filter_date() {
             month: None,
             day: None,
             date: None,
+            end_date: None,
         }))
         .unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -584,6 +559,7 @@ async fn test_supervisor_syncs_filter_date() {
     {
         let snap = last_snapshot.lock().unwrap().clone();
         assert_eq!(snap.filter_date.as_str(), "");
+        assert_eq!(snap.filter_end_date.as_str(), "");
         // All items should be visible again
         assert_eq!(snap.gallery_items.len(), 3);
     }

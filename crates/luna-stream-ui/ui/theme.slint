@@ -336,6 +336,7 @@ component CalendarDay inherits Rectangle {
     in property <bool> current-month: true;
     in property <bool> is-today: false;
     in property <bool> selected: false;
+    in property <bool> in-range: false;
     in property <bool> focused: false;
     callback clicked();
 
@@ -343,6 +344,7 @@ component CalendarDay inherits Rectangle {
     height: 36px;
     border-radius: 4px;
     background: root.selected ? Theme.accent :
+                root.in-range ? Theme.accent-muted :
                 root.focused ? Theme.surface-hover :
                 root.is-today ? Theme.accent-muted :
                 touch.has-hover ? Theme.surface-hover : transparent;
@@ -358,6 +360,7 @@ component CalendarDay inherits Rectangle {
     Text {
         text: root.day-number == 0 ? "" : root.day-number;
         color: root.selected ? #FFFFFF :
+               root.in-range ? Theme.text-primary :
                root.is-today ? Theme.accent-hover :
                root.current-month ? Theme.text-primary : Theme.text-muted;
         font-size: 12px;
@@ -373,6 +376,7 @@ component CalendarMonthHeader inherits Rectangle {
     in property <int> month: 11;
     callback prev-month();
     callback next-month();
+    callback close-clicked();
 
     property <string> month-name: [
         "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -437,6 +441,28 @@ component CalendarMonthHeader inherits Rectangle {
                     commands: "M 4 4 L 8 8 L 4 12";
                     stroke: Theme.text-secondary; stroke-width: 2.5px; fill: transparent;
                 }
+            }
+        }
+
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            border-radius: 4px;
+            background: close-touch.has-hover ? Theme.surface-hover : transparent;
+            border-width: 1px;
+            border-color: close-touch.has-hover ? Theme.border-active : transparent;
+
+            close-touch := TouchArea {
+                clicked => { root.close-clicked(); }
+                mouse-cursor: pointer;
+            }
+            Text {
+                text: "X";
+                color: Theme.text-secondary;
+                font-size: 12px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
     }
@@ -507,16 +533,20 @@ component CalendarFooter inherits Rectangle {
 }
 
 export component CalendarPopup inherits Rectangle {
-    in-out property <string> selected-date: "";
+    // start-date = dia único ou início; end-date = fim inclusivo (ISO YYYY-MM-DD)
+    in-out property <string> start-date: "";
+    in-out property <string> end-date: "";
+    // Rótulo formatado (DD/MM/AAAA ou intervalo); o Rust preenche ao aplicar o filtro.
+    in-out property <string> display-date: "";
     in property <bool> show-today-button: true;
     in property <bool> show-clear-button: true;
     in property <int> current-year: 2026;
     in property <int> current-month: 11;
     in property <int> current-day: 8;
-    callback date-selected(string);
+    callback date-selected(string, string);
 
-    property <int> view-year: root.current-year;
-    property <int> view-month: root.current-month;
+    out property <int> view-year: root.current-year;
+    out property <int> view-month: root.current-month;
     out property <string> selected-day: cell-date-from-index(root.focused-cell);
     in-out property <int> focused-cell: 0;
     out property <bool> popup-open: popup.is-open;
@@ -525,20 +555,53 @@ export component CalendarPopup inherits Rectangle {
 
     property <[string]> weekday-labels: ["Do", "Se", "Te", "Qu", "Qu", "Se", "Sá"];
 
-    // A data formatada para exibição (DD/MM/YYYY) vem do Rust via property
-    in property <string> display-date: "";
+    // Seleção pendente: aguarda um segundo clique para fechar o período.
+    property <bool> pending: false;
+    property <string> rollback-start: "";
+    property <string> rollback-end: "";
+    property <string> rollback-label: "";
+    property <string> pending-label: "";
+
+    function two-digits(n: int) -> string {
+        n < 10 ? "0" + n : n + ""
+    }
+
+    function iso-date(year: int, month: int, day: int) -> string {
+        year + "-" + two-digits(month) + "-" + two-digits(day)
+    }
+
+    function day-label(year: int, month: int, day: int) -> string {
+        two-digits(day) + "/" + two-digits(month) + "/" + year
+    }
+
+    out property <string> today-date: iso-date(root.current-year, root.current-month, root.current-day);
+
+    out property <string> label: root.display-date == "" ? "Selecionar data" : root.display-date;
+
+    function cell-year(idx: int) -> int {
+        if (idx < root.first-weekday) { return root.prev-year; }
+        if (idx < root.first-weekday + root.days-in-month) { return root.view-year; }
+        root.next-year
+    }
+
+    function cell-month(idx: int) -> int {
+        if (idx < root.first-weekday) { return root.prev-month; }
+        if (idx < root.first-weekday + root.days-in-month) { return root.view-month; }
+        root.next-month
+    }
+
+    function cell-day(idx: int) -> int {
+        if (idx < root.first-weekday) { return root.prev-days - root.first-weekday + idx + 1; }
+        if (idx < root.first-weekday + root.days-in-month) { return idx - root.first-weekday + 1; }
+        idx - root.first-weekday - root.days-in-month + 1
+    }
 
     function cell-date-from-index(idx: int) -> string {
-        if (idx < root.first-weekday) {
-            let day = root.prev-days - root.first-weekday + idx + 1;
-            return root.prev-year + "-" + (root.prev-month < 10 ? "0" + root.prev-month : root.prev-month + "") + "-" + (day < 10 ? "0" + day : day + "");
-        } else if (idx < root.first-weekday + root.days-in-month) {
-            let day = idx - root.first-weekday + 1;
-            return root.view-year + "-" + (root.view-month < 10 ? "0" + root.view-month : root.view-month + "") + "-" + (day < 10 ? "0" + day : day + "");
-        } else {
-            let day = idx - root.first-weekday - root.days-in-month + 1;
-            return root.next-year + "-" + (root.next-month < 10 ? "0" + root.next-month : root.next-month + "") + "-" + (day < 10 ? "0" + day : day + "");
-        }
+        iso-date(cell-year(idx), cell-month(idx), cell-day(idx))
+    }
+
+    function cell-label-from-index(idx: int) -> string {
+        day-label(cell-year(idx), cell-month(idx), cell-day(idx))
     }
 
     property <int> days-in-month: [
@@ -552,8 +615,8 @@ export component CalendarPopup inherits Rectangle {
         let m = root.view-month <= 2 ? root.view-month + 12 : root.view-month;
         let d = 1;
         let k = Math.mod(y, 100);
-        let j = y / 100;
-        let h = Math.mod((d + (13 * (m + 1)) / 5 + k + k / 4 + j / 4 + 5 * j), 7);
+        let j = Math.floor(y / 100);
+        let h = Math.mod((d + Math.floor((13 * (m + 1)) / 5) + k + Math.floor(k / 4) + Math.floor(j / 4) + 5 * j), 7);
         Math.mod((h + 6), 7)
     }
 
@@ -567,8 +630,6 @@ export component CalendarPopup inherits Rectangle {
 
     property <int> next-month: root.view-month == 12 ? 1 : root.view-month + 1;
     property <int> next-year: root.view-month == 12 ? root.view-year + 1 : root.view-year;
-
-    property <string> today-date: "{root.current-year}-{root.current-month:02d}-{root.current-day:02d}";
 
     min-width: 120px;
     height: 28px;
@@ -584,8 +645,8 @@ export component CalendarPopup inherits Rectangle {
 
         Text {
             horizontal-stretch: 1;
-            text: root.selected-date != "" ? root.display-date : "Selecionar data";
-            color: root.selected-date == "" ? Theme.text-muted : Theme.text-primary;
+            text: root.label;
+            color: root.start-date == "" ? Theme.text-muted : Theme.text-primary;
             font-size: 12px;
             vertical-alignment: center;
             overflow: elide;
@@ -605,21 +666,95 @@ export component CalendarPopup inherits Rectangle {
         }
     }
 
+    public function open-popup() {
+        root.rollback-start = root.start-date;
+        root.rollback-end = root.end-date;
+        root.rollback-label = root.display-date;
+        root.pending = false;
+        root.view-year = root.current-year;
+        root.view-month = root.current-month;
+        root.focused-cell = root.first-weekday + root.current-day - 1;
+        popup.show();
+    }
+
+    public function close-popup() {
+        popup.close();
+    }
+
+    public function select-day(date: string, date-label: string) {
+        if (!root.pending) {
+            root.start-date = date;
+            root.end-date = date;
+            root.display-date = date-label;
+            root.pending-label = date-label;
+            root.pending = true;
+        } else if (date == root.start-date) {
+            root.end-date = date;
+            root.display-date = root.pending-label;
+            root.pending = false;
+        } else if (date < root.start-date) {
+            root.end-date = root.start-date;
+            root.start-date = date;
+            root.display-date = date-label + " – " + root.pending-label;
+            root.pending = false;
+        } else {
+            root.end-date = date;
+            root.display-date = root.pending-label + " – " + date-label;
+            root.pending = false;
+        }
+        root.date-selected(root.start-date, root.end-date);
+    }
+
+    public function navigate-prev-month() {
+        root.view-month = root.view-month == 1 ? 12 : root.view-month - 1;
+        root.view-year = root.view-month == 12 ? root.view-year - 1 : root.view-year;
+        root.focused-cell = root.first-weekday;
+    }
+
+    public function navigate-next-month() {
+        root.view-month = root.view-month == 12 ? 1 : root.view-month + 1;
+        root.view-year = root.view-month == 1 ? root.view-year + 1 : root.view-year;
+        root.focused-cell = root.first-weekday;
+    }
+
+    public function cancel-selection() {
+        root.start-date = root.rollback-start;
+        root.end-date = root.rollback-end;
+        root.display-date = root.rollback-label;
+        root.pending = false;
+        root.date-selected(root.start-date, root.end-date);
+        popup.close();
+    }
+
+    public function clear-selection() {
+        root.start-date = "";
+        root.end-date = "";
+        root.display-date = "";
+        root.pending = false;
+        root.date-selected("", "");
+        popup.close();
+    }
+
+    public function select-today() {
+        root.start-date = root.today-date;
+        root.end-date = root.today-date;
+        root.display-date = day-label(root.current-year, root.current-month, root.current-day);
+        root.pending = false;
+        root.view-year = root.current-year;
+        root.view-month = root.current-month;
+        root.date-selected(root.start-date, root.end-date);
+        popup.close();
+    }
+
     trigger := TouchArea {
         width: 100%;
         height: 100%;
         clicked => {
             calendar-focus.focus();
             if (popup.is-open) {
-                popup.close();
+                root.close-popup();
             } else {
-                if (root.selected-date != "") {
-                    root.selected-day = root.selected-date;
-                } else {
-                    root.selected-day = "{root.view-year}-{root.view-month:02d}-01";
-                }
-                root.focused-cell = root.first-weekday;
-                popup.show();
+                root.open-popup();
             }
         }
         mouse-cursor: pointer;
@@ -631,35 +766,23 @@ export component CalendarPopup inherits Rectangle {
 
         key-pressed(event) => {
             if (event.text == "\u{1b}" && popup.is-open) {
-                popup.close();
+                root.close-popup();
                 return accept;
             }
             if (event.text == "\u{0d}" && popup.is-open) {
-                root.date-selected(cell-date-from-index(root.focused-cell));
-                root.selected-date = cell-date-from-index(root.focused-cell);
-                popup.close();
+                root.select-day(cell-date-from-index(root.focused-cell), cell-label-from-index(root.focused-cell));
                 return accept;
             }
             if (event.text == " " && !popup.is-open) {
-                if (root.selected-date != "") {
-                    root.selected-day = root.selected-date;
-                } else {
-                    root.selected-day = "{root.view-year}-{root.view-month:02d}-01";
-                }
-                root.focused-cell = root.first-weekday;
-                popup.show();
+                root.open-popup();
                 return accept;
             }
             if (event.text == "\u{f704}" && popup.is-open) {
-                root.view-month = root.view-month == 1 ? 12 : root.view-month - 1;
-                root.view-year = root.view-month == 12 ? root.view-year - 1 : root.view-year;
-                root.focused-cell = root.first-weekday;
+                root.navigate-prev-month();
                 return accept;
             }
             if (event.text == "\u{f705}" && popup.is-open) {
-                root.view-month = root.view-month == 12 ? 1 : root.view-month + 1;
-                root.view-year = root.view-month == 1 ? root.view-year + 1 : root.view-year;
-                root.focused-cell = root.first-weekday;
+                root.navigate-next-month();
                 return accept;
             }
             // Arrow key navigation within the calendar grid
@@ -706,16 +829,9 @@ export component CalendarPopup inherits Rectangle {
                 CalendarMonthHeader {
                     year: root.view-year;
                     month: root.view-month;
-                    prev-month => {
-                        root.view-month = root.view-month == 1 ? 12 : root.view-month - 1;
-                        root.view-year = root.view-month == 12 ? root.view-year - 1 : root.view-year;
-                        root.focused-cell = root.first-weekday;
-                    }
-                    next-month => {
-                        root.view-month = root.view-month == 12 ? 1 : root.view-month + 1;
-                        root.view-year = root.view-month == 1 ? root.view-year + 1 : root.view-year;
-                        root.focused-cell = root.first-weekday;
-                    }
+                    prev-month => { root.navigate-prev-month(); }
+                    next-month => { root.navigate-next-month(); }
+                    close-clicked => { root.cancel-selection(); }
                 }
 
                 Rectangle {
@@ -747,32 +863,22 @@ export component CalendarPopup inherits Rectangle {
                         spacing: 4px;
                         for col in 7 : CalendarDay {
                             property <int> cell-idx: row * 7 + col;
-                            property <bool> is-prev: cell-idx < root.first-weekday;
                             property <bool> is-current: cell-idx >= root.first-weekday && cell-idx < root.first-weekday + root.days-in-month;
-                            property <bool> is-next: cell-idx >= root.first-weekday + root.days-in-month;
-                            property <int> day-prev: root.prev-days - root.first-weekday + cell-idx + 1;
-                            property <int> day-curr: cell-idx - root.first-weekday + 1;
-                            property <int> day-next: cell-idx - root.first-weekday - root.days-in-month + 1;
-                            property <string> cell-date: is-prev ? "{root.prev-year}-{root.prev-month:02d}-{day-prev:02d}"
-                                : is-current ? "{root.view-year}-{root.view-month:02d}-{day-curr:02d}"
-                                : "{root.next-year}-{root.next-month:02d}-{day-next:02d}";
-                            property <int> day-num: is-prev || is-next ? 0 : day-curr;
+                            property <string> cell-date: root.cell-date-from-index(cell-idx);
+                            property <string> cell-label: root.cell-label-from-index(cell-idx);
                             property <bool> is-today-cell: cell-date == root.today-date;
-                            property <bool> is-selected: is-current && cell-date == root.selected-date;
+                            property <bool> is-selected: is-current && root.start-date != "" && (cell-date == root.start-date || cell-date == root.end-date);
+                            property <bool> is-in-range: is-current && root.start-date != "" && root.end-date != "" && cell-date > root.start-date && cell-date < root.end-date;
                             property <bool> is-focused: cell-idx == root.focused-cell;
 
                             date: cell-date;
-                            day-number: day-num;
+                            day-number: is-current ? cell-idx - root.first-weekday + 1 : 0;
                             current-month: is-current;
                             is-today: is-today-cell;
                             selected: is-selected;
+                            in-range: is-in-range;
                             focused: is-focused;
-                            clicked => {
-                                root.selected-day = cell-date;
-                                root.date-selected(cell-date);
-                                root.selected-date = cell-date;
-                                popup.close();
-                            }
+                            clicked => { root.select-day(cell-date, cell-label); }
                         }
                     }
                 }
@@ -780,31 +886,19 @@ export component CalendarPopup inherits Rectangle {
                 CalendarFooter {
                     show-today-button: root.show-today-button;
                     show-clear-button: root.show-clear-button;
-                    today-clicked => {
-                        root.date-selected(root.today-date);
-                        root.selected-date = root.today-date;
-                        root.view-year = root.current-year;
-                        root.view-month = root.current-month;
-                        popup.close();
-                    }
-                    clear-clicked => {
-                        root.date-selected("");
-                        root.selected-date = "";
-                        root.selected-day = "";
-                        popup.close();
-                    }
+                    today-clicked => { root.select-today(); }
+                    clear-clicked => { root.clear-selection(); }
                 }
             }
         }
     }
 
     popup-show => {
-        root.focused-cell = root.first-weekday;
-        popup.show();
+        root.open-popup();
     }
 
     popup-close => {
-        popup.close();
+        root.close-popup();
     }
 }
 

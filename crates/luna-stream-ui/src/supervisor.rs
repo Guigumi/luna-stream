@@ -116,6 +116,7 @@ pub struct UiSnapshot {
     pub recent_items: Vec<GalleryItem>,
     pub facets: GalleryFacets,
     pub filter_date: String,
+    pub filter_end_date: String,
     pub sort_field: GallerySortField,
     pub sort_order: SortOrder,
     pub confirming_delete_path: String,
@@ -211,6 +212,7 @@ pub async fn run_supervisor(
     let mut gallery_mgr = GalleryManager::new(recordings_dir, cfg.clips_dir.clone(), cache_dir);
     let _ = gallery_mgr.refresh();
 
+    let now = chrono::Local::now();
     let mut snapshot = UiSnapshot {
         daemon_connected: false,
         encoder_label: "Detectando encoder...".to_string(),
@@ -236,14 +238,14 @@ pub async fn run_supervisor(
         recent_items: gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY),
         facets: gallery_mgr.facets(),
         filter_date: String::new(),
+        filter_end_date: String::new(),
         sort_field: GallerySortField::Recent,
         sort_order: SortOrder::Desc,
         confirming_delete_path: String::new(),
         profile_summary_label: format_profile_summary(&prefs),
-        // Data atual (padrão fixo; será atualizado no timer)
-        current_year: 2026,
-        current_month: 1,
-        current_day: 1,
+        current_year: now.year(),
+        current_month: now.month(),
+        current_day: now.day(),
     };
 
     let mut window_visible = true;
@@ -538,6 +540,7 @@ pub async fn run_supervisor(
                     UiCommand::UpdateGalleryFilter(f) => {
                         gallery_mgr.set_filter(f.clone());
                         snapshot.filter_date = f.date.unwrap_or_default();
+                        snapshot.filter_end_date = f.end_date.unwrap_or_default();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());

@@ -1,7 +1,7 @@
 //! Motor da Galeria unificada de clipes e gravações: leitura, filtros, ordenação,
 //! cache de thumbnails/duração e confirmação dupla de exclusão.
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -52,7 +52,8 @@ pub struct GalleryFilter {
     pub year: Option<u16>,
     pub month: Option<u8>,
     pub day: Option<u8>,
-    pub date: Option<String>, // ISO 8601 YYYY-MM-DD
+    pub date: Option<String>, // ISO 8601 YYYY-MM-DD (dia único ou início)
+    pub end_date: Option<String>, // ISO 8601 YYYY-MM-DD (fim inclusivo)
 }
 
 impl GalleryFilter {
@@ -63,6 +64,7 @@ impl GalleryFilter {
             || self.month.is_some()
             || self.day.is_some()
             || self.date.is_some()
+            || self.end_date.is_some()
     }
 
     pub fn matches(&self, item: &GalleryItem) -> bool {
@@ -91,7 +93,23 @@ impl GalleryFilter {
         {
             return false;
         }
-        // Note: self.date (ISO string) is not used for filtering; year/month/day are used instead
+        if let Some(ref start) = self.date {
+            let (Some(start), Some(end)) = (
+                NaiveDate::parse_from_str(start, "%Y-%m-%d").ok(),
+                NaiveDate::parse_from_str(self.end_date.as_deref().unwrap_or(start), "%Y-%m-%d")
+                    .ok(),
+            ) else {
+                return false;
+            };
+            let Some(item_date) =
+                NaiveDate::from_ymd_opt(item.year as i32, item.month as u32, item.day as u32)
+            else {
+                return false;
+            };
+            if item_date < start || item_date > end {
+                return false;
+            }
+        }
         true
     }
 }

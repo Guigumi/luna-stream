@@ -118,6 +118,75 @@ fn test_filters_facets_and_sorting() {
 }
 
 #[test]
+fn test_date_filter_single_day_and_inclusive_range() {
+    let tmp = tempdir().unwrap();
+    let recordings_dir = tmp.path().join("Recordings");
+    let clips_dir = tmp.path().join("Clips");
+    let cache_dir = tmp.path().join("cache");
+
+    fs::create_dir_all(&recordings_dir).unwrap();
+    fs::create_dir_all(&clips_dir).unwrap();
+    fs::create_dir_all(&cache_dir).unwrap();
+
+    let oct = clips_dir.join("Clip_2026-10-01_10-00-00_Oct.mp4");
+    let nov8 = clips_dir.join("Clip_2026-11-08_12-00-00_Nov8.mp4");
+    let nov9 = recordings_dir.join("2026-11-09_18-00-00_Nov9.mkv");
+    let old = recordings_dir.join("2025-05-15_18-00-00_Old.mkv");
+    for path in [&oct, &nov8, &nov9, &old] {
+        fs::write(path, vec![0u8; 1000]).unwrap();
+    }
+
+    let mut gallery = GalleryManager::new(recordings_dir, clips_dir, cache_dir);
+    gallery.refresh().unwrap();
+
+    // Single day
+    gallery.set_filter(GalleryFilter {
+        date: Some("2026-11-08".to_string()),
+        ..Default::default()
+    });
+    let items = gallery.visible_items();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].path, nov8);
+
+    // Inclusive range covers both boundaries
+    gallery.set_filter(GalleryFilter {
+        date: Some("2026-10-01".to_string()),
+        end_date: Some("2026-11-09".to_string()),
+        ..Default::default()
+    });
+    let items = gallery.visible_items();
+    assert_eq!(items.len(), 3);
+    assert!(!items.iter().any(|item| item.path == old));
+
+    // Exact date at the end boundary
+    gallery.set_filter(GalleryFilter {
+        date: Some("2026-11-09".to_string()),
+        end_date: Some("2026-11-09".to_string()),
+        ..Default::default()
+    });
+    assert_eq!(gallery.visible_items().len(), 1);
+
+    // Range without matches
+    gallery.set_filter(GalleryFilter {
+        date: Some("2026-12-01".to_string()),
+        end_date: Some("2026-12-31".to_string()),
+        ..Default::default()
+    });
+    assert!(gallery.visible_items().is_empty());
+
+    // Range keeps other filters active
+    gallery.set_filter(GalleryFilter {
+        kind: Some(MediaKind::Recording),
+        date: Some("2026-10-01".to_string()),
+        end_date: Some("2026-11-09".to_string()),
+        ..Default::default()
+    });
+    let items = gallery.visible_items();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].path, nov9);
+}
+
+#[test]
 fn test_cache_index_persistence_and_invalidation() {
     let tmp = tempdir().unwrap();
     let recordings_dir = tmp.path().join("Recordings");

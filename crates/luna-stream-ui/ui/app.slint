@@ -52,6 +52,8 @@ export component AppWindow inherits Window {
     in-out property <string> filter-kind: "all";
     in-out property <string> filter-format: "all";
     in-out property <string> filter-date: "";
+    in-out property <string> filter-end-date: "";
+    in-out property <string> display-date: "";
     in-out property <[string]> facet-years: [];
     in-out property <string> sort-field: "recent";
     in-out property <string> sort-order: "desc";
@@ -60,7 +62,6 @@ export component AppWindow inherits Window {
     in-out property <int> current-year: 2026;
     in-out property <int> current-month: 1;
     in-out property <int> current-day: 1;
-    in-out property <string> display-date: "";
 
     // Ajustes
     in-out property <int> pref-replay-duration-secs: 30;
@@ -124,7 +125,7 @@ export component AppWindow inherits Window {
     callback cancel-delete-media();
     callback confirm-delete-media(string);
     callback open-captures-dir();
-    callback filter-changed(string, string, string);
+    callback filter-changed(string, string, string, string);
     callback sort-changed(string, string);
     callback refresh-gallery();
     callback preferences-changed();
@@ -480,6 +481,7 @@ export component AppWindow inherits Window {
                         filter-kind <=> root.filter-kind;
                         filter-format <=> root.filter-format;
                         filter-date <=> root.filter-date;
+                        filter-end-date <=> root.filter-end-date;
                         display-date <=> root.display-date;
                         current-year <=> root.current-year;
                         current-month <=> root.current-month;
@@ -493,7 +495,7 @@ export component AppWindow inherits Window {
                         cancel-delete-media => { root.cancel-delete-media(); }
                         confirm-delete-media(p) => { root.confirm-delete-media(p); }
                         open-captures-dir => { root.open-captures-dir(); }
-                        filter-changed(k, f, d) => { root.filter-changed(k, f, d); }
+                        filter-changed(k, f, d, e) => { root.filter-changed(k, f, d, e); }
                         sort-changed(f, o) => { root.sort-changed(f, o); }
                         refresh-gallery => { root.refresh-gallery(); }
                     }
@@ -662,32 +664,47 @@ export component AppWindow inherits Window {
 // Janela de teste para CalendarPopup (usada apenas em testes)
 export component CalendarPopupTestWindow inherits Window {
     title: "CalendarPopup Test";
-    width: 300px;
-    height: 100px;
+    width: 400px;
+    height: 200px;
     background: Theme.background;
 
-    in-out property <string> selected-date: "";
-    callback date-selected(string);
+    in-out property <string> start-date: "";
+    in-out property <string> end-date: "";
+    in-out property <string> display-date: "";
+    callback date-selected(string, string);
 
     // Expose CalendarPopup properties and callbacks for testing
     out property <int> calendar-focused-cell: calendar.focused-cell;
     out property <string> calendar-selected-day: calendar.selected-day;
     out property <bool> calendar-popup-open: calendar.popup-open;
+    out property <string> calendar-label: calendar.label;
+    out property <string> calendar-today-date: calendar.today-date;
+    out property <int> calendar-view-month: calendar.view-month;
+    out property <int> calendar-view-year: calendar.view-year;
     in-out property <int> calendar-set-focused-cell: 0;
     callback calendar-popup-show();
     callback calendar-popup-close();
 
+    public function select-day(d: string, label: string) { calendar.select-day(d, label); }
+    public function cancel-selection() { calendar.cancel-selection(); }
+    public function clear-selection() { calendar.clear-selection(); }
+    public function select-today() { calendar.select-today(); }
+    public function navigate-prev-month() { calendar.navigate-prev-month(); }
+    public function navigate-next-month() { calendar.navigate-next-month(); }
+
     calendar := CalendarPopup {
         x: 50px;
         y: 20px;
-        selected-date: root.selected-date;
-        date-selected(date) => { root.date-selected(date); root.selected-date = date; }
+        start-date <=> root.start-date;
+        end-date <=> root.end-date;
+        display-date <=> root.display-date;
+        date-selected(s, e) => { root.date-selected(s, e); }
         current-year: 2026;
         current-month: 11;
         current-day: 8;
         focused-cell <=> root.calendar-set-focused-cell;
     }
 
-    calendar-popup-show => { calendar.popup-show(); }
-    calendar-popup-close => { calendar.popup-close(); }
+    calendar-popup-show => { calendar.open-popup(); }
+    calendar-popup-close => { calendar.close-popup(); }
 }

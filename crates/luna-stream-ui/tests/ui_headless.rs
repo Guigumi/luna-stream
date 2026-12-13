@@ -115,10 +115,15 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
 
     let filter_called = Rc::new(AtomicBool::new(false));
     let filter_flag = filter_called.clone();
-    app.on_filter_changed(move |_k, _fmt, _d| {
+    app.on_filter_changed(move |_k, _fmt, _d, _e| {
         filter_flag.store(true, Ordering::SeqCst);
     });
-    app.invoke_filter_changed("clip".into(), "mp4".into(), "2026-11-08".into());
+    app.invoke_filter_changed(
+        "clip".into(),
+        "mp4".into(),
+        "2026-11-08".into(),
+        "2026-11-12".into(),
+    );
     assert!(filter_called.load(Ordering::SeqCst));
 }
 
@@ -319,19 +324,44 @@ fn test_calendar_popup_filters_gallery() {
     // Set filter-date to a specific ISO date
     app.set_filter_date("2026-11-08".into());
     assert_eq!(app.get_filter_date().as_str(), "2026-11-08");
+    app.set_filter_end_date("2026-11-12".into());
+    assert_eq!(app.get_filter_end_date().as_str(), "2026-11-12");
 
-    // Verify filter-changed callback is invoked with new signature (kind, format, date)
+    // The display label is formatted by the Rust side when a snapshot is applied
+    let snap = UiSnapshot {
+        filter_date: "2026-11-08".into(),
+        filter_end_date: "2026-11-12".into(),
+        ..Default::default()
+    };
+    apply_snapshot_to_window(&app, &snap);
+    assert_eq!(app.get_display_date().as_str(), "08/11/2026 – 12/11/2026");
+
+    let snap = UiSnapshot {
+        filter_date: "2026-11-08".into(),
+        ..Default::default()
+    };
+    apply_snapshot_to_window(&app, &snap);
+    assert_eq!(app.get_display_date().as_str(), "08/11/2026");
+
+    // Verify filter-changed callback is invoked with new signature (kind, format, start, end)
     let filter_called = Rc::new(AtomicBool::new(false));
     let filter_flag = filter_called.clone();
-    app.on_filter_changed(move |_k, _fmt, _d| {
+    app.on_filter_changed(move |_k, _fmt, _d, _e| {
         filter_flag.store(true, Ordering::SeqCst);
     });
-    app.invoke_filter_changed("all".into(), "all".into(), "2026-11-08".into());
+    app.invoke_filter_changed(
+        "all".into(),
+        "all".into(),
+        "2026-11-08".into(),
+        "2026-11-12".into(),
+    );
     assert!(filter_called.load(Ordering::SeqCst));
 
     // Clear filter (empty string = all dates)
     app.set_filter_date("".into());
     assert_eq!(app.get_filter_date().as_str(), "");
+    app.set_filter_end_date("".into());
+    assert_eq!(app.get_filter_end_date().as_str(), "");
 }
 
 #[test]
@@ -548,18 +578,26 @@ fn test_calendar_integration_filter_gallery() {
     // Set filter-date to 2026-11-08 via CalendarPopup integration
     // The GalleryTab's CalendarPopup sets filter-date and invokes filter-changed
     app.set_filter_date("2026-11-08".into());
+    app.set_filter_end_date("2026-11-08".into());
     assert_eq!(app.get_filter_date().as_str(), "2026-11-08");
+    assert_eq!(app.get_filter_end_date().as_str(), "2026-11-08");
 
-    // Verify filter-changed callback is invoked with the date
+    // Verify filter-changed callback is invoked with the date and range end
     let filter_called = Rc::new(AtomicBool::new(false));
     let filter_flag = filter_called.clone();
-    app.on_filter_changed(move |kind, format, date| {
+    app.on_filter_changed(move |kind, format, date, end_date| {
         assert_eq!(kind.as_str(), "all");
         assert_eq!(format.as_str(), "all");
         assert_eq!(date.as_str(), "2026-11-08");
+        assert_eq!(end_date.as_str(), "2026-11-08");
         filter_flag.store(true, Ordering::SeqCst);
     });
-    app.invoke_filter_changed("all".into(), "all".into(), "2026-11-08".into());
+    app.invoke_filter_changed(
+        "all".into(),
+        "all".into(),
+        "2026-11-08".into(),
+        "2026-11-08".into(),
+    );
     assert!(filter_called.load(Ordering::SeqCst));
 
     // The actual filtering logic runs in the supervisor/backend.
@@ -567,16 +605,19 @@ fn test_calendar_integration_filter_gallery() {
 
     // Clear filter
     app.set_filter_date("".into());
+    app.set_filter_end_date("".into());
     assert_eq!(app.get_filter_date().as_str(), "");
+    assert_eq!(app.get_filter_end_date().as_str(), "");
 
     // Verify filter-changed called with empty date
     let filter_cleared = Rc::new(AtomicBool::new(false));
     let clear_flag = filter_cleared.clone();
-    app.on_filter_changed(move |_k, _f, date| {
+    app.on_filter_changed(move |_k, _f, date, end_date| {
         assert_eq!(date.as_str(), "");
+        assert_eq!(end_date.as_str(), "");
         clear_flag.store(true, Ordering::SeqCst);
     });
-    app.invoke_filter_changed("all".into(), "all".into(), "".into());
+    app.invoke_filter_changed("all".into(), "all".into(), "".into(), "".into());
     assert!(filter_cleared.load(Ordering::SeqCst));
 }
 
