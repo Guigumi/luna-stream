@@ -30,18 +30,26 @@ export component AppWindow inherits Window {
     in-out property <string> replay-buffer-label: "0s / 30s";
     in-out property <string> replay-ram-label: "0 MB / 512 MB";
     in-out property <string> replay-hotkey-label: "Alt + F8";
+    in-out property <bool> replay-hotkey-bound: true;
     in-out property <bool> can-save-clip: false;
     in-out property <bool> saving-clip: false;
     in-out property <string> last-saved-label: "";
-    in-out property <bool> capturing-replay-keybind: false;
 
     // Home / Gravação Manual
     in-out property <bool> recording: false;
     in-out property <string> record-status-label: "Inativa";
     in-out property <string> record-hotkey-label: "Alt + F9";
+    in-out property <bool> record-hotkey-bound: true;
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
-    in-out property <bool> capturing-record-keybind: false;
+
+    // Binds globais (id da bind em captura: toggle_capture, save_clip, toggle_record, toggle_window)
+    in-out property <string> capturing-bind-id: "";
+    in-out property <string> capture-hotkey-label: "Alt + F7";
+    in-out property <bool> capture-hotkey-bound: true;
+    in-out property <string> window-hotkey-label: "Alt + F12";
+    in-out property <bool> window-hotkey-bound: true;
+    in-out property <int> pref-clip-duration-secs: 30;
 
     // Home / Carrossel Recentes
     in-out property <[UiMediaItem]> recent-items: [];
@@ -137,10 +145,8 @@ export component AppWindow inherits Window {
     callback open-github-website();
     callback open-settings-modal();
     callback close-settings-modal();
-    callback start-capture-replay-hotkey();
-    callback start-capture-record-hotkey();
     callback cancel-capture-hotkey();
-    callback key-pressed-for-capture(bool, string, bool, bool, bool, bool);
+    callback key-pressed-for-capture(string, string, bool, bool, bool, bool);
 
     // Callbacks retrocompatíveis
     callback open-clip(string);
@@ -151,10 +157,9 @@ export component AppWindow inherits Window {
     // Captura de Teclas para Rebind
     focus-scope := FocusScope {
         key-pressed(event) => {
-            if (root.capturing-replay-keybind || root.capturing-record-keybind) {
-                let for-rec = root.capturing-record-keybind;
+            if (root.capturing-bind-id != "") {
                 root.key-pressed-for_capture(
-                    for-rec,
+                    root.capturing-bind-id,
                     event.text,
                     event.modifiers.alt,
                     event.modifiers.control,
@@ -435,14 +440,14 @@ export component AppWindow inherits Window {
                         can-save-clip: root.can-save-clip;
                         saving-clip: root.saving-clip;
                         last-saved-label: root.last-saved-label;
-                        capturing-replay: root.capturing-replay-keybind;
+                        capturing-replay: root.capturing-bind-id == "save_clip";
 
                         recording: root.recording;
                         record-status-label: root.record-status-label;
                         record-hotkey-label: root.record-hotkey-label;
                         shared-session: root.shared-session;
                         restart-hint: root.restart-hint;
-                        capturing-record: root.capturing-record-keybind;
+                        capturing-record: root.capturing-bind-id == "toggle_record";
 
                         recent-items: root.recent-items;
 
@@ -450,20 +455,15 @@ export component AppWindow inherits Window {
                         save-clip => { root.save-clip(); }
                         toggle-record => { root.toggle-record(); }
                         start-capture-replay => {
-                            root.capturing-replay-keybind = true;
-                            root.capturing-record-keybind = false;
+                            root.capturing-bind-id = "save_clip";
                             focus-scope.focus();
-                            root.start-capture-replay-hotkey();
                         }
                         start-capture-record => {
-                            root.capturing-record-keybind = true;
-                            root.capturing-replay-keybind = false;
+                            root.capturing-bind-id = "toggle_record";
                             focus-scope.focus();
-                            root.start-capture-record-hotkey();
                         }
                         cancel-capture => {
-                            root.capturing-replay-keybind = false;
-                            root.capturing-record-keybind = false;
+                            root.capturing-bind-id = "";
                             root.cancel-capture-hotkey();
                         }
                         open-media(p) => { root.open-media(p); }
@@ -525,10 +525,16 @@ export component AppWindow inherits Window {
             audio-input-labels: root.audio-input-labels;
 
             // Atalhos
+            capture-hotkey-label <=> root.capture-hotkey-label;
             pref-replay-hotkey <=> root.pref-replay-hotkey;
             pref-record-hotkey <=> root.pref-record-hotkey;
-            capturing-replay <=> root.capturing-replay-keybind;
-            capturing-record <=> root.capturing-record-keybind;
+            window-hotkey-label <=> root.window-hotkey-label;
+            capture-hotkey-bound <=> root.capture-hotkey-bound;
+            replay-hotkey-bound <=> root.replay-hotkey-bound;
+            record-hotkey-bound <=> root.record-hotkey-bound;
+            window-hotkey-bound <=> root.window-hotkey-bound;
+            capturing-bind-id <=> root.capturing-bind-id;
+            pref-clip-duration-secs <=> root.pref-clip-duration-secs;
 
             // Geral
             pref-clear-after-save <=> root.pref-clear-after-save;
@@ -560,21 +566,12 @@ export component AppWindow inherits Window {
             // Callbacks
             preferences-changed => { root.preferences-changed(); }
             overlay-enabled-changed(enabled) => { root.overlay-enabled-changed(enabled); }
-            start-capture-replay => {
-                root.capturing-replay-keybind = true;
-                root.capturing-record-keybind = false;
+            start-capture(id) => {
+                root.capturing-bind-id = id;
                 focus-scope.focus();
-                root.start-capture-replay-hotkey();
-            }
-            start-capture-record => {
-                root.capturing-record-keybind = true;
-                root.capturing-replay-keybind = false;
-                focus-scope.focus();
-                root.start-capture-record-hotkey();
             }
             cancel-capture => {
-                root.capturing-replay-keybind = false;
-                root.capturing-record-keybind = false;
+                root.capturing-bind-id = "";
                 root.cancel-capture-hotkey();
             }
             reset-default-hotkeys => { root.reset-default-hotkeys(); }

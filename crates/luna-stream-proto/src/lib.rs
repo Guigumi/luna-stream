@@ -532,20 +532,50 @@ pub struct AudioDevicesResult {
     pub outputs: Vec<AudioDeviceEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct HotkeysConfigureParams {
-    pub replay_trigger: String,
-    pub record_trigger: String,
-    #[serde(default)]
-    pub record_defaults: RecordStartParams,
+// IDs estáveis dos atalhos globais: o portal (KDE) trata ID novo como atalho
+// novo e abre diálogo, então o ID nunca pode incluir a tecla configurada.
+pub const HOTKEY_TOGGLE_CAPTURE: &str = "toggle_capture";
+pub const HOTKEY_SAVE_CLIP: &str = "save_clip";
+pub const HOTKEY_TOGGLE_RECORD: &str = "toggle_record";
+pub const HOTKEY_TOGGLE_WINDOW: &str = "toggle_window";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HotkeyBinding {
+    pub id: String,
+    pub trigger: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HotkeyStatus {
+    pub id: String,
+    pub trigger: String,
+    pub bound: bool,
+}
+
+pub fn default_clip_duration_secs() -> u32 {
+    30
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HotkeysConfigureParams {
+    pub bindings: Vec<HotkeyBinding>,
+    #[serde(default)]
+    pub record_defaults: RecordStartParams,
+    #[serde(default)]
+    pub replay_defaults: ReplayStartParams,
+    #[serde(default = "default_clip_duration_secs")]
+    pub clip_duration_secs: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct HotkeysConfigureResult {
-    pub replay_bound: bool,
-    pub replay_trigger: String,
-    pub record_bound: bool,
-    pub record_trigger: String,
+    pub bindings: Vec<HotkeyStatus>,
+}
+
+impl HotkeysConfigureResult {
+    pub fn get(&self, id: &str) -> Option<&HotkeyStatus> {
+        self.bindings.iter().find(|b| b.id == id)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

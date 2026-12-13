@@ -2,7 +2,7 @@
 //! O Windows usa um mecanismo diferente (Win32 RegisterHotKey) que será
 //! implementado no marco W2. Por enquanto, este stub retorna "não implementado".
 
-use luna_stream_proto::HotkeysConfigureResult;
+use luna_stream_proto::{HotkeyBinding, HotkeyStatus, HotkeysConfigureResult};
 use std::path::Path;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::warn;
@@ -11,6 +11,8 @@ use tracing::warn;
 pub enum HotkeyAction {
     SaveClip,
     ToggleRecord,
+    ToggleCapture,
+    ToggleWindow,
 }
 
 pub struct HotkeyHandle;
@@ -23,25 +25,28 @@ impl HotkeyHandle {
     pub fn close(self) {}
 }
 
-pub fn shortcut_id_for_trigger(_prefix: &str, _trigger: &str) -> String {
-    String::new()
-}
-
 pub async fn bind_global_hotkeys(
-    _replay_trigger: &str,
-    _record_trigger: &str,
+    bindings: &[HotkeyBinding],
     _action_tx: UnboundedSender<HotkeyAction>,
 ) -> (Option<HotkeyHandle>, HotkeysConfigureResult) {
     warn!("Atalhos globais não implementados no Windows ainda (marco W2).");
     (
         None,
         HotkeysConfigureResult {
-            replay_bound: false,
-            replay_trigger: String::new(),
-            record_bound: false,
-            record_trigger: String::new(),
+            bindings: bindings
+                .iter()
+                .map(|b| HotkeyStatus {
+                    id: b.id.clone(),
+                    trigger: b.trigger.clone(),
+                    bound: false,
+                })
+                .collect(),
         },
     )
+}
+
+pub async fn dispatch_window_toggle() {
+    // Stub: toggle de janela via IPC ainda não implementado no Windows.
 }
 
 pub async fn dispatch_overlay_to_socket(_sock_path: &Path, _json: &str) {

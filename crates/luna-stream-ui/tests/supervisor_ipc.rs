@@ -5,6 +5,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
 
+use luna_stream_proto::{HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD};
 use luna_stream_ui::gallery::{GalleryFilter, MediaKind};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, UiSnapshot, format_rpc_error_pt_br,
@@ -88,15 +89,21 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                             }
                             "hotkeys.configure" => {
                                 let p = &req["params"];
+                                let bindings = p["bindings"]
+                                    .as_array()
+                                    .cloned()
+                                    .unwrap_or_default()
+                                    .into_iter()
+                                    .map(|b| serde_json::json!({
+                                        "id": b["id"],
+                                        "trigger": b["trigger"],
+                                        "bound": true
+                                    }))
+                                    .collect::<Vec<_>>();
                                 serde_json::json!({
                                     "jsonrpc": "2.0",
                                     "id": id,
-                                    "result": {
-                                        "replay_bound": true,
-                                        "replay_trigger": p["replay_trigger"].as_str().unwrap_or("ALT+F8"),
-                                        "record_bound": true,
-                                        "record_trigger": p["record_trigger"].as_str().unwrap_or("ALT+F9")
-                                    }
+                                    "result": { "bindings": bindings }
                                 })
                             }
                             "replay.start" => {
@@ -236,8 +243,8 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         // Teste de rejeição de atalho duplicado
         cmd_tx
             .send(UiCommand::CaptureHotkey {
-                for_record: true,
-                trigger: "ALT+F8".into(), // mesmo do replay -> conflito!
+                bind_id: HOTKEY_TOGGLE_RECORD.into(),
+                trigger: "ALT+F8".into(), // mesmo do clipe -> conflito!
             })
             .unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -254,7 +261,7 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         // Teste de captura válida de atalho e garantia de preservação no UpdatePreferences
         cmd_tx
             .send(UiCommand::CaptureHotkey {
-                for_record: true,
+                bind_id: HOTKEY_TOGGLE_RECORD.into(),
                 trigger: "CTRL+F12".into(),
             })
             .unwrap();
@@ -263,6 +270,20 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         {
             let snap = last_snapshot.lock().unwrap().clone();
             assert_eq!(snap.prefs.record_hotkey, "CTRL+F12");
+        }
+
+        // Captura da bind de toggle de captura (replay) atualiza a pref correta
+        cmd_tx
+            .send(UiCommand::CaptureHotkey {
+                bind_id: HOTKEY_TOGGLE_CAPTURE.into(),
+                trigger: "CTRL+F7".into(),
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        {
+            let snap = last_snapshot.lock().unwrap().clone();
+            assert_eq!(snap.prefs.capture_hotkey, "CTRL+F7");
         }
 
         // Durante replay ativo, UpdatePreferences bloqueia se houver qualquer mudança
@@ -420,7 +441,12 @@ async fn test_supervisor_syncs_filter_date() {
                         }),
                         "hotkeys.configure" => serde_json::json!({
                             "jsonrpc": "2.0", "id": id,
-                            "result": { "replay_bound": true, "replay_trigger": "ALT+F8", "record_bound": true, "record_trigger": "ALT+F9" }
+                            "result": { "bindings": [
+                                { "id": "toggle_capture", "trigger": "ALT+F7", "bound": true },
+                                { "id": "save_clip", "trigger": "ALT+F8", "bound": true },
+                                { "id": "toggle_record", "trigger": "ALT+F9", "bound": true },
+                                { "id": "toggle_window", "trigger": "ALT+F12", "bound": true }
+                            ] }
                         }),
                         "replay.status" => serde_json::json!({
                             "jsonrpc": "2.0", "id": id,

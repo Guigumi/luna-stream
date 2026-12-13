@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Datelike;
 use luna_stream_proto::{
-    AudioDeviceEntry, AudioDevicesResult, EncoderListResult, HotkeysConfigureResult,
+    AudioDeviceEntry, AudioDevicesResult, EncoderListResult, HotkeyStatus, HotkeysConfigureResult,
     MediaInspectResult, RecordStatusResult, ReplayStatusResult, SystemCapabilitiesResult, methods,
     paths,
 };
@@ -19,12 +19,12 @@ use nix::unistd::Pid;
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
-use crate::config::UiPreferences;
+use crate::config::{HOTKEY_IDS, UiPreferences};
 use crate::gallery::{
     GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder,
     format_size_mb,
 };
-use crate::keybind::{format_hotkey_label, validate_hotkey_pair};
+use crate::keybind::{format_hotkey_label, validate_hotkey};
 use crate::overlay::{OverlayEvent, OverlayKind};
 use crate::tray::{TrayController, TrayState};
 
@@ -37,7 +37,7 @@ pub enum UiCommand {
     ToggleRecord,
     UpdatePreferences(UiPreferences),
     CaptureHotkey {
-        for_record: bool,
+        bind_id: String,
         trigger: String,
     },
     ResetDefaultHotkeys,
@@ -79,7 +79,13 @@ async fn call_poll(
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, ClientError> {
-    match tokio::time::timeout(RPC_CALL_TIMEOUT, call(socket_path, method, params)).await {
+    // hotkeys.configure pode esperar o diálogo do portal da DE (até 120s no daemon)
+    let limit = if method == methods::HOTKEYS_CONFIGURE {
+        Duration::from_secs(130)
+    } else {
+        RPC_CALL_TIMEOUT
+    };
+    match tokio::time::timeout(limit, call(socket_path, method, params)).await {
         Ok(res) => res,
         Err(_) => Err(ClientError::Io(std::io::Error::new(
             std::io::ErrorKind::TimedOut,
@@ -96,7 +102,7 @@ pub struct UiSnapshot {
     pub replay_progress: u32,
     pub replay_buffer_label: String,
     pub replay_ram_label: String,
-    pub hotkey_label: String,
+    pub hotkeys: Vec<HotkeyStatus>,
     pub can_save_clip: bool,
     pub saving_clip: bool,
     pub last_saved_label: String,
@@ -125,6 +131,18 @@ pub struct UiSnapshot {
     pub current_year: i32,
     pub current_month: u32,
     pub current_day: u32,
+}
+
+/// Guarda o estado real das binds reportado pelo daemon e avisa se algo não registrou.
+fn apply_hotkeys_result(snapshot: &mut UiSnapshot, res: serde_json::Value) {
+    if let Ok(hk) = serde_json::from_value::<HotkeysConfigureResult>(res) {
+        snapshot.hotkeys = hk.bindings;
+        snapshot.error_banner = if snapshot.hotkeys.iter().any(|b| !b.bound) {
+            "Um ou mais atalhos não puderam ser registrados no sistema.".to_string()
+        } else {
+            String::new()
+        };
+    }
 }
 
 /// Traduz erros de transporte e códigos RPC do motor para mensagens claras em pt-BR.
@@ -220,7 +238,7 @@ pub async fn run_supervisor(
         replay_progress: 0,
         replay_buffer_label: "0s / 30s".to_string(),
         replay_ram_label: "0 MB / 512 MB".to_string(),
-        hotkey_label: format_hotkey_label(&prefs.replay_hotkey),
+        hotkeys: Vec::new(),
         can_save_clip: false,
         saving_clip: false,
         last_saved_label: String::new(),
@@ -312,13 +330,10 @@ pub async fn run_supervisor(
                         } else {
                             let params = serde_json::to_value(prefs.to_replay_start_params()).unwrap_or_default();
                             match call_poll(&cfg.socket_path, methods::REPLAY_START, params).await {
-                                Ok(res) => {
+                                Ok(_) => {
                                     snapshot.replay_active = true;
                                     snapshot.error_banner.clear();
                                     snapshot.restart_hint.clear();
-                                    if let Some(trigger) = res.get("hotkey_trigger").and_then(|v| v.as_str()) {
-                                        snapshot.hotkey_label = format_hotkey_label(trigger);
-                                    }
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStarted,
                                         title: "Replay ativado".into(),
@@ -471,35 +486,37 @@ pub async fn run_supervisor(
                         // Preserva os atalhos vigentes para não sobrescrever customizações feitas via CaptureHotkey
                         new_prefs.replay_hotkey = prefs.replay_hotkey.clone();
                         new_prefs.record_hotkey = prefs.record_hotkey.clone();
+                        new_prefs.capture_hotkey = prefs.capture_hotkey.clone();
+                        new_prefs.window_hotkey = prefs.window_hotkey.clone();
                         prefs = new_prefs;
                         // Salva preferências persistidas no disco (incluindo overlay_enabled)
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         snapshot.profile_summary_label = format_profile_summary(&prefs);
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
+                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                            apply_hotkeys_result(&mut snapshot, res);
+                        }
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::CaptureHotkey { for_record, trigger } => {
-                        let other = if for_record {
-                            &prefs.replay_hotkey
-                        } else {
-                            &prefs.record_hotkey
-                        };
-                        match validate_hotkey_pair(&trigger, other) {
+                    UiCommand::CaptureHotkey { bind_id, trigger } => {
+                        if !HOTKEY_IDS.contains(&bind_id.as_str()) {
+                            continue;
+                        }
+                        let others = prefs.other_hotkeys(&bind_id);
+                        match validate_hotkey(&trigger, &others) {
                             Ok(valid) => {
-                                if for_record {
-                                    prefs.record_hotkey = valid;
-                                } else {
-                                    prefs.replay_hotkey = valid;
-                                }
+                                prefs.set_hotkey_for_id(&bind_id, valid);
                                 let _ = prefs.save_to(&cfg.config_path);
                                 snapshot.prefs = prefs.clone();
                                 let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                                let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
-                                snapshot.hotkey_label = format_hotkey_label(&prefs.replay_hotkey);
-                                snapshot.error_banner.clear();
+                                match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                                    Ok(res) => apply_hotkeys_result(&mut snapshot, res),
+                                    Err(e) => {
+                                        snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    }
+                                }
                                 sync_tray(&tray, &snapshot, &prefs).await;
                             }
                             Err(err_msg) => {
@@ -509,14 +526,13 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::ResetDefaultHotkeys => {
-                        prefs.replay_hotkey = crate::keybind::DEFAULT_REPLAY_HOTKEY.to_string();
-                        prefs.record_hotkey = crate::keybind::DEFAULT_RECORD_HOTKEY.to_string();
+                        prefs.reset_hotkeys_to_default();
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        let _ = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await;
-                        snapshot.hotkey_label = format_hotkey_label(&prefs.replay_hotkey);
-                        snapshot.error_banner.clear();
+                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                            apply_hotkeys_result(&mut snapshot, res);
+                        }
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -669,10 +685,8 @@ pub async fn run_supervisor(
                             }
 
                             let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                            if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await
-                                && let Ok(hk_res) = serde_json::from_value::<HotkeysConfigureResult>(res)
-                            {
-                                snapshot.hotkey_label = format_hotkey_label(&hk_res.replay_trigger);
+                            if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                                apply_hotkeys_result(&mut snapshot, res);
                             }
                         }
                         Err(ClientError::NotRunning) => {
@@ -722,11 +736,6 @@ pub async fn run_supervisor(
                                     snapshot.replay_buffer_label = format!("{secs}s / {}s", st.duration_secs);
                                     let ram_formatted = format_size_mb(st.ram_bytes);
                                     snapshot.replay_ram_label = format!("{ram_formatted} / {} MB", st.max_ram_mb);
-                                    snapshot.hotkey_label = if st.hotkey_bound {
-                                        format_hotkey_label(&prefs.replay_hotkey)
-                                    } else {
-                                        "Atalho indisponível".to_string()
-                                    };
                                 }
                                 if let Some(err) = st.last_error {
                                     snapshot.error_banner = err;

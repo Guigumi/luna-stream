@@ -4,10 +4,11 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app::AppSink;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, ErrorCode, HotkeysConfigureParams, HotkeysConfigureResult,
-    RecordStartParams, RecordStartResult, RecordStatusResult, RecordStopResult, ReplaySaveParams,
-    ReplaySaveResult, ReplayStartParams, ReplayStartResult, ReplayStatusResult, ReplayStopResult,
-    RpcError, SourceKind, SystemAudioMode, VideoRecordConfig,
+    AudioConfig, ContainerFormat, ErrorCode, HOTKEY_SAVE_CLIP, HotkeyBinding,
+    HotkeysConfigureParams, HotkeysConfigureResult, RecordStartParams, RecordStartResult,
+    RecordStatusResult, RecordStopResult, ReplaySaveParams, ReplaySaveResult, ReplayStartParams,
+    ReplayStartResult, ReplayStatusResult, ReplayStopResult, RpcError, SourceKind, SystemAudioMode,
+    VideoRecordConfig,
 };
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
@@ -20,7 +21,8 @@ use tracing::error;
 use crate::audio::router::{AudioGraph, AudioRouter};
 use crate::encoder;
 use crate::hotkey::{
-    HotkeyAction, HotkeyHandle, notify_clip_saved, notify_error, notify_recording_state,
+    HotkeyAction, HotkeyHandle, dispatch_window_toggle, notify_clip_saved, notify_error,
+    notify_recording_state,
 };
 use crate::muxer::{LiveRecordMuxer, write_clip_offline};
 use crate::naming::{resolve_clip_path, resolve_output_path};
@@ -70,8 +72,21 @@ pub struct SessionManager {
     session: Arc<TokioMutex<Option<CaptureSession>>>,
     save_mutex: Arc<TokioMutex<()>>,
     record_defaults: Arc<TokioMutex<RecordStartParams>>,
+    replay_defaults: Arc<TokioMutex<ReplayStartParams>>,
+    clip_duration_secs: Arc<TokioMutex<u32>>,
     global_hotkey: Arc<TokioMutex<Option<HotkeyHandle>>>,
     hotkey_config: Arc<TokioMutex<HotkeysConfigureResult>>,
+    hotkey_requested: Arc<TokioMutex<Vec<HotkeyBinding>>>,
+}
+
+/// Rebind só faz sentido se os triggers mudaram ou se o listener morreu;
+/// re-registrar à toa reabre a janela de atalhos da DE.
+pub fn needs_rebind(
+    previous: &[HotkeyBinding],
+    next: &[HotkeyBinding],
+    listener_alive: bool,
+) -> bool {
+    !listener_alive || previous != next
 }
 
 impl SessionManager {
@@ -80,13 +95,11 @@ impl SessionManager {
             session: Arc::new(TokioMutex::new(None)),
             save_mutex: Arc::new(TokioMutex::new(())),
             record_defaults: Arc::new(TokioMutex::new(RecordStartParams::default())),
+            replay_defaults: Arc::new(TokioMutex::new(ReplayStartParams::default())),
+            clip_duration_secs: Arc::new(TokioMutex::new(30)),
             global_hotkey: Arc::new(TokioMutex::new(None)),
-            hotkey_config: Arc::new(TokioMutex::new(HotkeysConfigureResult {
-                replay_bound: false,
-                replay_trigger: "Alt+F8".into(),
-                record_bound: false,
-                record_trigger: "Alt+F9".into(),
-            })),
+            hotkey_config: Arc::new(TokioMutex::new(HotkeysConfigureResult::default())),
+            hotkey_requested: Arc::new(TokioMutex::new(Vec::new())),
         }
     }
 
@@ -96,101 +109,106 @@ impl SessionManager {
         token_store: Arc<TokenStore>,
     ) -> HotkeysConfigureResult {
         *self.record_defaults.lock().await = params.record_defaults;
+        *self.replay_defaults.lock().await = params.replay_defaults;
+        *self.clip_duration_secs.lock().await = params.clip_duration_secs;
 
-        let mut hotkey_lock = self.global_hotkey.lock().await;
-        if let Some(old_handle) = hotkey_lock.take() {
-            old_handle.close();
+        {
+            let requested = self.hotkey_requested.lock().await;
+            let handle = self.global_hotkey.lock().await;
+            if !needs_rebind(&requested, &params.bindings, handle.is_some()) {
+                return self.hotkey_config.lock().await.clone();
+            }
         }
 
         let (action_tx, mut action_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (handle_opt, result) = crate::hotkey::bind_global_hotkeys(
-            &params.replay_trigger,
-            &params.record_trigger,
-            action_tx,
-        )
-        .await;
+        let (handle_opt, result) =
+            crate::hotkey::bind_global_hotkeys(&params.bindings, action_tx).await;
 
-        *hotkey_lock = handle_opt;
-        *self.hotkey_config.lock().await = result.clone();
+        let mut hotkey_lock = self.global_hotkey.lock().await;
+        match handle_opt {
+            Some(handle) => {
+                if let Some(old_handle) = hotkey_lock.replace(handle) {
+                    old_handle.close();
+                }
+                *self.hotkey_config.lock().await = result.clone();
+                *self.hotkey_requested.lock().await = params.bindings;
 
-        let this = self.clone();
-        tokio::spawn(async move {
-            while let Some(action) = action_rx.recv().await {
-                this.trigger_hotkey_action(action, &token_store).await;
+                let this = self.clone();
+                tokio::spawn(async move {
+                    while let Some(action) = action_rx.recv().await {
+                        this.trigger_hotkey_action(action, &token_store).await;
+                    }
+                });
+                result
             }
-        });
-
-        result
+            None => {
+                if hotkey_lock.is_some() {
+                    // Falhou o rebind: mantém os atalhos antigos que funcionam
+                    return self.hotkey_config.lock().await.clone();
+                }
+                *self.hotkey_config.lock().await = result.clone();
+                result
+            }
+        }
     }
 
     pub async fn trigger_hotkey_action(&self, action: HotkeyAction, token_store: &TokenStore) {
         match action {
             HotkeyAction::SaveClip => {
-                let _guard = self.save_mutex.lock().await;
+                let clip_secs = *self.clip_duration_secs.lock().await;
                 let (format, output_dir) = {
                     let defs = self.record_defaults.lock().await;
                     (defs.format, defs.output_dir.clone())
                 };
-                let snap_opt = {
-                    let lock = self.session.lock().await;
-                    lock.as_ref().and_then(|s| {
-                        s.replay_buffer
-                            .lock()
-                            .unwrap()
-                            .as_ref()
-                            .and_then(|rb| rb.snapshot(None).ok())
-                    })
+                let params = ReplaySaveParams {
+                    last_secs: Some(clip_secs),
+                    format,
+                    output_dir,
+                    ..Default::default()
                 };
-                match snap_opt {
-                    None => {
-                        notify_error(
-                            "Nada para salvar",
-                            "Ative o replay buffer antes de salvar um clipe.",
-                        )
-                        .await;
+                if let Err(e) = self.replay_save(params).await {
+                    notify_error(
+                        "Não foi possível salvar o clipe",
+                        "Verifique se o replay buffer está ativo.",
+                    )
+                    .await;
+                    error!("Falha ao salvar clipe via atalho: {e:?}");
+                }
+            }
+            HotkeyAction::ToggleCapture => {
+                let active = {
+                    let lock = self.session.lock().await;
+                    lock.as_ref()
+                        .is_some_and(|s| sync::lock(&s.replay_buffer).is_some())
+                };
+                if active {
+                    if let Err(e) = self.replay_stop().await {
+                        notify_error("Falha ao parar captura", &e.to_string()).await;
                     }
-                    Some(snapshot) => {
-                        let path = resolve_clip_path(
-                            output_dir.as_deref(),
-                            None,
-                            format,
-                            None,
-                            std::process::id(),
-                            snapshot.total_bytes,
-                        );
-                        match path {
-                            Ok(path) => {
-                                let res = tokio::task::spawn_blocking(move || {
-                                    write_clip_offline(snapshot, format, &path).map(|_| path)
-                                })
-                                .await;
-                                match res {
-                                    Ok(Ok(saved_path)) => notify_clip_saved(&saved_path).await,
-                                    Ok(Err(e)) => {
-                                        notify_error("Falha ao salvar clipe", &e.to_string()).await
-                                    }
-                                    Err(_) => {
-                                        notify_error("Falha ao salvar clipe", "erro interno").await
-                                    }
-                                }
-                            }
-                            Err(e) => notify_error("Falha ao salvar clipe", &e.to_string()).await,
-                        }
+                } else {
+                    let params = self.replay_defaults.lock().await.clone();
+                    if let Err(e) = self.replay_start(params, token_store).await {
+                        notify_error("Falha ao iniciar captura", &e.to_string()).await;
                     }
                 }
             }
             HotkeyAction::ToggleRecord => {
                 let is_recording = self.record_status().await.recording;
                 if is_recording {
-                    if let Ok(res) = self.record_stop().await {
-                        notify_recording_state(false, &res.path).await;
+                    match self.record_stop().await {
+                        Ok(res) => notify_recording_state(false, &res.path).await,
+                        Err(e) => notify_error("Falha ao parar gravação", &e.to_string()).await,
                     }
                 } else {
                     let defaults = self.record_defaults.lock().await.clone();
-                    if let Ok(res) = self.record_start(defaults, token_store).await {
-                        notify_recording_state(true, &res.path).await;
+                    match self.record_start(defaults, token_store).await {
+                        Ok(res) => notify_recording_state(true, &res.path).await,
+                        Err(e) => notify_error("Falha ao iniciar gravação", &e.to_string()).await,
                     }
                 }
+            }
+            HotkeyAction::ToggleWindow => {
+                dispatch_window_toggle().await;
             }
         }
     }
@@ -384,7 +402,11 @@ impl SessionManager {
         // Configuração de hotkey via gerenciador global de atalhos
         let (hotkey_bound, hotkey_trigger) = if bind_hotkey {
             let cfg = self.hotkey_config.lock().await;
-            (cfg.replay_bound, Some(cfg.replay_trigger.clone()))
+            let clip = cfg.get(HOTKEY_SAVE_CLIP);
+            (
+                clip.map(|c| c.bound).unwrap_or(false),
+                clip.map(|c| c.trigger.clone()),
+            )
         } else {
             (false, None)
         };
@@ -691,7 +713,7 @@ impl SessionManager {
                     duration_secs: session.replay_duration_secs,
                     max_ram_mb: session.replay_max_ram_mb,
                     encoder: Some(session.encoder_name.clone()),
-                    hotkey_bound: cfg.replay_bound,
+                    hotkey_bound: cfg.get(HOTKEY_SAVE_CLIP).map(|c| c.bound).unwrap_or(false),
                     last_error: sync::lock(&session.last_error).clone(),
                 };
             }
@@ -704,7 +726,7 @@ impl SessionManager {
             duration_secs: 0,
             max_ram_mb: 0,
             encoder: None,
-            hotkey_bound: cfg.replay_bound,
+            hotkey_bound: cfg.get(HOTKEY_SAVE_CLIP).map(|c| c.bound).unwrap_or(false),
             last_error: None,
         }
     }

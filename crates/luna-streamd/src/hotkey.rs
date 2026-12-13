@@ -4,7 +4,10 @@ use ashpd::desktop::notification::{Notification, NotificationProxy};
 use ashpd::zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use ashpd::zbus::{self, MatchRule, MessageStream};
 use futures_util::StreamExt;
-use luna_stream_proto::HotkeysConfigureResult;
+use luna_stream_proto::{
+    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
+    HotkeyBinding, HotkeyStatus, HotkeysConfigureResult,
+};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -59,6 +62,42 @@ fn ensure_desktop_file() {
 pub enum HotkeyAction {
     SaveClip,
     ToggleRecord,
+    ToggleCapture,
+    ToggleWindow,
+}
+
+pub fn action_for_shortcut_id(id: &str) -> Option<HotkeyAction> {
+    match id {
+        HOTKEY_SAVE_CLIP => Some(HotkeyAction::SaveClip),
+        HOTKEY_TOGGLE_RECORD => Some(HotkeyAction::ToggleRecord),
+        HOTKEY_TOGGLE_CAPTURE => Some(HotkeyAction::ToggleCapture),
+        HOTKEY_TOGGLE_WINDOW => Some(HotkeyAction::ToggleWindow),
+        _ => None,
+    }
+}
+
+/// Compara triggers ignorando caixa e separadores ("ALT+F8" == "Alt+F8").
+pub fn triggers_match(a: &str, b: &str) -> bool {
+    fn norm(s: &str) -> String {
+        s.chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_uppercase())
+            .collect()
+    }
+    norm(a) == norm(b)
+}
+
+/// Extrai (session_handle, shortcut_id) do sinal Activated.
+/// A spec define (o,s,t,a{sv}); KDE antigo emite (o,s,t).
+pub fn parse_activated_body(body: &zbus::message::Body) -> Option<(OwnedObjectPath, String)> {
+    body.deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>()
+        .ok()
+        .map(|(session, id, _, _)| (session, id))
+        .or_else(|| {
+            body.deserialize::<(OwnedObjectPath, String, u64)>()
+                .ok()
+                .map(|(session, id, _)| (session, id))
+        })
 }
 
 pub struct HotkeyHandle {
@@ -75,16 +114,34 @@ impl HotkeyHandle {
     }
 }
 
-pub fn shortcut_id_for_trigger(prefix: &str, trigger: &str) -> String {
-    let mut clean = String::with_capacity(trigger.len());
-    for ch in trigger.chars() {
-        if ch.is_ascii_alphanumeric() {
-            clean.push(ch.to_ascii_lowercase());
-        } else if ch == '+' || ch == '_' || ch == '-' {
-            clean.push('_');
-        }
+fn description_for_id(id: &str) -> &'static str {
+    match id {
+        HOTKEY_TOGGLE_CAPTURE => "Iniciar/Parar captura Luna (Replay)",
+        HOTKEY_SAVE_CLIP => "Salvar clipe Luna",
+        HOTKEY_TOGGLE_RECORD => "Iniciar/Parar gravação Luna",
+        HOTKEY_TOGGLE_WINDOW => "Mostrar/Ocultar janela Luna",
+        _ => "Atalho Luna",
     }
-    format!("{prefix}_{clean}")
+}
+
+fn parse_shortcut_list(v: &OwnedValue) -> Vec<(String, String)> {
+    // KDE responde a(sa{sv}) com description/trigger_description nas props
+    if let Ok(list) = Vec::<(String, HashMap<String, OwnedValue>)>::try_from(v.clone()) {
+        return list
+            .into_iter()
+            .map(|(id, props)| {
+                let trigger = props
+                    .get("trigger_description")
+                    .and_then(|t| String::try_from(t.clone()).ok())
+                    .unwrap_or_default();
+                (id, trigger)
+            })
+            .collect();
+    }
+    if let Ok(list) = Vec::<(String, String, String)>::try_from(v.clone()) {
+        return list.into_iter().map(|(id, _d, t)| (id, t)).collect();
+    }
+    Vec::new()
 }
 
 const PORTAL_DEST: &str = "org.freedesktop.portal.Desktop";
@@ -132,20 +189,18 @@ async fn portal_call(
 }
 
 pub async fn bind_global_hotkeys(
-    replay_trigger: &str,
-    record_trigger: &str,
+    bindings: &[HotkeyBinding],
     action_tx: UnboundedSender<HotkeyAction>,
 ) -> (Option<HotkeyHandle>, HotkeysConfigureResult) {
-    let unbound = |replay_bound, replay_actual: &str, record_bound, record_actual: &str| {
-        (
-            None,
-            HotkeysConfigureResult {
-                replay_bound,
-                replay_trigger: replay_actual.to_string(),
-                record_bound,
-                record_trigger: record_actual.to_string(),
-            },
-        )
+    let unbound_result = || HotkeysConfigureResult {
+        bindings: bindings
+            .iter()
+            .map(|b| HotkeyStatus {
+                id: b.id.clone(),
+                trigger: b.trigger.clone(),
+                bound: false,
+            })
+            .collect(),
     };
 
     let sandboxed = ashpd::is_sandboxed().await;
@@ -157,7 +212,7 @@ pub async fn bind_global_hotkeys(
         Ok(c) => c,
         Err(e) => {
             warn!("Sem conexão com o barramento de sessão: {e}");
-            return unbound(false, replay_trigger, false, record_trigger);
+            return (None, unbound_result());
         }
     };
 
@@ -203,101 +258,22 @@ pub async fn bind_global_hotkeys(
                     Some(p) => p,
                     None => {
                         warn!("CreateSession retornou session_handle inválido: {v:?}");
-                        return unbound(false, replay_trigger, false, record_trigger);
+                        return (None, unbound_result());
                     }
                 }
             }
             None => {
                 warn!("CreateSession sem session_handle na resposta");
-                return unbound(false, replay_trigger, false, record_trigger);
+                return (None, unbound_result());
             }
         },
         Err(e) => {
             warn!("Não foi possível criar sessão no GlobalShortcuts: {e}");
-            return unbound(false, replay_trigger, false, record_trigger);
+            return (None, unbound_result());
         }
     };
 
-    let replay_id = shortcut_id_for_trigger("save_clip", replay_trigger);
-    let record_id = shortcut_id_for_trigger("toggle_record", record_trigger);
-
-    // BindShortcuts: (session, a(sa{sv}) shortcuts, parent_window s, options a{sv});
-    // KDE exige "description" nas props; o trigger vai em "preferred_trigger"
-    let mk_shortcut = |id: String, desc: &str, trigger: &str| {
-        let mut props = HashMap::new();
-        props.insert("description".to_string(), Value::from(desc.to_string()));
-        props.insert(
-            "preferred_trigger".to_string(),
-            Value::from(trigger.to_string()),
-        );
-        (id, props)
-    };
-    let shortcuts = vec![
-        mk_shortcut(
-            replay_id.clone(),
-            "Salvar clipe Luna (Replay)",
-            replay_trigger,
-        ),
-        mk_shortcut(
-            record_id.clone(),
-            "Iniciar/Parar gravação Luna",
-            record_trigger,
-        ),
-    ];
-    let mut bind_opts = HashMap::new();
-    bind_opts.insert("handle_token".to_string(), Value::from("luna_bind"));
-    let bound = match portal_call(
-        &conn,
-        "org.freedesktop.portal.GlobalShortcuts",
-        "BindShortcuts",
-        "luna_bind",
-        &(session_handle, shortcuts, String::new(), bind_opts),
-    )
-    .await
-    {
-        Ok(res) => match res.get("shortcuts") {
-            // KDE responde a(sa{sv}) com description/trigger_description nas props
-            Some(v) => {
-                if let Ok(list) = Vec::<(String, HashMap<String, OwnedValue>)>::try_from(v.clone())
-                {
-                    list.into_iter()
-                        .map(|(id, props)| {
-                            let trigger = props
-                                .get("trigger_description")
-                                .and_then(|t| String::try_from(t.clone()).ok())
-                                .unwrap_or_default();
-                            (id, trigger)
-                        })
-                        .collect()
-                } else if let Ok(list) = Vec::<(String, String, String)>::try_from(v.clone()) {
-                    list.into_iter().map(|(id, _d, t)| (id, t)).collect()
-                } else {
-                    Vec::new()
-                }
-            }
-            None => Vec::new(),
-        },
-        Err(e) => {
-            warn!("Falha ao vincular atalhos no GlobalShortcuts: {e}");
-            return unbound(false, replay_trigger, false, record_trigger);
-        }
-    };
-
-    let mut replay_bound = false;
-    let mut replay_actual = replay_trigger.to_string();
-    let mut record_bound = false;
-    let mut record_actual = record_trigger.to_string();
-
-    for (id, trigger) in &bound {
-        if *id == replay_id {
-            replay_bound = true;
-            replay_actual = trigger.clone();
-        } else if *id == record_id {
-            record_bound = true;
-            record_actual = trigger.clone();
-        }
-    }
-
+    // O listener é instalado antes do bind para não perder ativações na transição
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface("org.freedesktop.portal.GlobalShortcuts")
@@ -307,53 +283,125 @@ pub async fn bind_global_hotkeys(
         Ok(b) => b.build(),
         Err(e) => {
             warn!("Falha ao montar regra do sinal Activated: {e}");
-            return unbound(replay_bound, &replay_actual, record_bound, &record_actual);
+            return (None, unbound_result());
         }
     };
     let stream = match MessageStream::for_match_rule(rule, &conn, None).await {
         Ok(s) => s,
         Err(e) => {
             warn!("Falha ao escutar ativação de atalhos: {e}");
-            return unbound(replay_bound, &replay_actual, record_bound, &record_actual);
+            return (None, unbound_result());
         }
     };
 
-    let replay_id_cloned = replay_id.clone();
-    let record_id_cloned = record_id.clone();
+    // ListShortcuts devolve os atalhos que o app já tinha registrado antes
+    // (KDE persiste entre sessões). Se nada mudou, pular o BindShortcuts
+    // evita reabrir a janela de configuração da DE a cada inicialização.
+    let mut list_opts = HashMap::new();
+    list_opts.insert("handle_token".to_string(), Value::from("luna_list"));
+    let restored = match portal_call(
+        &conn,
+        "org.freedesktop.portal.GlobalShortcuts",
+        "ListShortcuts",
+        "luna_list",
+        &(session_handle.clone(), list_opts),
+    )
+    .await
+    {
+        Ok(res) => res.get("shortcuts").map(parse_shortcut_list),
+        Err(_) => None,
+    }
+    .unwrap_or_default();
+
+    let all_restored = !bindings.is_empty()
+        && bindings.iter().all(|b| {
+            restored
+                .iter()
+                .any(|(id, trig)| id == &b.id && triggers_match(trig, &b.trigger))
+        });
+
+    let statuses = if all_restored {
+        bindings
+            .iter()
+            .map(|b| HotkeyStatus {
+                id: b.id.clone(),
+                trigger: b.trigger.clone(),
+                bound: true,
+            })
+            .collect::<Vec<_>>()
+    } else {
+        // BindShortcuts: (session, a(sa{sv}), parent_window s, options a{sv});
+        // KDE exige "description" nas props; o trigger vai em "preferred_trigger"
+        let shortcuts: Vec<_> = bindings
+            .iter()
+            .map(|b| {
+                let mut props = HashMap::new();
+                props.insert(
+                    "description".to_string(),
+                    Value::from(description_for_id(&b.id).to_string()),
+                );
+                props.insert(
+                    "preferred_trigger".to_string(),
+                    Value::from(b.trigger.clone()),
+                );
+                (b.id.clone(), props)
+            })
+            .collect();
+        let mut bind_opts = HashMap::new();
+        bind_opts.insert("handle_token".to_string(), Value::from("luna_bind"));
+        let bound = match portal_call(
+            &conn,
+            "org.freedesktop.portal.GlobalShortcuts",
+            "BindShortcuts",
+            "luna_bind",
+            &(session_handle.clone(), shortcuts, String::new(), bind_opts),
+        )
+        .await
+        {
+            Ok(res) => res.get("shortcuts").map(parse_shortcut_list),
+            Err(e) => {
+                warn!("Falha ao vincular atalhos no GlobalShortcuts: {e}");
+                return (None, unbound_result());
+            }
+        }
+        .unwrap_or_default();
+
+        bindings
+            .iter()
+            .map(|b| {
+                let actual = bound.iter().find(|(id, _)| id == &b.id);
+                HotkeyStatus {
+                    id: b.id.clone(),
+                    trigger: actual
+                        .map(|(_, t)| t.clone())
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| b.trigger.clone()),
+                    bound: actual.is_some(),
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let session_for_task = session_handle.clone();
     let handle = tokio::spawn(async move {
         let mut stream = stream;
         while let Some(Ok(msg)) = stream.next().await {
-            // KDE emite Activated com 3 campos; a spec define 4 (com options)
-            let body = msg.body();
-            let id = body
-                .deserialize::<(Value, String, u64)>()
-                .ok()
-                .map(|(_, id, _)| id)
-                .or_else(|| {
-                    body.deserialize::<(Value, String, u64, HashMap<String, OwnedValue>)>()
-                        .ok()
-                        .map(|(_, id, _, _)| id)
-                });
-            if let Some(id) = id {
-                if id == replay_id_cloned {
-                    info!("Atalho global de Replay acionado ({id})!");
-                    let _ = action_tx.send(HotkeyAction::SaveClip);
-                } else if id == record_id_cloned {
-                    info!("Atalho global de Gravação acionado ({id})!");
-                    let _ = action_tx.send(HotkeyAction::ToggleRecord);
+            match parse_activated_body(&msg.body()) {
+                Some((session, id)) if session == session_for_task => {
+                    if let Some(action) = action_for_shortcut_id(&id) {
+                        info!("Atalho global acionado ({id})");
+                        let _ = action_tx.send(action);
+                    }
                 }
+                Some(_) => {}
+                None => warn!("Sinal Activated com corpo inválido foi ignorado"),
             }
         }
     });
 
     (
         Some(HotkeyHandle::new(handle.abort_handle())),
-        HotkeysConfigureResult {
-            replay_bound,
-            replay_trigger: replay_actual,
-            record_bound,
-            record_trigger: record_actual,
-        },
+        HotkeysConfigureResult { bindings: statuses },
     )
 }
 
@@ -375,6 +423,25 @@ pub async fn dispatch_overlay_notification(json: &str) {
         return;
     };
     dispatch_overlay_to_socket(&sock_path, json).await;
+}
+
+pub async fn dispatch_window_toggle_to_socket(sock_path: &Path) {
+    let send_fut = async {
+        use tokio::io::AsyncWriteExt;
+        let mut stream = tokio::net::UnixStream::connect(sock_path).await?;
+        stream.write_all(b"window:toggle\n").await?;
+        stream.flush().await?;
+        std::io::Result::Ok(())
+    };
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(100), send_fut).await;
+}
+
+pub async fn dispatch_window_toggle() {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
+    let Some(sock_path) = luna_stream_proto::paths::ui_socket_path(runtime_dir.as_deref()) else {
+        return;
+    };
+    dispatch_window_toggle_to_socket(&sock_path).await;
 }
 
 pub async fn notify_clip_saved(path: &Path) {

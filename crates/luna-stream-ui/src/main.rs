@@ -108,13 +108,28 @@ fn main() -> ExitCode {
         initial_prefs.overlay_appearance,
     );
 
-    // Encaminha sinais de socket (show / overlay) para o supervisor
+    // Encaminha sinais de socket (show / window:toggle / overlay) para o supervisor
     let tx_for_incoming = cmd_tx.clone();
+    let app_weak_for_toggle = app.as_weak();
     runtime.spawn(async move {
         while let Some(event) = incoming_rx.recv().await {
             match event {
                 UiIncomingEvent::ShowWindow => {
                     let _ = tx_for_incoming.send(UiCommand::ShowWindow);
+                }
+                UiIncomingEvent::WindowToggle => {
+                    let weak = app_weak_for_toggle.clone();
+                    let tx = tx_for_incoming.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = weak.upgrade() {
+                            if w.window().is_visible() {
+                                let _ = w.hide();
+                                let _ = tx.send(UiCommand::WindowVisibilityChanged(false));
+                            } else {
+                                let _ = tx.send(UiCommand::ShowWindow);
+                            }
+                        }
+                    });
                 }
                 // O supervisor reemite via on_overlay, que alimenta toast e HUD.
                 UiIncomingEvent::Overlay(event) => {
@@ -329,37 +344,31 @@ fn main() -> ExitCode {
     {
         let tx = cmd_tx.clone();
         let app_weak = app.as_weak();
-        app.on_key_pressed_for_capture(move |for_record, text, alt, ctrl, shift, meta| {
+        app.on_key_pressed_for_capture(move |bind_id, text, alt, ctrl, shift, meta| {
             match keybind::parse_key_event(&text, alt, ctrl, shift, meta) {
                 keybind::KeyCaptureOutcome::Captured(trigger) => {
                     let _ = tx.send(UiCommand::CaptureHotkey {
-                        for_record,
+                        bind_id: bind_id.to_string(),
                         trigger,
                     });
                     if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_replay_keybind(false);
-                        w.set_capturing_record_keybind(false);
+                        w.set_capturing_bind_id("".into());
                     }
                 }
                 keybind::KeyCaptureOutcome::ResetDefault => {
-                    let def = if for_record {
-                        keybind::DEFAULT_RECORD_HOTKEY
-                    } else {
-                        keybind::DEFAULT_REPLAY_HOTKEY
-                    };
-                    let _ = tx.send(UiCommand::CaptureHotkey {
-                        for_record,
-                        trigger: def.to_string(),
-                    });
+                    if let Some(def) = keybind::default_hotkey_for_id(&bind_id) {
+                        let _ = tx.send(UiCommand::CaptureHotkey {
+                            bind_id: bind_id.to_string(),
+                            trigger: def.to_string(),
+                        });
+                    }
                     if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_replay_keybind(false);
-                        w.set_capturing_record_keybind(false);
+                        w.set_capturing_bind_id("".into());
                     }
                 }
                 keybind::KeyCaptureOutcome::Cancelled => {
                     if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_replay_keybind(false);
-                        w.set_capturing_record_keybind(false);
+                        w.set_capturing_bind_id("".into());
                     }
                 }
                 keybind::KeyCaptureOutcome::IgnoredModifierOnly => {}
@@ -371,8 +380,7 @@ fn main() -> ExitCode {
         let app_weak = app.as_weak();
         app.on_cancel_capture_hotkey(move || {
             if let Some(w) = app_weak.upgrade() {
-                w.set_capturing_replay_keybind(false);
-                w.set_capturing_record_keybind(false);
+                w.set_capturing_bind_id("".into());
             }
         });
     }

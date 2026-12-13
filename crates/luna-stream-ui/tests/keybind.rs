@@ -1,5 +1,5 @@
 use luna_stream_ui::keybind::{
-    KeyCaptureOutcome, format_hotkey_label, parse_key_event, validate_hotkey_pair,
+    KeyCaptureOutcome, default_hotkey_for_id, format_hotkey_label, parse_key_event, validate_hotkey,
 };
 
 #[test]
@@ -50,16 +50,31 @@ fn test_capture_and_format_hotkey_label() {
 }
 
 #[test]
-fn test_validate_hotkey_pair_collision() {
-    assert_eq!(validate_hotkey_pair("ALT+F8", "ALT+F9").unwrap(), "ALT+F8");
+fn test_validate_hotkey_collision() {
     assert_eq!(
-        validate_hotkey_pair("Alt + F8", "ALT+F8").unwrap_err(),
+        validate_hotkey("ALT+F8", &["ALT+F9", "ALT+F7"]).unwrap(),
+        "ALT+F8"
+    );
+    assert_eq!(
+        validate_hotkey("Alt + F8", &["ALT+F8"]).unwrap_err(),
         "Este atalho já está em uso pela outra ação."
     );
     assert_eq!(
-        validate_hotkey_pair("", "ALT+F9").unwrap_err(),
+        validate_hotkey("", &["ALT+F9"]).unwrap_err(),
         "O atalho não pode ser vazio."
     );
+}
+
+#[test]
+fn test_default_hotkey_for_each_bind_id() {
+    use luna_stream_proto::{
+        HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
+    };
+    assert_eq!(default_hotkey_for_id(HOTKEY_SAVE_CLIP), Some("ALT+F8"));
+    assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_RECORD), Some("ALT+F9"));
+    assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_CAPTURE), Some("ALT+F7"));
+    assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_WINDOW), Some("ALT+F12"));
+    assert_eq!(default_hotkey_for_id("desconhecido"), None);
 }
 
 #[test]

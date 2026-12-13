@@ -1,5 +1,6 @@
 use luna_stream_proto::{
-    AudioDeviceEntry, AudioDevicesResult, EncoderKind, HotkeysConfigureParams,
+    AudioDeviceEntry, AudioDevicesResult, EncoderKind, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW, HotkeyBinding, HotkeyStatus, HotkeysConfigureParams,
     HotkeysConfigureResult, MediaInspectParams, MediaInspectResult, RecordStartParams,
     SystemCapabilitiesResult, methods,
 };
@@ -41,21 +42,41 @@ fn v2_methods_constants_and_roundtrips() {
     assert_eq!(deser_dev, dev);
 
     let hk = HotkeysConfigureParams {
-        replay_trigger: "ALT+F8".into(),
-        record_trigger: "ALT+F9".into(),
+        bindings: vec![
+            HotkeyBinding {
+                id: HOTKEY_SAVE_CLIP.into(),
+                trigger: "ALT+F8".into(),
+            },
+            HotkeyBinding {
+                id: HOTKEY_TOGGLE_RECORD.into(),
+                trigger: "ALT+F9".into(),
+            },
+        ],
         record_defaults: RecordStartParams::default(),
+        replay_defaults: Default::default(),
+        clip_duration_secs: 30,
     };
     let json_hk = serde_json::to_string(&hk).unwrap();
     let deser_hk: HotkeysConfigureParams = serde_json::from_str(&json_hk).unwrap();
-    assert_eq!(deser_hk.replay_trigger, "ALT+F8");
-    assert_eq!(deser_hk.record_trigger, "ALT+F9");
+    assert_eq!(deser_hk, hk);
 
     let hk_res = HotkeysConfigureResult {
-        replay_bound: true,
-        replay_trigger: "ALT+F8".into(),
-        record_bound: true,
-        record_trigger: "ALT+F9".into(),
+        bindings: vec![
+            HotkeyStatus {
+                id: HOTKEY_SAVE_CLIP.into(),
+                trigger: "ALT+F8".into(),
+                bound: true,
+            },
+            HotkeyStatus {
+                id: HOTKEY_TOGGLE_RECORD.into(),
+                trigger: "ALT+F9".into(),
+                bound: false,
+            },
+        ],
     };
+    assert!(hk_res.get(HOTKEY_SAVE_CLIP).unwrap().bound);
+    assert!(!hk_res.get(HOTKEY_TOGGLE_RECORD).unwrap().bound);
+    assert!(hk_res.get(HOTKEY_TOGGLE_WINDOW).is_none());
     let json_hk_res = serde_json::to_string(&hk_res).unwrap();
     let deser_hk_res: HotkeysConfigureResult = serde_json::from_str(&json_hk_res).unwrap();
     assert_eq!(deser_hk_res, hk_res);

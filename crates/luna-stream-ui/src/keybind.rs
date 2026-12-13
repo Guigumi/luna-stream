@@ -1,7 +1,23 @@
 //! Mapeamento, captura e validação de atalhos globais de teclado (Replay e Gravação).
 
+use luna_stream_proto::{
+    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
+};
+
 pub const DEFAULT_REPLAY_HOTKEY: &str = "ALT+F8";
 pub const DEFAULT_RECORD_HOTKEY: &str = "ALT+F9";
+pub const DEFAULT_CAPTURE_HOTKEY: &str = "ALT+F7";
+pub const DEFAULT_WINDOW_HOTKEY: &str = "ALT+F12";
+
+pub fn default_hotkey_for_id(id: &str) -> Option<&'static str> {
+    match id {
+        HOTKEY_SAVE_CLIP => Some(DEFAULT_REPLAY_HOTKEY),
+        HOTKEY_TOGGLE_RECORD => Some(DEFAULT_RECORD_HOTKEY),
+        HOTKEY_TOGGLE_CAPTURE => Some(DEFAULT_CAPTURE_HOTKEY),
+        HOTKEY_TOGGLE_WINDOW => Some(DEFAULT_WINDOW_HOTKEY),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyCaptureOutcome {
@@ -188,17 +204,18 @@ fn normalize_hotkey(hotkey: &str) -> String {
     parts.join("+")
 }
 
-/// Valida se o atalho proposto é não-vazio e não colide com o outro atalho ativo.
-pub fn validate_hotkey_pair(candidate: &str, other_hotkey: &str) -> Result<String, &'static str> {
+/// Valida se o atalho proposto é não-vazio e não colide com nenhum dos demais atalhos ativos.
+pub fn validate_hotkey(candidate: &str, other_hotkeys: &[&str]) -> Result<String, &'static str> {
     let trimmed = candidate.trim();
     if trimmed.is_empty() {
         return Err("O atalho não pode ser vazio.");
     }
 
     let cand_norm = normalize_hotkey(trimmed);
-    let other_norm = normalize_hotkey(other_hotkey);
-
-    if cand_norm == other_norm {
+    if other_hotkeys
+        .iter()
+        .any(|other| normalize_hotkey(other) == cand_norm)
+    {
         return Err("Este atalho já está em uso pela outra ação.");
     }
 

@@ -1,6 +1,7 @@
 use luna_stream_overlay::{
     OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
 };
+use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_RECORD, HotkeyStatus};
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
@@ -45,7 +46,18 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
         replay_progress: 80,
         replay_buffer_label: "24s / 30s".into(),
         replay_ram_label: "38 MB / 512 MB".into(),
-        hotkey_label: "Alt + F8".into(),
+        hotkeys: vec![
+            HotkeyStatus {
+                id: HOTKEY_SAVE_CLIP.into(),
+                trigger: "ALT+F8".into(),
+                bound: true,
+            },
+            HotkeyStatus {
+                id: HOTKEY_TOGGLE_RECORD.into(),
+                trigger: "ALT+F9".into(),
+                bound: false,
+            },
+        ],
         confirming_delete_path: "/tmp/clip-confirm.mp4".into(),
         profile_summary_label: "1080p60 · 25.000 Kbps".into(),
         ..Default::default()
@@ -60,6 +72,16 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
         "/tmp/clip-confirm.mp4"
     );
 
+    // Binds: label vem do status do daemon; bound=false sinaliza indisponível
+    assert_eq!(app.get_replay_hotkey_label().as_str(), "Alt + F8");
+    assert!(app.get_replay_hotkey_bound());
+    assert!(!app.get_record_hotkey_bound());
+    // Sem status para captura/janela: cai no padrão das preferências
+    assert_eq!(app.get_capture_hotkey_label().as_str(), "Alt + F7");
+    assert!(app.get_capture_hotkey_bound());
+    assert_eq!(app.get_window_hotkey_label().as_str(), "Alt + F12");
+    assert!(app.get_window_hotkey_bound());
+
     // 4. Preferências em Ajustes: valores livres, bitrate em Kbps, resolução e perfil de áudio
     app.set_pref_replay_duration_secs(90);
     app.set_pref_bitrate_kbps(25000);
@@ -67,8 +89,10 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
     app.set_pref_resolution("1080p".into());
     app.set_pref_audio_profile("game_only".into());
     app.set_pref_format("mkv".into());
+    app.set_pref_clip_duration_secs(45);
 
     let prefs = read_preferences_from_window(&app);
+    assert_eq!(prefs.clip_duration_secs, 45);
     assert_eq!(prefs.replay_duration_secs, 90);
     assert_eq!(prefs.bitrate_kbps, 25000);
     assert_eq!(prefs.fps, 120);

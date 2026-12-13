@@ -64,6 +64,16 @@ async fn test_ui_socket_parses_show_and_overlay_events() {
         let ev1 = rx.recv().await.expect("deve receber ShowWindow");
         assert_eq!(ev1, UiIncomingEvent::ShowWindow);
 
+        // 1.5 Envia linha "window:toggle\n" (bind global de mostrar/ocultar janela)
+        {
+            let mut stream = UnixStream::connect(&sock).await.unwrap();
+            stream.write_all(b"window:toggle\n").await.unwrap();
+            stream.flush().await.unwrap();
+        }
+
+        let ev_toggle = rx.recv().await.expect("deve receber WindowToggle");
+        assert_eq!(ev_toggle, UiIncomingEvent::WindowToggle);
+
         // 2. Envia linha "overlay:<json>\n" para ClipSaved
         {
             let mut stream = UnixStream::connect(&sock).await.unwrap();

@@ -25,6 +25,8 @@ use tracing::warn;
 pub enum UiIncomingEvent {
     /// Solicitação para exibir e focar a janela principal.
     ShowWindow,
+    /// Alterna entre mostrar e ocultar (bandeja) a janela principal.
+    WindowToggle,
     /// Solicitação para exibir aviso visual na HUD overlay.
     Overlay(OverlayEvent),
 }
@@ -92,6 +94,8 @@ pub async fn acquire_or_notify(
                     let trimmed = line.trim();
                     if trimmed == "show" {
                         let _ = tx.send(UiIncomingEvent::ShowWindow);
+                    } else if trimmed == "window:toggle" {
+                        let _ = tx.send(UiIncomingEvent::WindowToggle);
                     } else if let Some(json_str) = trimmed.strip_prefix("overlay:") {
                         if let Ok(event) = serde_json::from_str::<OverlayEvent>(json_str) {
                             eprintln!(

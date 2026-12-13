@@ -22,6 +22,35 @@ fn defaults_roundtrip_and_atomic_permissions() {
     assert_eq!(prefs.mic_device, "default");
     assert_eq!(prefs.replay_hotkey, "ALT+F8");
     assert_eq!(prefs.record_hotkey, "ALT+F9");
+    assert_eq!(prefs.capture_hotkey, "ALT+F7");
+    assert_eq!(prefs.window_hotkey, "ALT+F12");
+    assert_eq!(prefs.clip_duration_secs, 30);
+
+    // Params do daemon levam as 4 binds com IDs estáveis + duração do clipe
+    let hk = prefs.to_hotkeys_configure_params();
+    assert_eq!(hk.bindings.len(), 4);
+    assert!(
+        hk.bindings
+            .iter()
+            .any(|b| b.id == "toggle_capture" && b.trigger == "ALT+F7")
+    );
+    assert!(
+        hk.bindings
+            .iter()
+            .any(|b| b.id == "save_clip" && b.trigger == "ALT+F8")
+    );
+    assert!(
+        hk.bindings
+            .iter()
+            .any(|b| b.id == "toggle_record" && b.trigger == "ALT+F9")
+    );
+    assert!(
+        hk.bindings
+            .iter()
+            .any(|b| b.id == "toggle_window" && b.trigger == "ALT+F12")
+    );
+    assert_eq!(hk.clip_duration_secs, 30);
+    assert_eq!(hk.replay_defaults.duration_secs, 30);
 
     prefs.replay_duration_secs = 45;
     prefs.bitrate_kbps = 25_000;

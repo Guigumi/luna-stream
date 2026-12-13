@@ -9,16 +9,28 @@ use std::os::unix::fs::PermissionsExt;
 
 use luna_stream_overlay::OverlayAppearance;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, HotkeysConfigureParams, QualityPreset, RecordStartParams,
+    AudioConfig, ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW, HotkeyBinding, HotkeysConfigureParams, QualityPreset, RecordStartParams,
     ReplaySaveParams, ReplayStartParams, SourceKind, SystemAudioMode, SystemCapabilitiesResult,
-    VideoRecordConfig,
+    VideoRecordConfig, default_clip_duration_secs,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::keybind::{DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY, validate_hotkey_pair};
+use crate::keybind::{
+    DEFAULT_CAPTURE_HOTKEY, DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY, DEFAULT_WINDOW_HOTKEY,
+    default_hotkey_for_id, validate_hotkey,
+};
 
 pub const AUDIO_DEVICE_DEFAULT: &str = "default";
 pub const AUDIO_DEVICE_OFF: &str = "off";
+
+/// Ordem fixa das binds exibidas nas configurações e enviadas ao daemon.
+pub const HOTKEY_IDS: [&str; 4] = [
+    HOTKEY_TOGGLE_CAPTURE,
+    HOTKEY_SAVE_CLIP,
+    HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW,
+];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +111,14 @@ fn default_record_hotkey() -> String {
     DEFAULT_RECORD_HOTKEY.to_string()
 }
 
+fn default_capture_hotkey() -> String {
+    DEFAULT_CAPTURE_HOTKEY.to_string()
+}
+
+fn default_window_hotkey() -> String {
+    DEFAULT_WINDOW_HOTKEY.to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UiPreferences {
     #[serde(default = "default_duration")]
@@ -121,6 +141,12 @@ pub struct UiPreferences {
     pub replay_hotkey: String,
     #[serde(default = "default_record_hotkey")]
     pub record_hotkey: String,
+    #[serde(default = "default_capture_hotkey")]
+    pub capture_hotkey: String,
+    #[serde(default = "default_window_hotkey")]
+    pub window_hotkey: String,
+    #[serde(default = "default_clip_duration_secs")]
+    pub clip_duration_secs: u32,
     #[serde(default)]
     pub clear_after_save: bool,
     #[serde(default)]
@@ -156,6 +182,9 @@ impl Default for UiPreferences {
             mic_device: default_audio_device(),
             replay_hotkey: default_replay_hotkey(),
             record_hotkey: default_record_hotkey(),
+            capture_hotkey: default_capture_hotkey(),
+            window_hotkey: default_window_hotkey(),
+            clip_duration_secs: default_clip_duration_secs(),
             clear_after_save: false,
             start_minimized: false,
             overlay_enabled: true,
@@ -196,17 +225,7 @@ impl UiPreferences {
         );
         self.replay_duration_secs = self.replay_duration_secs.clamp(5, max_secs);
         self.replay_max_ram_mb = self.estimated_buffer_ram_mb();
-
-        if self.replay_hotkey.trim().is_empty() {
-            self.replay_hotkey = default_replay_hotkey();
-        }
-        if self.record_hotkey.trim().is_empty() {
-            self.record_hotkey = default_record_hotkey();
-        }
-        if validate_hotkey_pair(&self.replay_hotkey, &self.record_hotkey).is_err() {
-            self.replay_hotkey = default_replay_hotkey();
-            self.record_hotkey = default_record_hotkey();
-        }
+        self.sanitize_hotkeys();
         self
     }
 
@@ -218,18 +237,62 @@ impl UiPreferences {
         let max_secs = max_replay_secs_for(4_096, self.bitrate_kbps, 1_800);
         self.replay_duration_secs = self.replay_duration_secs.clamp(5, max_secs);
         self.replay_max_ram_mb = self.estimated_buffer_ram_mb();
-
-        if self.replay_hotkey.trim().is_empty() {
-            self.replay_hotkey = default_replay_hotkey();
-        }
-        if self.record_hotkey.trim().is_empty() {
-            self.record_hotkey = default_record_hotkey();
-        }
-        if validate_hotkey_pair(&self.replay_hotkey, &self.record_hotkey).is_err() {
-            self.replay_hotkey = default_replay_hotkey();
-            self.record_hotkey = default_record_hotkey();
-        }
+        self.sanitize_hotkeys();
         self
+    }
+
+    pub fn hotkey_for_id(&self, id: &str) -> Option<&str> {
+        match id {
+            HOTKEY_SAVE_CLIP => Some(&self.replay_hotkey),
+            HOTKEY_TOGGLE_RECORD => Some(&self.record_hotkey),
+            HOTKEY_TOGGLE_CAPTURE => Some(&self.capture_hotkey),
+            HOTKEY_TOGGLE_WINDOW => Some(&self.window_hotkey),
+            _ => None,
+        }
+    }
+
+    pub fn set_hotkey_for_id(&mut self, id: &str, trigger: String) -> bool {
+        match id {
+            HOTKEY_SAVE_CLIP => self.replay_hotkey = trigger,
+            HOTKEY_TOGGLE_RECORD => self.record_hotkey = trigger,
+            HOTKEY_TOGGLE_CAPTURE => self.capture_hotkey = trigger,
+            HOTKEY_TOGGLE_WINDOW => self.window_hotkey = trigger,
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn other_hotkeys(&self, id: &str) -> Vec<&str> {
+        HOTKEY_IDS
+            .iter()
+            .filter(|other| **other != id)
+            .filter_map(|other| self.hotkey_for_id(other))
+            .collect()
+    }
+
+    pub fn reset_hotkeys_to_default(&mut self) {
+        self.replay_hotkey = default_replay_hotkey();
+        self.record_hotkey = default_record_hotkey();
+        self.capture_hotkey = default_capture_hotkey();
+        self.window_hotkey = default_window_hotkey();
+    }
+
+    fn sanitize_hotkeys(&mut self) {
+        for id in HOTKEY_IDS {
+            if self.hotkey_for_id(id).is_some_and(|t| t.trim().is_empty())
+                && let Some(default) = default_hotkey_for_id(id)
+            {
+                self.set_hotkey_for_id(id, default.to_string());
+            }
+        }
+        self.clip_duration_secs = self.clip_duration_secs.clamp(5, 1800);
+        let collision = HOTKEY_IDS.iter().any(|id| {
+            let trigger = self.hotkey_for_id(id).unwrap_or_default();
+            validate_hotkey(trigger, &self.other_hotkeys(id)).is_err()
+        });
+        if collision {
+            self.reset_hotkeys_to_default();
+        }
     }
 
     /// Caminho padrão para o arquivo de configurações (`$XDG_CONFIG_HOME/luna-stream/ui.json`).
@@ -393,9 +456,16 @@ impl UiPreferences {
     /// Converte para parâmetros de configuração de atalhos globais no daemon.
     pub fn to_hotkeys_configure_params(&self) -> HotkeysConfigureParams {
         HotkeysConfigureParams {
-            replay_trigger: self.replay_hotkey.clone(),
-            record_trigger: self.record_hotkey.clone(),
+            bindings: HOTKEY_IDS
+                .iter()
+                .map(|id| HotkeyBinding {
+                    id: (*id).to_string(),
+                    trigger: self.hotkey_for_id(id).unwrap_or_default().to_string(),
+                })
+                .collect(),
             record_defaults: self.to_record_start_params(),
+            replay_defaults: self.to_replay_start_params(),
+            clip_duration_secs: self.clip_duration_secs,
         }
     }
 

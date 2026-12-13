@@ -3,7 +3,10 @@ slint::include_modules!();
 use luna_stream_overlay::{
     OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
 };
-use luna_stream_proto::ContainerFormat;
+use luna_stream_proto::{
+    ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW,
+};
 use slint::VecModel;
 use std::rc::Rc;
 use tokio::sync::mpsc;
@@ -70,18 +73,41 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_replay_progress(snap.replay_progress as i32);
     window.set_replay_buffer_label(snap.replay_buffer_label.as_str().into());
     window.set_replay_ram_label(snap.replay_ram_label.as_str().into());
-    let rep_bind_label = format_hotkey_label(&snap.prefs.replay_hotkey);
-    window.set_replay_hotkey_label(rep_bind_label.as_str().into());
-    window.set_pref_replay_hotkey(rep_bind_label.as_str().into());
+    // Label/bound de cada bind: usa o trigger real do daemon quando registrado;
+    // sem status (daemon desconectado), mostra o configurado sem alerta
+    let bind_ui = |id: &str, requested: &str| match snap.hotkeys.iter().find(|b| b.id == id) {
+        Some(st) if st.bound => (
+            format_hotkey_label(if st.trigger.is_empty() {
+                requested
+            } else {
+                &st.trigger
+            }),
+            true,
+        ),
+        Some(_) => (format_hotkey_label(requested), false),
+        None => (format_hotkey_label(requested), true),
+    };
+    let (rep_label, rep_bound) = bind_ui(HOTKEY_SAVE_CLIP, &snap.prefs.replay_hotkey);
+    window.set_replay_hotkey_label(rep_label.as_str().into());
+    window.set_pref_replay_hotkey(rep_label.as_str().into());
+    window.set_replay_hotkey_bound(rep_bound);
+    let (rec_label, rec_bound) = bind_ui(HOTKEY_TOGGLE_RECORD, &snap.prefs.record_hotkey);
+    window.set_record_hotkey_label(rec_label.as_str().into());
+    window.set_pref_record_hotkey(rec_label.as_str().into());
+    window.set_record_hotkey_bound(rec_bound);
+    let (cap_label, cap_bound) = bind_ui(HOTKEY_TOGGLE_CAPTURE, &snap.prefs.capture_hotkey);
+    window.set_capture_hotkey_label(cap_label.as_str().into());
+    window.set_capture_hotkey_bound(cap_bound);
+    let (win_label, win_bound) = bind_ui(HOTKEY_TOGGLE_WINDOW, &snap.prefs.window_hotkey);
+    window.set_window_hotkey_label(win_label.as_str().into());
+    window.set_window_hotkey_bound(win_bound);
+    window.set_pref_clip_duration_secs(snap.prefs.clip_duration_secs as i32);
     window.set_can_save_clip(snap.can_save_clip);
     window.set_saving_clip(snap.saving_clip);
     window.set_last_saved_label(snap.last_saved_label.as_str().into());
 
     window.set_recording(snap.recording);
     window.set_record_status_label(snap.record_status_label.as_str().into());
-    let rec_bind_label = format_hotkey_label(&snap.prefs.record_hotkey);
-    window.set_record_hotkey_label(rec_bind_label.as_str().into());
-    window.set_pref_record_hotkey(rec_bind_label.as_str().into());
     window.set_shared_session(snap.shared_session);
     window.set_restart_hint(snap.restart_hint.as_str().into());
 
@@ -269,6 +295,7 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         mic_device,
         output_device,
         clear_after_save: window.get_pref_clear_after_save(),
+        clip_duration_secs: window.get_pref_clip_duration_secs() as u32,
         start_minimized: window.get_pref_start_minimized(),
         overlay_enabled: window.get_pref_overlay_enabled(),
         overlay_appearance,
