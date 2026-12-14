@@ -77,6 +77,9 @@ pub struct SessionManager {
     global_hotkey: Arc<TokioMutex<Option<HotkeyHandle>>>,
     hotkey_config: Arc<TokioMutex<HotkeysConfigureResult>>,
     hotkey_requested: Arc<TokioMutex<Vec<HotkeyBinding>>>,
+    // Serializa o configure inteiro: evita deadlock por ordem de locks e
+    // impede que um portal request antigo sobrescreva uma config mais nova
+    configure_lock: Arc<TokioMutex<()>>,
 }
 
 /// Rebind só faz sentido se os triggers mudaram ou se o listener morreu;
@@ -100,6 +103,7 @@ impl SessionManager {
             global_hotkey: Arc::new(TokioMutex::new(None)),
             hotkey_config: Arc::new(TokioMutex::new(HotkeysConfigureResult::default())),
             hotkey_requested: Arc::new(TokioMutex::new(Vec::new())),
+            configure_lock: Arc::new(TokioMutex::new(())),
         }
     }
 
@@ -108,6 +112,8 @@ impl SessionManager {
         params: HotkeysConfigureParams,
         token_store: Arc<TokenStore>,
     ) -> HotkeysConfigureResult {
+        let _configure_guard = self.configure_lock.lock().await;
+
         *self.record_defaults.lock().await = params.record_defaults;
         *self.replay_defaults.lock().await = params.replay_defaults;
         *self.clip_duration_secs.lock().await = params.clip_duration_secs;
@@ -115,7 +121,8 @@ impl SessionManager {
         {
             let requested = self.hotkey_requested.lock().await;
             let handle = self.global_hotkey.lock().await;
-            if !needs_rebind(&requested, &params.bindings, handle.is_some()) {
+            let listener_alive = handle.as_ref().is_some_and(|h| !h.is_finished());
+            if !needs_rebind(&requested, &params.bindings, listener_alive) {
                 return self.hotkey_config.lock().await.clone();
             }
         }

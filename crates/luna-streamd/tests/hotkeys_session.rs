@@ -3,7 +3,7 @@ use luna_stream_proto::{
     HotkeyBinding, HotkeysConfigureParams, RecordStartParams, SourceKind,
 };
 use luna_streamd::hotkey::{
-    HotkeyAction, action_for_shortcut_id, parse_activated_body, triggers_match,
+    HotkeyAction, HotkeyHandle, action_for_shortcut_id, parse_activated_body, triggers_match,
 };
 use luna_streamd::session::{SessionManager, needs_rebind};
 use luna_streamd::token_store::TokenStore;
@@ -96,6 +96,52 @@ fn test_needs_rebind_only_on_change_or_dead_listener() {
         trigger: "ALT+F10".into(),
     }];
     assert!(needs_rebind(&bindings, &changed, true));
+}
+
+#[tokio::test]
+async fn test_hotkey_handle_reports_finished_task() {
+    let task = tokio::spawn(async {});
+    let handle = HotkeyHandle::new(task.abort_handle());
+    task.await.unwrap();
+    assert!(
+        handle.is_finished(),
+        "task concluída deve constar como morta"
+    );
+
+    let task2 = tokio::spawn(async {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    });
+    let handle2 = HotkeyHandle::new(task2.abort_handle());
+    assert!(!handle2.is_finished());
+    handle2.close();
+}
+
+#[tokio::test]
+async fn test_concurrent_configure_hotkeys_does_not_deadlock() {
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    let make_params = |trigger: &str| HotkeysConfigureParams {
+        bindings: vec![HotkeyBinding {
+            id: HOTKEY_SAVE_CLIP.into(),
+            trigger: trigger.into(),
+        }],
+        record_defaults: RecordStartParams::default(),
+        replay_defaults: Default::default(),
+        clip_duration_secs: 30,
+    };
+
+    let (m1, m2) = (mgr.clone(), mgr.clone());
+    let (t1, t2) = (token_store.clone(), token_store.clone());
+    tokio::time::timeout(Duration::from_secs(30), async move {
+        let a = tokio::spawn(async move { m1.configure_hotkeys(make_params("ALT+F8"), t1).await });
+        let b = tokio::spawn(async move { m2.configure_hotkeys(make_params("ALT+F9"), t2).await });
+        a.await.unwrap();
+        b.await.unwrap();
+    })
+    .await
+    .expect("duas configurações concorrentes não podem deadlockar");
 }
 
 #[tokio::test]

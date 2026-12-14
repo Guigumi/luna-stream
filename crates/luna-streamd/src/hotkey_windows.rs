@@ -22,6 +22,10 @@ impl HotkeyHandle {
         Self
     }
 
+    pub fn is_finished(&self) -> bool {
+        true
+    }
+
     pub fn close(self) {}
 }
 

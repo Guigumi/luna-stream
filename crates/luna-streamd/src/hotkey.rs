@@ -109,6 +109,11 @@ impl HotkeyHandle {
         Self { abort_handle }
     }
 
+    /// true quando a task do listener terminou (erro de stream, portal morto etc.)
+    pub fn is_finished(&self) -> bool {
+        self.abort_handle.is_finished()
+    }
+
     pub fn close(self) {
         self.abort_handle.abort();
     }
