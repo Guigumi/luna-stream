@@ -16,6 +16,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{info, warn};
 
 const APP_ID: &str = "br.com.lunagg.LunaStream";
+const COMPONENT_NAME: &str = "Luna Stream";
+const KGLOBALACCEL_DEST: &str = "org.kde.kglobalaccel";
+const KGLOBALACCEL_PATH: &str = "/kglobalaccel";
+const KGLOBALACCEL_IFACE: &str = "org.kde.KGlobalAccel";
 
 /// O portal GlobalShortcuts exige app info (arquivo .desktop) para o app ID.
 /// Rodando sem instalação (ex.: target/debug), grava um .desktop mínimo em
@@ -193,9 +197,170 @@ async fn portal_call(
     Ok(results)
 }
 
+/// Registra as 4 ações no KGlobalAccel (KDE) via D-Bus antes de criar a sessão
+/// do portal, evitando o QuickDialog na primeira instalação. Os atalhos em si
+/// ficam com o portal, que preserva o que o usuário já salvou no KDE.
+async fn try_kde_global_accel_setup(conn: &zbus::Connection, bindings: &[HotkeyBinding]) {
+    let Some(proxy) = kde_proxy(conn).await else {
+        return;
+    };
+
+    for b in bindings {
+        let action_id = kde_action_id(&b.id);
+        if let Err(e) = proxy.call_method("doRegister", &(action_id,)).await {
+            warn!("doRegister falhou para {}: {}", b.id, e);
+        }
+    }
+
+    // Remover ações legadas conhecidas
+    const LEGACY_ACTIONS: &[&str] = &[
+        "toggle_capture_probe",
+        "save_clip_g",
+        "save_clip_a",
+        "save_clip_alt_f8",
+        "toggle_record_g",
+        "toggle_record_alt_f9",
+    ];
+    for legacy_id in LEGACY_ACTIONS {
+        let _ = proxy
+            .call_method("unregister", &(APP_ID.to_string(), legacy_id.to_string()))
+            .await;
+    }
+}
+
+/// Aplica no KGlobalAccel os atalhos que a app pediu e o portal não aplicou
+/// (o KDE ignora o trigger preferred quando a ação já tem tecla salva).
+/// Só roda depois que o listener está pronto, para não grabbing sem despacho.
+async fn apply_kde_shortcuts(conn: &zbus::Connection, forced: &[&HotkeyBinding]) {
+    if forced.is_empty() {
+        return;
+    }
+    let Some(proxy) = kde_proxy(conn).await else {
+        return;
+    };
+
+    // SetPresent (2) | NoAutoloading (4) = 6
+    const FLAGS: u32 = 6;
+
+    for b in forced {
+        let key_code = parse_xdg_trigger_to_qkeysequence(&b.trigger);
+        if key_code == 0 {
+            warn!("Trigger não suportado pelo KGlobalAccel: {}", b.trigger);
+            continue;
+        }
+        let action_id = kde_action_id(&b.id);
+        match proxy
+            .call_method("setShortcut", &(action_id, vec![key_code], FLAGS))
+            .await
+        {
+            Ok(_) => info!("KGlobalAccel: {} -> {}", b.id, b.trigger),
+            Err(e) => warn!("setShortcut falhou para {}: {}", b.id, e),
+        }
+    }
+}
+
+async fn kde_proxy(conn: &zbus::Connection) -> Option<zbus::Proxy<'_>> {
+    match zbus::Proxy::new(
+        conn,
+        KGLOBALACCEL_DEST,
+        KGLOBALACCEL_PATH,
+        KGLOBALACCEL_IFACE,
+    )
+    .await
+    {
+        Ok(p) => Some(p),
+        Err(e) => {
+            warn!("KGlobalAccel não disponível: {e}");
+            None
+        }
+    }
+}
+
+fn kde_action_id(id: &str) -> Vec<String> {
+    vec![
+        APP_ID.to_string(),
+        id.to_string(),
+        COMPONENT_NAME.to_string(),
+        description_for_id(id).to_string(),
+    ]
+}
+
+/// Atalhos que a app precisa forçar no KGlobalAccel: os pedidos ainda não
+/// valem no KDE e a diferença não veio de uma mudança feita direto no KDE.
+fn bindings_to_force<'a>(
+    previous: &[HotkeyBinding],
+    reported: &[(String, String)],
+    next: &'a [HotkeyBinding],
+) -> Vec<&'a HotkeyBinding> {
+    next.iter()
+        .filter(|b| {
+            let Some((_, rep)) = reported.iter().find(|(id, _)| id == &b.id) else {
+                return false;
+            };
+            if rep.is_empty() || triggers_match(rep, &b.trigger) {
+                return false;
+            }
+            match previous.iter().find(|p| p.id == b.id) {
+                // O portal já tinha o atalho anterior: a diferença veio da app.
+                Some(p) => triggers_match(&p.trigger, rep),
+                // Primeiro configure do processo: as preferências da app mandam.
+                None => true,
+            }
+        })
+        .collect()
+}
+
+/// Converte trigger XDG ("ALT+F5") para QKeySequence combined key code.
+/// Retorna 0 se não conseguir converter.
+fn parse_xdg_trigger_to_qkeysequence(trigger: &str) -> i32 {
+    let parts: Vec<&str> = trigger
+        .split(['+', ' ', '-'])
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return 0;
+    }
+
+    let mut modifiers = 0u32;
+    let mut key = 0u32;
+
+    for part in parts {
+        match part.to_ascii_uppercase().as_str() {
+            "CTRL" | "CONTROL" => modifiers |= 0x04000000,
+            "ALT" => modifiers |= 0x08000000,
+            "SHIFT" => modifiers |= 0x02000000,
+            "SUPER" | "META" => modifiers |= 0x10000000,
+            k if k.len() > 1
+                && k.starts_with('F')
+                && k[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                if let Ok(n) = k[1..].parse::<u32>()
+                    && (1..=24).contains(&n)
+                {
+                    key = 0x01000030 + (n - 1);
+                }
+            }
+            k if k.len() == 1 && k.chars().next().unwrap().is_ascii_alphabetic() => {
+                key = k.chars().next().unwrap().to_ascii_uppercase() as u32;
+            }
+            k if k.len() == 1 && k.chars().next().unwrap().is_ascii_digit() => {
+                key = 0x30 + (k.chars().next().unwrap() as u32 - '0' as u32);
+            }
+            _ => {}
+        }
+    }
+
+    if key == 0 {
+        return 0;
+    }
+
+    (modifiers | key) as i32
+}
+
 pub async fn bind_global_hotkeys(
     bindings: &[HotkeyBinding],
     action_tx: UnboundedSender<HotkeyAction>,
+    previous: &[HotkeyBinding],
 ) -> (Option<HotkeyHandle>, HotkeysConfigureResult) {
     let unbound_result = || HotkeysConfigureResult {
         bindings: bindings
@@ -235,6 +400,10 @@ pub async fn bind_global_hotkeys(
             warn!("Falha ao registrar app ID {APP_ID} no portal: {e}");
         }
     }
+
+    // Tentar configurar via KGlobalAccel (KDE) antes de CreateSession
+    // para evitar QuickDialog na primeira instalação
+    try_kde_global_accel_setup(&conn, bindings).await;
 
     let mut create_opts = HashMap::new();
     create_opts.insert("handle_token".to_string(), Value::from("luna_create"));
@@ -325,15 +494,18 @@ pub async fn bind_global_hotkeys(
                 .any(|(id, trig)| id == &b.id && triggers_match(trig, &b.trigger))
         });
 
-    let statuses = if all_restored {
-        bindings
-            .iter()
-            .map(|b| HotkeyStatus {
-                id: b.id.clone(),
-                trigger: b.trigger.clone(),
-                bound: true,
-            })
-            .collect::<Vec<_>>()
+    let (mut statuses, reported) = if all_restored {
+        (
+            bindings
+                .iter()
+                .map(|b| HotkeyStatus {
+                    id: b.id.clone(),
+                    trigger: b.trigger.clone(),
+                    bound: true,
+                })
+                .collect::<Vec<_>>(),
+            restored.clone(),
+        )
     } else {
         // BindShortcuts: (session, a(sa{sv}), parent_window s, options a{sv});
         // KDE exige "description" nas props; o trigger vai em "preferred_trigger"
@@ -371,10 +543,11 @@ pub async fn bind_global_hotkeys(
         }
         .unwrap_or_default();
 
-        bindings
+        let reported = bound;
+        let statuses = bindings
             .iter()
             .map(|b| {
-                let actual = bound.iter().find(|(id, _)| id == &b.id);
+                let actual = reported.iter().find(|(id, _)| id == &b.id);
                 HotkeyStatus {
                     id: b.id.clone(),
                     trigger: actual
@@ -384,7 +557,8 @@ pub async fn bind_global_hotkeys(
                     bound: actual.is_some(),
                 }
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (statuses, reported)
     };
 
     let session_for_task = session_handle.clone();
@@ -403,6 +577,16 @@ pub async fn bind_global_hotkeys(
             }
         }
     });
+
+    // O portal ignora o trigger preferred quando a ação do KDE já tem tecla
+    // salva; a app só força quando a mudança veio dela (rebind explícito).
+    let forced = bindings_to_force(previous, &reported, bindings);
+    apply_kde_shortcuts(&conn, &forced).await;
+    for b in &forced {
+        if let Some(status) = statuses.iter_mut().find(|s| s.id == b.id) {
+            status.trigger = b.trigger.clone();
+        }
+    }
 
     (
         Some(HotkeyHandle::new(handle.abort_handle())),
@@ -525,5 +709,78 @@ pub async fn notify_error(title: &str, message: &str) {
         let _ = proxy
             .add_notification("br.com.lunagg.LunaStream.error", notif)
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn binding(id: &str, trigger: &str) -> HotkeyBinding {
+        HotkeyBinding {
+            id: id.to_string(),
+            trigger: trigger.to_string(),
+        }
+    }
+
+    #[test]
+    fn qkeysequence_combina_modificadores_e_teclas() {
+        assert_eq!(parse_xdg_trigger_to_qkeysequence("ALT+F5"), 150994996);
+        assert_eq!(parse_xdg_trigger_to_qkeysequence("ALT+G"), 134217799);
+        assert_eq!(
+            parse_xdg_trigger_to_qkeysequence("CTRL+SHIFT+A"),
+            0x06000041
+        );
+        assert_eq!(parse_xdg_trigger_to_qkeysequence("ALT"), 0);
+    }
+
+    #[test]
+    fn qkeysequence_aceita_letra_f_isolada() {
+        assert_ne!(parse_xdg_trigger_to_qkeysequence("ALT+F"), 0);
+    }
+
+    #[test]
+    fn bindings_to_force_apenas_quando_a_app_mudou_o_atalho() {
+        let previous = vec![
+            binding("save_clip", "ALT+F5"),
+            binding("toggle_record", "ALT+F6"),
+        ];
+        let reported = vec![
+            ("save_clip".to_string(), "Alt+F5".to_string()),
+            ("toggle_record".to_string(), "Alt+F6".to_string()),
+        ];
+        let next = vec![
+            binding("save_clip", "Alt+F5"),
+            binding("toggle_record", "ALT+F8"),
+        ];
+        let forced: Vec<&str> = bindings_to_force(&previous, &reported, &next)
+            .iter()
+            .map(|b| b.id.as_str())
+            .collect();
+        assert_eq!(forced, vec!["toggle_record"]);
+    }
+
+    #[test]
+    fn bindings_to_force_respeita_mudanca_feita_no_kde() {
+        let previous = vec![binding("save_clip", "ALT+F5")];
+        // O usuário trocou a tecla direto no KDE: a app não deve sobrescrever.
+        let reported = vec![("save_clip".to_string(), "Alt+F9".to_string())];
+        let next = vec![binding("save_clip", "ALT+F5")];
+        assert!(bindings_to_force(&previous, &reported, &next).is_empty());
+    }
+
+    #[test]
+    fn bindings_to_force_usa_preferencias_da_app_no_primeiro_configure() {
+        let reported = vec![("save_clip".to_string(), "Alt+F9".to_string())];
+        let next = vec![binding("save_clip", "ALT+F5")];
+        assert_eq!(bindings_to_force(&[], &reported, &next).len(), 1);
+    }
+
+    #[test]
+    fn bindings_to_force_ignora_atalho_ja_igual_ao_do_kde() {
+        let previous = vec![binding("save_clip", "ALT+F5")];
+        let reported = vec![("save_clip".to_string(), "Alt+F5".to_string())];
+        let next = vec![binding("save_clip", "ALT+F5")];
+        assert!(bindings_to_force(&previous, &reported, &next).is_empty());
     }
 }

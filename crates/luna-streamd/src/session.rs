@@ -40,7 +40,6 @@ pub struct CaptureSession {
     tracks: Vec<TrackId>,
     replay_buffer: Arc<Mutex<Option<ReplayRingBuffer>>>,
     record_muxer: Arc<Mutex<Option<LiveRecordMuxer>>>,
-    hotkey_handle: Option<HotkeyHandle>,
     hotkey_bound: bool,
     hotkey_trigger: Option<String>,
     replay_duration_secs: u32,
@@ -127,9 +126,10 @@ impl SessionManager {
             }
         }
 
+        let previous = self.hotkey_requested.lock().await.clone();
         let (action_tx, mut action_rx) = tokio::sync::mpsc::unbounded_channel();
         let (handle_opt, result) =
-            crate::hotkey::bind_global_hotkeys(&params.bindings, action_tx).await;
+            crate::hotkey::bind_global_hotkeys(&params.bindings, action_tx, &previous).await;
 
         let mut hotkey_lock = self.global_hotkey.lock().await;
         match handle_opt {
@@ -426,7 +426,6 @@ impl SessionManager {
             tracks,
             replay_buffer,
             record_muxer,
-            hotkey_handle: None,
             hotkey_bound,
             hotkey_trigger: hotkey_trigger.clone(),
             replay_duration_secs: replay.map(|(d, _)| d).unwrap_or(30),
@@ -746,11 +745,6 @@ impl SessionManager {
         let rb = rb_opt.take().ok_or(ErrorCode::NotReplaying)?;
         let (buffered_ms, _) = rb.status();
 
-        if let Some(h) = session.hotkey_handle.take() {
-            h.close();
-            session.hotkey_bound = false;
-        }
-
         let rec_active = sync::lock(&session.record_muxer).is_some();
         if !rec_active {
             if let Some(s) = lock.take() {
@@ -820,13 +814,10 @@ fn ensure_audio_tracks_available(
     Ok(())
 }
 
-/// Encerra a sessão de captura: aborta o bus, fecha o hotkey, para o router de
-/// áudio e manda o pipeline para Null (sempre fora de callbacks do bus).
+/// Encerra a sessão de captura: aborta o bus, para o router de áudio e manda o
+/// pipeline para Null (sempre fora de callbacks do bus).
 async fn teardown_session(mut s: CaptureSession) {
     s.bus_abort.abort();
-    if let Some(h) = s.hotkey_handle.take() {
-        h.close();
-    }
     if let Some(mut router) = s.audio_router.take() {
         router.stop().await;
     }
