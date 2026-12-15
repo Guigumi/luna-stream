@@ -361,7 +361,7 @@ export component GalleryTab inherits VerticalLayout {
                                     PillBadge {
                                         text: item.kind-label;
                                         bg: item.is-clip ? Theme.accent : Theme.surface-elevated;
-                                        fg: #FFFFFF;
+                                        fg: Theme.on-accent;
                                         border-col: transparent;
                                     }
                                 }
@@ -371,7 +371,7 @@ export component GalleryTab inherits VerticalLayout {
                                     PillBadge {
                                         text: item.duration-label;
                                         bg: #000000;
-                                        fg: #FFFFFF;
+                                        fg: Theme.text-primary;
                                         border-col: transparent;
                                     }
                                 }

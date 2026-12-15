@@ -60,9 +60,9 @@ export component HomeTab inherits VerticalLayout {
                     }
                     PillBadge {
                         text: root.replay-active ? "Ativo" : "Inativo";
-                        bg: root.replay-active ? Theme.emerald-muted : Theme.surface-elevated;
-                        fg: root.replay-active ? Theme.emerald : Theme.text-secondary;
-                        border-col: root.replay-active ? Theme.emerald : Theme.border;
+                        bg: root.replay-active ? Theme.active-muted : Theme.surface-elevated;
+                        fg: root.replay-active ? Theme.active : Theme.text-secondary;
+                        border-col: root.replay-active ? Theme.active : Theme.border;
                     }
                 }
 
@@ -151,7 +151,7 @@ export component HomeTab inherits VerticalLayout {
 
                 if root.last-saved-label != "" : Text {
                     text: root.last-saved-label;
-                    color: Theme.emerald;
+                    color: Theme.active;
                     font-size: 11px;
                     overflow: elide;
                 }
@@ -179,9 +179,9 @@ export component HomeTab inherits VerticalLayout {
                     }
                     PillBadge {
                         text: root.recording ? "Gravando" : "Inativa";
-                        bg: root.recording ? Theme.emerald-muted : Theme.surface-elevated;
-                        fg: root.recording ? Theme.emerald : Theme.text-secondary;
-                        border-col: root.recording ? Theme.emerald : Theme.border;
+                        bg: root.recording ? Theme.active-muted : Theme.surface-elevated;
+                        fg: root.recording ? Theme.active : Theme.text-secondary;
+                        border-col: root.recording ? Theme.active : Theme.border;
                     }
                 }
 
@@ -191,7 +191,7 @@ export component HomeTab inherits VerticalLayout {
                     background: Theme.surface-elevated;
                     border-radius: 2px;
                     border-width: 1px;
-                    border-color: Theme.emerald;
+                    border-color: Theme.active;
 
                     HorizontalLayout {
                         padding-left: 10px;
@@ -205,7 +205,7 @@ export component HomeTab inherits VerticalLayout {
                         }
                         Text {
                             text: root.record-status-label;
-                            color: Theme.emerald;
+                            color: Theme.active;
                             font-size: 13px;
                             font-weight: 700;
                             vertical-alignment: center;
@@ -377,7 +377,7 @@ export component HomeTab inherits VerticalLayout {
                                     PillBadge {
                                         text: item.kind-label;
                                         bg: item.is-clip ? Theme.accent : Theme.surface-elevated;
-                                        fg: #FFFFFF;
+                                        fg: Theme.on-accent;
                                         border-col: transparent;
                                     }
                                 }
@@ -387,7 +387,7 @@ export component HomeTab inherits VerticalLayout {
                                     PillBadge {
                                         text: item.duration-label;
                                         bg: #000000;
-                                        fg: #FFFFFF;
+                                        fg: Theme.text-primary;
                                         border-col: transparent;
                                     }
                                 }

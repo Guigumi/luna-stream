@@ -9,15 +9,16 @@ export global Theme {
     out property <color> surface-hover: #303030;
     out property <color> border: #2C2C2C;
     out property <color> border-active: #3E3E3E;
-    out property <color> accent: #EB4141;
-    out property <color> accent-hover: #F55A5A;
-    out property <color> accent-muted: #5A1E1E;
-    out property <color> emerald: #22C55E;
-    out property <color> emerald-muted: #144026;
-    out property <color> text-primary: #FFFFFF;
-    out property <color> text-secondary: #A0A0A0;
-    out property <color> text-muted: #646464;
-    out property <color> danger: #EB4141;
+    out property <color> accent: #99C2F9;
+    out property <color> accent-hover: #B9D7FC;
+    out property <color> accent-muted: #1D3450;
+    out property <color> active: #B9D7FC;
+    out property <color> active-muted: #24405F;
+    out property <color> text-primary: #99C2F9;
+    out property <color> text-secondary: #7FA8DC;
+    out property <color> text-muted: #54759E;
+    out property <color> on-accent: #0D1B2E;
+    out property <color> danger: #99C2F9;
 }
 
 export component LunaCard inherits Rectangle {
@@ -91,7 +92,7 @@ export component FlatButton inherits Rectangle {
         Text {
             text: root.text;
             color: root.disabled ? Theme.text-muted :
-                   (root.primary || root.danger) ? #FFFFFF :
+                   (root.primary || root.danger) ? Theme.on-accent :
                    Theme.text-primary;
             font-size: 13px;
             font-weight: 600;
@@ -263,7 +264,7 @@ export component FlatSelect inherits Rectangle {
 
         VerticalLayout { height: 28px; alignment: center; spacing: 0;
             Image {
-                source: @image-url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 7 L8 11 L12 7' stroke='%23A0A0A0' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+                source: @image-url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 7 L8 11 L12 7' stroke='%237FA8DC' stroke-width='2' fill='none'/%3E%3C/svg%3E");
                 width: 20px;
                 height: 20px;
                 vertical-alignment: center;
@@ -359,7 +360,7 @@ component CalendarDay inherits Rectangle {
 
     Text {
         text: root.day-number == 0 ? "" : root.day-number;
-        color: root.selected ? #FFFFFF :
+        color: root.selected ? Theme.on-accent :
                root.in-range ? Theme.text-primary :
                root.is-today ? Theme.accent-hover :
                root.current-month ? Theme.text-primary : Theme.text-muted;

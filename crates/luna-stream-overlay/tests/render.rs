@@ -21,7 +21,7 @@ fn sample_event() -> OverlayEvent {
 fn test_render_overlay_frame_dimensions_and_semantic_colors() {
     let appearance = OverlayAppearance::default();
 
-    // 1. ClipSaved deve ter barra semântica #EB4141
+    // 1. ClipSaved deve ter barra semântica #99C2F9
     let clip_buf = render_overlay_frame(&sample_event(), &appearance, 1.0);
     assert_eq!(clip_buf.len(), 280 * 56 * 4);
 
@@ -31,29 +31,29 @@ fn test_render_overlay_frame_dimensions_and_semantic_colors() {
         "Canto (0,0) deve ter alpha 0 (transparente)"
     );
 
-    // No centro da barra lateral esquerda (x=1, y=28), devemos encontrar o vermelho #EB4141
-    assert_eq!(pixel_argb(&clip_buf, 1, 28), (0xEB, 0x41, 0x41, 0xFF));
+    // No centro da barra lateral esquerda (x=1, y=28), devemos encontrar o azul #99C2F9
+    assert_eq!(pixel_argb(&clip_buf, 1, 28), (0x99, 0xC2, 0xF9, 0xFF));
 
     // No meio do fundo sem texto (x=260, y=28), deve conter o fundo escuro #141414
     assert_eq!(pixel_argb(&clip_buf, 260, 28), (0x14, 0x14, 0x14, 0xFF));
 
-    // 2. ReplayStarted deve ter barra semântica #22C55E
+    // 2. ReplayStarted deve ter barra semântica #B9D7FC
     let rep_event = OverlayEvent {
         kind: OverlayKind::ReplayStarted,
         title: "Replay ativado".to_string(),
         subtitle: "Buffer de 30s ativo".to_string(),
     };
     let rep_buf = render_overlay_frame(&rep_event, &appearance, 1.0);
-    assert_eq!(pixel_argb(&rep_buf, 1, 28), (0x22, 0xC5, 0x5E, 0xFF));
+    assert_eq!(pixel_argb(&rep_buf, 1, 28), (0xB9, 0xD7, 0xFC, 0xFF));
 
-    // 3. ReplayStopped deve ter barra semântica #A0A0A0
+    // 3. ReplayStopped deve ter barra semântica #54759E
     let stop_event = OverlayEvent {
         kind: OverlayKind::ReplayStopped,
         title: "Replay parado".to_string(),
         subtitle: "Buffer liberado".to_string(),
     };
     let stop_buf = render_overlay_frame(&stop_event, &appearance, 1.0);
-    assert_eq!(pixel_argb(&stop_buf, 1, 28), (0xA0, 0xA0, 0xA0, 0xFF));
+    assert_eq!(pixel_argb(&stop_buf, 1, 28), (0x54, 0x75, 0x9E, 0xFF));
 }
 
 #[test]

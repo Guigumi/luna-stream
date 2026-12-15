@@ -96,16 +96,16 @@ pub fn generate_tray_icon(state: TrayVisualState) -> Icon {
 
             let (a, r, g, b) = if is_dot {
                 match state {
-                    TrayVisualState::Recording => (255, 239, 68, 68), // Carmesim #EF4444
-                    TrayVisualState::ReplayActive => (255, 16, 185, 129), // Esmeralda #10B981
+                    TrayVisualState::Recording => (255, 153, 194, 249), // #99C2F9
+                    TrayVisualState::ReplayActive => (255, 185, 215, 252), // #B9D7FC
                     TrayVisualState::Idle => (0, 0, 0, 0),
                 }
             } else if is_moon {
-                (255, 235, 65, 65) // Accent Luna #EB4141
+                (255, 153, 194, 249) // #99C2F9
             } else if d_disc <= 14.0 {
-                (255, 20, 20, 20) // Disco escuro base #141414
+                (255, 20, 20, 20) // #141414
             } else {
-                (0, 0, 0, 0) // Transparente
+                (0, 0, 0, 0)
             };
 
             data.push(a);

@@ -322,12 +322,12 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
 
         let accent_color = match event.kind {
             OverlayKind::ClipSaved | OverlayKind::RecordStopped => {
-                tiny_skia::Color::from_rgba8(0xEB, 0x41, 0x41, 0xFF)
+                tiny_skia::Color::from_rgba8(0x99, 0xC2, 0xF9, 0xFF)
             }
             OverlayKind::ReplayStarted | OverlayKind::RecordStarted => {
-                tiny_skia::Color::from_rgba8(0x22, 0xC5, 0x5E, 0xFF)
+                tiny_skia::Color::from_rgba8(0xB9, 0xD7, 0xFC, 0xFF)
             }
-            OverlayKind::ReplayStopped => tiny_skia::Color::from_rgba8(0xA0, 0xA0, 0xA0, 0xFF),
+            OverlayKind::ReplayStopped => tiny_skia::Color::from_rgba8(0x54, 0x75, 0x9E, 0xFF),
         };
 
         let mut bar_paint = tiny_skia::Paint::default();
@@ -354,7 +354,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             title_size,
             16.0,
             12.0,
-            tiny_skia::Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
+            tiny_skia::Color::from_rgba8(0x99, 0xC2, 0xF9, 0xFF),
         );
     }
     if let Some(regular_font) = &fonts.regular {
@@ -365,7 +365,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             subtitle_size,
             16.0,
             31.0,
-            tiny_skia::Color::from_rgba8(0xA0, 0xA0, 0xA0, 0xFF),
+            tiny_skia::Color::from_rgba8(0x7F, 0xA8, 0xDC, 0xFF),
         );
     }
 
