@@ -111,7 +111,7 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                                     "jsonrpc": "2.0",
                                     "id": id,
                                     "result": {
-                                        "hotkey_trigger": "ALT+F8"
+                                        "hotkey_trigger": "ALT+F5"
                                     }
                                 })
                             }
@@ -244,7 +244,7 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         cmd_tx
             .send(UiCommand::CaptureHotkey {
                 bind_id: HOTKEY_TOGGLE_RECORD.into(),
-                trigger: "ALT+F8".into(), // mesmo do clipe -> conflito!
+                trigger: "ALT+F5".into(), // mesmo do clipe (save_clip) -> conflito!
             })
             .unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;

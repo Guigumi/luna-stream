@@ -20,8 +20,8 @@ fn defaults_roundtrip_and_atomic_permissions() {
     assert_eq!(prefs.audio_profile, AudioCaptureProfile::SystemAndMic);
     assert_eq!(prefs.output_device, "default");
     assert_eq!(prefs.mic_device, "default");
-    assert_eq!(prefs.replay_hotkey, "ALT+F8");
-    assert_eq!(prefs.record_hotkey, "ALT+F9");
+    assert_eq!(prefs.replay_hotkey, "ALT+F5");
+    assert_eq!(prefs.record_hotkey, "ALT+F6");
     assert_eq!(prefs.capture_hotkey, "ALT+F7");
     assert_eq!(prefs.window_hotkey, "ALT+F12");
     assert_eq!(prefs.clip_duration_secs, 30);
@@ -37,12 +37,12 @@ fn defaults_roundtrip_and_atomic_permissions() {
     assert!(
         hk.bindings
             .iter()
-            .any(|b| b.id == "save_clip" && b.trigger == "ALT+F8")
+            .any(|b| b.id == "save_clip" && b.trigger == "ALT+F5")
     );
     assert!(
         hk.bindings
             .iter()
-            .any(|b| b.id == "toggle_record" && b.trigger == "ALT+F9")
+            .any(|b| b.id == "toggle_record" && b.trigger == "ALT+F6")
     );
     assert!(
         hk.bindings
@@ -183,8 +183,8 @@ fn legacy_v050_json_migration_defaults_new_fields() {
     assert_eq!(loaded.bitrate_kbps, 15_000);
     assert_eq!(loaded.resolution, ResolutionPreset::Native);
     assert_eq!(loaded.audio_profile, AudioCaptureProfile::SystemAndMic);
-    assert_eq!(loaded.replay_hotkey, "ALT+F8");
-    assert_eq!(loaded.record_hotkey, "ALT+F9");
+    assert_eq!(loaded.replay_hotkey, "ALT+F5");
+    assert_eq!(loaded.record_hotkey, "ALT+F6");
     assert!(loaded.clear_after_save);
 }
 

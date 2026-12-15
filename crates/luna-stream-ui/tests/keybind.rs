@@ -70,8 +70,8 @@ fn test_default_hotkey_for_each_bind_id() {
     use luna_stream_proto::{
         HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
     };
-    assert_eq!(default_hotkey_for_id(HOTKEY_SAVE_CLIP), Some("ALT+F8"));
-    assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_RECORD), Some("ALT+F9"));
+    assert_eq!(default_hotkey_for_id(HOTKEY_SAVE_CLIP), Some("ALT+F5"));
+    assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_RECORD), Some("ALT+F6"));
     assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_CAPTURE), Some("ALT+F7"));
     assert_eq!(default_hotkey_for_id(HOTKEY_TOGGLE_WINDOW), Some("ALT+F12"));
     assert_eq!(default_hotkey_for_id("desconhecido"), None);

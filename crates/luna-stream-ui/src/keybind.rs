@@ -4,8 +4,8 @@ use luna_stream_proto::{
     HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
 };
 
-pub const DEFAULT_REPLAY_HOTKEY: &str = "ALT+F8";
-pub const DEFAULT_RECORD_HOTKEY: &str = "ALT+F9";
+pub const DEFAULT_REPLAY_HOTKEY: &str = "ALT+F5";
+pub const DEFAULT_RECORD_HOTKEY: &str = "ALT+F6";
 pub const DEFAULT_CAPTURE_HOTKEY: &str = "ALT+F7";
 pub const DEFAULT_WINDOW_HOTKEY: &str = "ALT+F12";
 
