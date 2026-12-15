@@ -11,6 +11,9 @@ Instale os pré-requisitos listados em [docs/dev-setup.md](docs/dev-setup.md), d
 ### 1. Aplicativo Desktop Nativo (Slint + System Tray)
 
 ```bash
+# A HUD usa um binário separado; compile-o antes de rodar a UI
+cargo build -p luna-stream-overlay
+
 # Compilar e iniciar o app nativo (sobe o daemon automaticamente se necessário)
 cargo run -p luna-stream-ui
 

@@ -10,7 +10,8 @@ Este roteiro valida em hardware real Linux (Wayland / KDE Plasma / GNOME) o apli
 # roda na raiz do repositório
 
 # 1. Compila os binários em modo release otimizado
-cargo build --release -p luna-streamd -p luna-stream-ui
+# (luna-stream-overlay é um binário separado que a UI executa por evento)
+cargo build --release -p luna-streamd -p luna-stream-ui -p luna-stream-overlay
 
 # 2. Executa o aplicativo desktop nativo
 ./target/release/luna-stream

@@ -173,6 +173,8 @@ export component AppWindow inherits Window {
 
         // Overlay HUD: notificação visual ao clipar/replay/gravação (canto superior direito)
         if root.overlay-visible : Rectangle {
+            // z explícito: declarado antes do layout principal, sem ele fica atrás
+            z: 10;
             x: parent.width - 300px;
             y: 20px;
             width: 280px;
