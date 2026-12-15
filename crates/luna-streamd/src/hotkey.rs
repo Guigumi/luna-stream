@@ -471,98 +471,58 @@ pub async fn bind_global_hotkeys(
         }
     };
 
-    // ListShortcuts devolve os atalhos que o app já tinha registrado antes
-    // (KDE persiste entre sessões). Se nada mudou, pular o BindShortcuts
-    // evita reabrir a janela de configuração da DE a cada inicialização.
-    let mut list_opts = HashMap::new();
-    list_opts.insert("handle_token".to_string(), Value::from("luna_list"));
-    let restored = match portal_call(
+    // BindShortcuts sempre: é ele que marca o atalho como ativo no KGlobalAccel.
+    // Pular quando "nada mudou" deixa a componente inativa após reiniciar.
+    // BindShortcuts: (session, a(sa{sv}), parent_window s, options a{sv});
+    // KDE exige "description" nas props; o trigger vai em "preferred_trigger"
+    let shortcuts: Vec<_> = bindings
+        .iter()
+        .map(|b| {
+            let mut props = HashMap::new();
+            props.insert(
+                "description".to_string(),
+                Value::from(description_for_id(&b.id).to_string()),
+            );
+            props.insert(
+                "preferred_trigger".to_string(),
+                Value::from(b.trigger.clone()),
+            );
+            (b.id.clone(), props)
+        })
+        .collect();
+    let mut bind_opts = HashMap::new();
+    bind_opts.insert("handle_token".to_string(), Value::from("luna_bind"));
+    let reported = match portal_call(
         &conn,
         "org.freedesktop.portal.GlobalShortcuts",
-        "ListShortcuts",
-        "luna_list",
-        &(session_handle.clone(), list_opts),
+        "BindShortcuts",
+        "luna_bind",
+        &(session_handle.clone(), shortcuts, String::new(), bind_opts),
     )
     .await
     {
         Ok(res) => res.get("shortcuts").map(parse_shortcut_list),
-        Err(_) => None,
+        Err(e) => {
+            warn!("Falha ao vincular atalhos no GlobalShortcuts: {e}");
+            return (None, unbound_result());
+        }
     }
     .unwrap_or_default();
 
-    let all_restored = !bindings.is_empty()
-        && bindings.iter().all(|b| {
-            restored
-                .iter()
-                .any(|(id, trig)| id == &b.id && triggers_match(trig, &b.trigger))
-        });
-
-    let (mut statuses, reported) = if all_restored {
-        (
-            bindings
-                .iter()
-                .map(|b| HotkeyStatus {
-                    id: b.id.clone(),
-                    trigger: b.trigger.clone(),
-                    bound: true,
-                })
-                .collect::<Vec<_>>(),
-            restored.clone(),
-        )
-    } else {
-        // BindShortcuts: (session, a(sa{sv}), parent_window s, options a{sv});
-        // KDE exige "description" nas props; o trigger vai em "preferred_trigger"
-        let shortcuts: Vec<_> = bindings
-            .iter()
-            .map(|b| {
-                let mut props = HashMap::new();
-                props.insert(
-                    "description".to_string(),
-                    Value::from(description_for_id(&b.id).to_string()),
-                );
-                props.insert(
-                    "preferred_trigger".to_string(),
-                    Value::from(b.trigger.clone()),
-                );
-                (b.id.clone(), props)
-            })
-            .collect();
-        let mut bind_opts = HashMap::new();
-        bind_opts.insert("handle_token".to_string(), Value::from("luna_bind"));
-        let bound = match portal_call(
-            &conn,
-            "org.freedesktop.portal.GlobalShortcuts",
-            "BindShortcuts",
-            "luna_bind",
-            &(session_handle.clone(), shortcuts, String::new(), bind_opts),
-        )
-        .await
-        {
-            Ok(res) => res.get("shortcuts").map(parse_shortcut_list),
-            Err(e) => {
-                warn!("Falha ao vincular atalhos no GlobalShortcuts: {e}");
-                return (None, unbound_result());
+    let mut statuses = bindings
+        .iter()
+        .map(|b| {
+            let actual = reported.iter().find(|(id, _)| id == &b.id);
+            HotkeyStatus {
+                id: b.id.clone(),
+                trigger: actual
+                    .map(|(_, t)| t.clone())
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| b.trigger.clone()),
+                bound: actual.is_some(),
             }
-        }
-        .unwrap_or_default();
-
-        let reported = bound;
-        let statuses = bindings
-            .iter()
-            .map(|b| {
-                let actual = reported.iter().find(|(id, _)| id == &b.id);
-                HotkeyStatus {
-                    id: b.id.clone(),
-                    trigger: actual
-                        .map(|(_, t)| t.clone())
-                        .filter(|t| !t.is_empty())
-                        .unwrap_or_else(|| b.trigger.clone()),
-                    bound: actual.is_some(),
-                }
-            })
-            .collect::<Vec<_>>();
-        (statuses, reported)
-    };
+        })
+        .collect::<Vec<_>>();
 
     let session_for_task = session_handle.clone();
     let handle = tokio::spawn(async move {
