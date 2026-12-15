@@ -365,7 +365,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             subtitle_size,
             16.0,
             31.0,
-            tiny_skia::Color::from_rgba8(0x7F, 0xA8, 0xDC, 0xFF),
+            tiny_skia::Color::from_rgba8(0x9E, 0x9E, 0x9E, 0xFF),
         );
     }
 
