@@ -100,8 +100,6 @@ pub struct UiSnapshot {
     pub encoder_label: String,
     pub replay_active: bool,
     pub replay_progress: u32,
-    pub replay_buffer_label: String,
-    pub replay_ram_label: String,
     pub hotkeys: Vec<HotkeyStatus>,
     pub can_save_clip: bool,
     pub saving_clip: bool,
@@ -236,8 +234,6 @@ pub async fn run_supervisor(
         encoder_label: "Detectando encoder...".to_string(),
         replay_active: false,
         replay_progress: 0,
-        replay_buffer_label: "0s / 30s".to_string(),
-        replay_ram_label: "0 MB / 512 MB".to_string(),
         hotkeys: Vec::new(),
         can_save_clip: false,
         saving_clip: false,
@@ -732,10 +728,6 @@ pub async fn run_supervisor(
                                 if st.active {
                                     let target_ms = (st.duration_secs * 1000).max(1) as u64;
                                     snapshot.replay_progress = ((st.buffered_ms * 100) / target_ms).min(100) as u32;
-                                    let secs = st.buffered_ms / 1000;
-                                    snapshot.replay_buffer_label = format!("{secs}s / {}s", st.duration_secs);
-                                    let ram_formatted = format_size_mb(st.ram_bytes);
-                                    snapshot.replay_ram_label = format!("{ram_formatted} / {} MB", st.max_ram_mb);
                                 }
                                 if let Some(err) = st.last_error {
                                     snapshot.error_banner = err;

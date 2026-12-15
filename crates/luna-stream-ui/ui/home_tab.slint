@@ -1,4 +1,4 @@
-import { Theme, LunaCard, PillBadge, FlatIconButton, Icon, IconButton } from "theme.slint";
+import { Theme, LunaCard, PillBadge, FlatIconButton, HotkeyChip, Icon, IconButton } from "theme.slint";
 import { UiMediaItem } from "types.slint";
 
 export component HomeTab inherits VerticalLayout {
@@ -8,28 +8,22 @@ export component HomeTab inherits VerticalLayout {
 
     in-out property <bool> replay-active: false;
     in-out property <int> replay-progress: 0;
-    in-out property <string> replay-buffer-label: "0s / 30s";
-    in-out property <string> replay-ram-label: "0 MB / 512 MB";
+    in-out property <string> capture-hotkey-label: "Alt + F7";
     in-out property <string> replay-hotkey-label: "Alt + F5";
     in-out property <bool> can-save-clip: false;
     in-out property <bool> saving-clip: false;
     in-out property <string> last-saved-label: "";
-    in-out property <bool> capturing-replay: false;
 
     in-out property <bool> recording: false;
     in-out property <string> record-status-label: "Inativa";
     in-out property <string> record-hotkey-label: "Alt + F6";
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
-    in-out property <bool> capturing-record: false;
 
     in-out property <[UiMediaItem]> recent-items: [];
     callback toggle-replay();
     callback save-clip();
     callback toggle-record();
-    callback start-capture-replay();
-    callback start-capture-record();
-    callback cancel-capture();
     callback open-media(string);
     callback navigate-to-gallery();
 
@@ -42,13 +36,14 @@ export component HomeTab inherits VerticalLayout {
         // Card 1: Replay
         replay-card := LunaCard {
             horizontal-stretch: 1;
+            active: root.replay-active;
 
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
                 alignment: start;
 
-                // Título e Status
+                // Título
                 HorizontalLayout {
                     alignment: space-between;
                     HorizontalLayout {
@@ -67,76 +62,34 @@ export component HomeTab inherits VerticalLayout {
                             vertical-alignment: center;
                         }
                     }
-                    PillBadge {
-                        text: root.replay-active ? "Ativo" : "Inativo";
-                        bg: root.replay-active ? Theme.active-muted : Theme.surface-elevated;
-                        fg: root.replay-active ? Theme.active : Theme.text-secondary;
-                        border-col: root.replay-active ? Theme.active : Theme.border;
-                    }
                 }
 
                 // Barra de progresso flat
-                VerticalLayout {
-                    spacing: 6px;
-                    Rectangle {
-                        height: 8px;
-                        background: Theme.surface-elevated;
-                        border-radius: 2px;
+                Rectangle {
+                    height: 8px;
+                    background: Theme.surface-elevated;
+                    border-radius: 2px;
 
-                        Rectangle {
-                            x: 0px;
-                            width: root.replay-active ? ((parent.width * root.replay-progress) / 100) : 0px;
-                            height: parent.height;
-                            background: Theme.accent;
-                            border-radius: 2px;
-                        }
-                    }
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: root.replay-buffer-label;
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                        }
-                        Text {
-                            text: root.replay-ram-label;
-                            color: Theme.text-muted;
-                            font-size: 11px;
-                        }
+                    Rectangle {
+                        x: 0px;
+                        width: root.replay-active ? ((parent.width * root.replay-progress) / 100) : 0px;
+                        height: parent.height;
+                        background: Theme.accent;
+                        border-radius: 2px;
                     }
                 }
 
-                // Atalho de teclado
+                // Atalhos: toggle do buffer e salvar clipe
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Text {
-                        text: "Atalho:";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        vertical-alignment: center;
+                    HotkeyChip {
+                        icon: "play";
+                        label: root.capture-hotkey-label;
                     }
-                    if !root.capturing-replay : HorizontalLayout {
-                        spacing: 8px;
-                        PillBadge {
-                            text: root.replay-hotkey-label;
-                            bg: Theme.surface-elevated;
-                            fg: Theme.text-primary;
-                            border-col: Theme.border-active;
-                        }
-                    }
-                    if root.capturing-replay : HorizontalLayout {
-                        spacing: 8px;
-                        PillBadge {
-                            text: "Pressione as teclas...";
-                            bg: Theme.accent-muted;
-                            fg: Theme.accent-hover;
-                            border-col: Theme.accent;
-                        }
-                        FlatIconButton {
-                            text: "Cancelar";
-                            clicked => { root.cancel-capture(); }
-                        }
+                    HotkeyChip {
+                        icon: "save";
+                        label: root.replay-hotkey-label;
                     }
                 }
 
@@ -237,33 +190,9 @@ export component HomeTab inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Text {
-                        text: "Atalho:";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                    if !root.capturing-record : HorizontalLayout {
-                        spacing: 8px;
-                        PillBadge {
-                            text: root.record-hotkey-label;
-                            bg: Theme.surface-elevated;
-                            fg: Theme.text-primary;
-                            border-col: Theme.border-active;
-                        }
-                    }
-                    if root.capturing-record : HorizontalLayout {
-                        spacing: 8px;
-                        PillBadge {
-                            text: "Pressione as teclas...";
-                            bg: Theme.accent-muted;
-                            fg: Theme.accent-hover;
-                            border-col: Theme.accent;
-                        }
-                        FlatIconButton {
-                            text: "Cancelar";
-                            clicked => { root.cancel-capture(); }
-                        }
+                    HotkeyChip {
+                        icon: "record";
+                        label: root.record-hotkey-label;
                     }
                 }
 

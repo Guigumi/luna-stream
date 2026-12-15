@@ -27,8 +27,6 @@ export component AppWindow inherits Window {
     // Home / Replay
     in-out property <bool> replay-active: false;
     in-out property <int> replay-progress: 0;
-    in-out property <string> replay-buffer-label: "0s / 30s";
-    in-out property <string> replay-ram-label: "0 MB / 512 MB";
     in-out property <string> replay-hotkey-label: "Alt + F5";
     in-out property <bool> replay-hotkey-bound: true;
     in-out property <bool> can-save-clip: false;
@@ -369,38 +367,23 @@ export component AppWindow inherits Window {
                         height: parent.height;
                         replay-active: root.replay-active;
                         replay-progress: root.replay-progress;
-                        replay-buffer-label: root.replay-buffer-label;
-                        replay-ram-label: root.replay-ram-label;
+                        capture-hotkey-label: root.capture-hotkey-label;
                         replay-hotkey-label: root.replay-hotkey-label;
                         can-save-clip: root.can-save-clip;
                         saving-clip: root.saving-clip;
                         last-saved-label: root.last-saved-label;
-                        capturing-replay: root.capturing-bind-id == "save_clip";
 
                         recording: root.recording;
                         record-status-label: root.record-status-label;
                         record-hotkey-label: root.record-hotkey-label;
                         shared-session: root.shared-session;
                         restart-hint: root.restart-hint;
-                        capturing-record: root.capturing-bind-id == "toggle_record";
 
                         recent-items: root.recent-items;
 
                         toggle-replay => { root.toggle-replay(); }
                         save-clip => { root.save-clip(); }
                         toggle-record => { root.toggle-record(); }
-                        start-capture-replay => {
-                            root.capturing-bind-id = "save_clip";
-                            focus-scope.focus();
-                        }
-                        start-capture-record => {
-                            root.capturing-bind-id = "toggle_record";
-                            focus-scope.focus();
-                        }
-                        cancel-capture => {
-                            root.capturing-bind-id = "";
-                            root.cancel-capture-hotkey();
-                        }
                         open-media(p) => { root.open-media(p); }
                         navigate-to-gallery => {
                             root.active-tab = 1;

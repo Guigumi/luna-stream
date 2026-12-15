@@ -22,9 +22,10 @@ export global Theme {
 }
 
 export component LunaCard inherits Rectangle {
+    in property <bool> active: false;
     background: Theme.surface;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: root.active ? Theme.accent : Theme.border;
     border-radius: 2px;
 }
 
@@ -203,6 +204,37 @@ export component IconButton inherits Rectangle {
             tint: root.disabled ? Theme.text-muted :
                    (root.primary ? Theme.on-accent : Theme.text-primary);
             size: 18px;
+        }
+    }
+}
+
+export component HotkeyChip inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    height: 20px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.border-active;
+    background: Theme.surface-elevated;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 5px;
+        alignment: center;
+        Icon {
+            icon: root.icon;
+            tint: Theme.text-secondary;
+            size: 12px;
+        }
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
         }
     }
 }

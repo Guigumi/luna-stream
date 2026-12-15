@@ -49,8 +49,6 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
         encoder_label: "vah264enc · GPU".into(),
         replay_active: true,
         replay_progress: 80,
-        replay_buffer_label: "24s / 30s".into(),
-        replay_ram_label: "38 MB / 512 MB".into(),
         hotkeys: vec![
             HotkeyStatus {
                 id: HOTKEY_SAVE_CLIP.into(),
