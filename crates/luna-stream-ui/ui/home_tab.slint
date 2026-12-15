@@ -229,7 +229,7 @@ export component HomeTab inherits VerticalLayout {
                     vertical-alignment: center;
                 }
                 FlatIconButton {
-                    text: "Ver todas na Galeria ->";
+                    text: "Ver tudo";
                     clicked => { root.navigate-to-gallery(); }
                 }
             }
@@ -318,8 +318,8 @@ export component HomeTab inherits VerticalLayout {
                                     alignment: start;
                                     PillBadge {
                                         text: item.kind-label;
-                                        bg: item.is-clip ? Theme.accent : Theme.surface-elevated;
-                                        fg: Theme.on-accent;
+                                        bg: item.is-clip ? Theme.accent : #000000;
+                                        fg: item.is-clip ? Theme.on-accent : Theme.text-primary;
                                         border-col: transparent;
                                     }
                                 }
