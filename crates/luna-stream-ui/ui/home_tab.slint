@@ -15,7 +15,7 @@ export component HomeTab inherits VerticalLayout {
     in-out property <string> last-saved-label: "";
 
     in-out property <bool> recording: false;
-    in-out property <string> record-status-label: "Inativa";
+    in-out property <string> record-status-label: "";
     in-out property <string> record-hotkey-label: "Alt + F6";
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
@@ -121,13 +121,14 @@ export component HomeTab inherits VerticalLayout {
         // Card 2: Gravação
         recording-card := LunaCard {
             horizontal-stretch: 1;
+            active: root.recording;
 
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
                 alignment: start;
 
-                // Título e Status
+                // Título
                 HorizontalLayout {
                     alignment: space-between;
                     HorizontalLayout {
@@ -145,12 +146,6 @@ export component HomeTab inherits VerticalLayout {
                             font-weight: 700;
                             vertical-alignment: center;
                         }
-                    }
-                    PillBadge {
-                        text: root.recording ? "Gravando" : "Inativa";
-                        bg: root.recording ? Theme.active-muted : Theme.surface-elevated;
-                        fg: root.recording ? Theme.active : Theme.text-secondary;
-                        border-col: root.recording ? Theme.active : Theme.border;
                     }
                 }
 

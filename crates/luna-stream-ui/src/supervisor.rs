@@ -22,7 +22,6 @@ use tokio::sync::mpsc;
 use crate::config::{HOTKEY_IDS, UiPreferences};
 use crate::gallery::{
     GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder,
-    format_size_mb,
 };
 use crate::keybind::{format_hotkey_label, validate_hotkey};
 use crate::overlay::{OverlayEvent, OverlayKind};
@@ -758,8 +757,7 @@ pub async fn run_supervisor(
                                     let h = total_secs / 3600;
                                     let m = (total_secs % 3600) / 60;
                                     let s = total_secs % 60;
-                                    let size_str = format_size_mb(st.bytes_written);
-                                    snapshot.record_status_label = format!("{h:02}:{m:02}:{s:02} · {size_str}");
+                                    snapshot.record_status_label = format!("{h:02}:{m:02}:{s:02}");
                                 } else {
                                     snapshot.record_status_label.clear();
                                 }
