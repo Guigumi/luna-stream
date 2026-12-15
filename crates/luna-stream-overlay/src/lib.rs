@@ -354,7 +354,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             title_size,
             16.0,
             12.0,
-            tiny_skia::Color::from_rgba8(0x99, 0xC2, 0xF9, 0xFF),
+            tiny_skia::Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
         );
     }
     if let Some(regular_font) = &fonts.regular {
