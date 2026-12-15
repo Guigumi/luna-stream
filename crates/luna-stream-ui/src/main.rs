@@ -1,17 +1,12 @@
-use std::collections::VecDeque;
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use clap::Parser;
 use luna_stream_ui::config::UiPreferences;
 use luna_stream_ui::gallery::{GalleryFilter, GallerySortField, MediaKind, SortOrder};
 use luna_stream_ui::keybind;
-use luna_stream_ui::overlay::{
-    OverlayCommand, OverlayEvent, OverlayKind, spawn_overlay_controller,
-};
+use luna_stream_ui::overlay::{OverlayCommand, spawn_overlay_controller};
 use luna_stream_ui::single_instance::{InstanceRole, UiIncomingEvent, acquire_or_notify};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, run_supervisor,
@@ -91,11 +86,6 @@ fn main() -> ExitCode {
         }
     };
 
-    // Estado compartilhado do overlay entre a thread tokio (supervisor) e a thread Slint (UI)
-    // Fila: 2 eventos entre ticks não podem sobrescrever o anterior
-    let shared_overlay: Arc<Mutex<VecDeque<OverlayEvent>>> = Arc::new(Mutex::new(VecDeque::new()));
-    let shared_overlay_for_callback = shared_overlay.clone();
-
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (tray_action_tx, mut tray_action_rx) = mpsc::unbounded_channel();
 
@@ -131,7 +121,7 @@ fn main() -> ExitCode {
                         }
                     });
                 }
-                // O supervisor reemite via on_overlay, que alimenta toast e HUD.
+                // O supervisor reemite via on_overlay, que dispara a HUD.
                 UiIncomingEvent::Overlay(event) => {
                     let _ = tx_for_incoming.send(UiCommand::OverlayEvent(event));
                 }
@@ -413,50 +403,7 @@ fn main() -> ExitCode {
     // Callbacks do Supervisor para a thread principal de UI
     let app_weak_for_snap = app.as_weak();
     let app_weak_for_show = app.as_weak();
-    let app_weak_for_overlay = app.as_weak();
     let overlay_sender_for_callback = overlay_sender.clone();
-    let runtime_handle = runtime.handle().clone();
-
-    {
-        let shared = shared_overlay.clone();
-        let weak = app_weak_for_overlay.clone();
-        app.on_check_overlay(move || {
-            let event = {
-                let mut guard = shared.lock().unwrap();
-                guard.pop_front()
-            };
-            if let Some(event) = event {
-                let kind = match event.kind {
-                    OverlayKind::ReplayStarted => 0,
-                    OverlayKind::ReplayStopped => 1,
-                    OverlayKind::ClipSaved => 2,
-                    OverlayKind::RecordStarted => 3,
-                    OverlayKind::RecordStopped => 4,
-                };
-                let title = event.title.clone();
-                let subtitle = event.subtitle.clone();
-
-                if let Some(window) = weak.upgrade() {
-                    window.set_overlay_visible(true);
-                    window.set_overlay_title(title.as_str().into());
-                    window.set_overlay_subtitle(subtitle.as_str().into());
-                    window.set_overlay_kind(kind);
-
-                    // Auto-fade: esconde após 3 segundos
-                    let weak_fade = weak.clone();
-                    let handle = runtime_handle.clone();
-                    handle.spawn(async move {
-                        tokio::time::sleep(Duration::from_secs(3)).await;
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(w) = weak_fade.upgrade() {
-                                w.set_overlay_visible(false);
-                            }
-                        });
-                    });
-                }
-            }
-        });
-    }
 
     let callbacks = SupervisorCallbacks {
         on_snapshot: Box::new(move |snap| {
@@ -482,12 +429,6 @@ fn main() -> ExitCode {
             });
         }),
         on_overlay: Box::new(move |event| {
-            // Enfileira no mutex compartilhado para a thread Slint processar
-            {
-                let mut guard = shared_overlay_for_callback.lock().unwrap();
-                guard.push_back(event.clone());
-            }
-
             let _ = overlay_sender_for_callback.send(OverlayCommand::Show(event));
         }),
     };
