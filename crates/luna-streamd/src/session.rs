@@ -214,6 +214,11 @@ impl SessionManager {
                     }
                 }
             }
+            HotkeyAction::TogglePauseRecord => {
+                if self.record_status().await.recording {
+                    let _ = self.record_toggle_pause().await;
+                }
+            }
             HotkeyAction::ToggleWindow => {
                 dispatch_window_toggle().await;
             }
@@ -519,9 +524,11 @@ impl SessionManager {
         let lock = self.session.lock().await;
         if let Some(ref session) = *lock {
             if let Some(ref muxer) = *sync::lock(&session.record_muxer) {
-                let (duration_ms, bytes_written, path, encoder, format, last_err) = muxer.status();
+                let (duration_ms, bytes_written, path, encoder, format, last_err, paused) =
+                    muxer.status();
                 return RecordStatusResult {
                     recording: true,
+                    paused,
                     path: Some(path),
                     duration_ms,
                     bytes_written,
@@ -534,6 +541,7 @@ impl SessionManager {
 
         RecordStatusResult {
             recording: false,
+            paused: false,
             path: None,
             duration_ms: 0,
             bytes_written: 0,
@@ -541,6 +549,16 @@ impl SessionManager {
             format: None,
             last_error: None,
         }
+    }
+
+    pub async fn record_toggle_pause(&self) -> Result<bool, RpcError> {
+        let lock = self.session.lock().await;
+        if let Some(ref session) = *lock {
+            if let Some(ref muxer) = *sync::lock(&session.record_muxer) {
+                return Ok(muxer.toggle_pause());
+            }
+        }
+        Err(ErrorCode::NotRecording.into())
     }
 
     pub async fn record_stop(&self) -> Result<RecordStopResult, RpcError> {

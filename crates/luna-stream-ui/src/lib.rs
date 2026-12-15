@@ -4,8 +4,8 @@ use luna_stream_overlay::{
     OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
 };
 use luna_stream_proto::{
-    ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD,
-    HOTKEY_TOGGLE_WINDOW,
+    ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD,
+    HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
 };
 use slint::VecModel;
 use std::rc::Rc;
@@ -93,6 +93,10 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_record_hotkey_label(rec_label.as_str().into());
     window.set_pref_record_hotkey(rec_label.as_str().into());
     window.set_record_hotkey_bound(rec_bound);
+    let (pause_label, pause_bound) = bind_ui(HOTKEY_TOGGLE_PAUSE_RECORD, &snap.prefs.pause_hotkey);
+    window.set_pause_hotkey_label(pause_label.as_str().into());
+    window.set_pref_pause_hotkey(pause_label.as_str().into());
+    window.set_pause_hotkey_bound(pause_bound);
     let (cap_label, cap_bound) = bind_ui(HOTKEY_TOGGLE_CAPTURE, &snap.prefs.capture_hotkey);
     window.set_capture_hotkey_label(cap_label.as_str().into());
     window.set_capture_hotkey_bound(cap_bound);
@@ -105,6 +109,7 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_last_saved_label(snap.last_saved_label.as_str().into());
 
     window.set_recording(snap.recording);
+    window.set_record_paused(snap.record_paused);
     window.set_record_status_label(snap.record_status_label.as_str().into());
     window.set_shared_session(snap.shared_session);
     window.set_restart_hint(snap.restart_hint.as_str().into());

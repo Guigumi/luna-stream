@@ -68,6 +68,7 @@ impl Recorder {
         if !self.is_recording() {
             return RecordStatusResult {
                 recording: false,
+                paused: false,
                 path: None,
                 duration_ms: 0,
                 bytes_written: 0,
@@ -91,6 +92,7 @@ impl Recorder {
 
         RecordStatusResult {
             recording: true,
+            paused: false,
             path: self.output_path.clone(),
             duration_ms,
             bytes_written,

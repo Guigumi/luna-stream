@@ -180,6 +180,13 @@ fn main() -> ExitCode {
 
     {
         let tx = cmd_tx.clone();
+        app.on_toggle_pause_record(move || {
+            let _ = tx.send(UiCommand::TogglePauseRecord);
+        });
+    }
+
+    {
+        let tx = cmd_tx.clone();
         app.on_dismiss_error(move || {
             let _ = tx.send(UiCommand::DismissError);
         });

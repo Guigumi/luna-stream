@@ -15,6 +15,7 @@ pub mod methods {
     pub const RECORD_START: &str = "record.start";
     pub const RECORD_STATUS: &str = "record.status";
     pub const RECORD_STOP: &str = "record.stop";
+    pub const RECORD_TOGGLE_PAUSE: &str = "record.toggle_pause";
     pub const REPLAY_START: &str = "replay.start";
     pub const REPLAY_SAVE: &str = "replay.save";
     pub const REPLAY_STATUS: &str = "replay.status";
@@ -349,6 +350,8 @@ pub struct RecordStartResult {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RecordStatusResult {
     pub recording: bool,
+    #[serde(default)]
+    pub paused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
     #[serde(default)]
@@ -369,6 +372,11 @@ pub struct RecordStopResult {
     pub duration_ms: u64,
     #[serde(default)]
     pub bytes_written: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecordTogglePauseResult {
+    pub paused: bool,
 }
 
 fn default_replay_secs() -> u32 {
@@ -537,6 +545,7 @@ pub struct AudioDevicesResult {
 pub const HOTKEY_TOGGLE_CAPTURE: &str = "toggle_capture";
 pub const HOTKEY_SAVE_CLIP: &str = "save_clip";
 pub const HOTKEY_TOGGLE_RECORD: &str = "toggle_record";
+pub const HOTKEY_TOGGLE_PAUSE_RECORD: &str = "toggle_pause_record";
 pub const HOTKEY_TOGGLE_WINDOW: &str = "toggle_window";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

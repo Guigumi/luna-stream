@@ -35,9 +35,12 @@ export component AppWindow inherits Window {
 
     // Home / Gravação Manual
     in-out property <bool> recording: false;
+    in-out property <bool> record-paused: false;
     in-out property <string> record-status-label: "";
     in-out property <string> record-hotkey-label: "Alt + F6";
     in-out property <bool> record-hotkey-bound: true;
+    in-out property <string> pause-hotkey-label: "Alt + F8";
+    in-out property <bool> pause-hotkey-bound: true;
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
 
@@ -90,6 +93,7 @@ export component AppWindow inherits Window {
     in-out property <[string]> audio-input-labels: [];
     in-out property <string> pref-replay-hotkey: "Alt + F5";
     in-out property <string> pref-record-hotkey: "Alt + F6";
+    in-out property <string> pref-pause-hotkey: "Alt + F8";
     in-out property <bool> pref-clear-after-save: false;
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;
@@ -119,6 +123,7 @@ export component AppWindow inherits Window {
     callback toggle-replay();
     callback save-clip();
     callback toggle-record();
+    callback toggle-pause-record();
     callback dismiss-error();
     callback open-media(string);
     callback request-delete-media(string);
@@ -374,8 +379,10 @@ export component AppWindow inherits Window {
                         last-saved-label: root.last-saved-label;
 
                         recording: root.recording;
+                        record-paused: root.record-paused;
                         record-status-label: root.record-status-label;
                         record-hotkey-label: root.record-hotkey-label;
+                        pause-hotkey-label: root.pause-hotkey-label;
                         shared-session: root.shared-session;
                         restart-hint: root.restart-hint;
 
@@ -384,6 +391,7 @@ export component AppWindow inherits Window {
                         toggle-replay => { root.toggle-replay(); }
                         save-clip => { root.save-clip(); }
                         toggle-record => { root.toggle-record(); }
+                        toggle-pause => { root.toggle-pause-record(); }
                         open-media(p) => { root.open-media(p); }
                         navigate-to-gallery => {
                             root.active-tab = 1;
@@ -446,10 +454,12 @@ export component AppWindow inherits Window {
             capture-hotkey-label <=> root.capture-hotkey-label;
             pref-replay-hotkey <=> root.pref-replay-hotkey;
             pref-record-hotkey <=> root.pref-record-hotkey;
+            pref-pause-hotkey <=> root.pref-pause-hotkey;
             window-hotkey-label <=> root.window-hotkey-label;
             capture-hotkey-bound <=> root.capture-hotkey-bound;
             replay-hotkey-bound <=> root.replay-hotkey-bound;
             record-hotkey-bound <=> root.record-hotkey-bound;
+            pause-hotkey-bound <=> root.pause-hotkey-bound;
             window-hotkey-bound <=> root.window-hotkey-bound;
             capturing-bind-id <=> root.capturing-bind-id;
             pref-clip-duration-secs <=> root.pref-clip-duration-secs;

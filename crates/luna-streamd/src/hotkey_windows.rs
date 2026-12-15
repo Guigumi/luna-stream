@@ -11,6 +11,7 @@ use tracing::warn;
 pub enum HotkeyAction {
     SaveClip,
     ToggleRecord,
+    TogglePauseRecord,
     ToggleCapture,
     ToggleWindow,
 }

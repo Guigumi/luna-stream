@@ -177,6 +177,110 @@ async fn test_write_clip_offline_with_empty_track_does_not_hang() {
 }
 
 #[tokio::test]
+async fn test_live_record_muxer_pause_excludes_paused_time() {
+    tokio::time::timeout(Duration::from_secs(25), async {
+        gst::init().unwrap();
+        let dir = tempdir().unwrap();
+        let out_path = dir.path().join("live_record_pause.mp4");
+
+        let audio = AudioConfig {
+            mode: SystemAudioMode::Isolated,
+            game: true,
+            voice: false,
+            microphone: false,
+            mic_device: None,
+            output_device: None,
+            separate_tracks: false,
+        };
+
+        let (desc, tracks) = describe_producer(
+            &VideoSource::Test,
+            &sw_enc(),
+            30,
+            &VideoRecordConfig::default(),
+            &audio,
+            AudioSourceKind::Test,
+            ContainerFormat::Mp4,
+        );
+
+        let elem = gst::parse::launch(&desc).unwrap();
+        let pipeline = elem.dynamic_cast::<gst::Pipeline>().unwrap();
+
+        let muxer = Arc::new(
+            LiveRecordMuxer::start(
+                &tracks,
+                ContainerFormat::Mp4,
+                out_path.clone(),
+                "openh264enc".into(),
+            )
+            .unwrap(),
+        );
+
+        for track in &tracks {
+            let sink_elem = pipeline.by_name(track.sink_name()).unwrap();
+            let appsink = sink_elem.dynamic_cast::<AppSink>().unwrap();
+            let mux = Arc::clone(&muxer);
+            let trk = *track;
+
+            appsink.set_callbacks(
+                gstreamer_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        if let Ok(sample) = sink.pull_sample() {
+                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
+                                let pkt = EncodedPacket {
+                                    track: trk,
+                                    buffer: buffer.to_owned(),
+                                    caps: caps.to_owned(),
+                                };
+                                mux.push(&pkt);
+                            }
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+        }
+
+        pipeline.set_state(gst::State::Playing).unwrap();
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+
+        // Pausa por ~1s: packets continuam chegando mas devem ser descartados
+        assert!(muxer.toggle_pause());
+        assert!(muxer.status().6, "paused deve ser true após toggle");
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        assert!(!muxer.toggle_pause());
+        assert!(!muxer.status().6, "paused deve ser false após retomar");
+
+        tokio::time::sleep(Duration::from_millis(800)).await;
+
+        // Duração gravada exclui a pausa: ~2s gravados em ~3s de relógio
+        let status = muxer.status();
+        let duration_ms = status.0;
+        assert!(
+            duration_ms >= 1500,
+            "duration_ms {duration_ms} deve cobrir o tempo gravado"
+        );
+        assert!(
+            duration_ms <= 2600,
+            "duration_ms {duration_ms} não deve incluir o tempo de pausa"
+        );
+
+        let stop_res = muxer.stop().await.unwrap();
+        assert!(stop_res.bytes_written > 0);
+
+        let _ = pipeline.set_state(gst::State::Null);
+
+        let discoverer = Discoverer::new(gst::ClockTime::from_seconds(5)).unwrap();
+        let uri = format!("file://{}", out_path.display());
+        let info = discoverer.discover_uri(&uri).unwrap();
+        assert_eq!(info.video_streams().len(), 1);
+        assert_eq!(info.audio_streams().len(), 1);
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn test_live_record_muxer_lifecycle() {
     tokio::time::timeout(Duration::from_secs(20), async {
         gst::init().unwrap();

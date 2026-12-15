@@ -34,6 +34,7 @@ pub enum UiCommand {
     ToggleReplay,
     SaveClip,
     ToggleRecord,
+    TogglePauseRecord,
     UpdatePreferences(UiPreferences),
     CaptureHotkey {
         bind_id: String,
@@ -104,6 +105,7 @@ pub struct UiSnapshot {
     pub saving_clip: bool,
     pub last_saved_label: String,
     pub recording: bool,
+    pub record_paused: bool,
     pub record_status_label: String,
     pub shared_session: bool,
     pub restart_hint: String,
@@ -238,6 +240,7 @@ pub async fn run_supervisor(
         saving_clip: false,
         last_saved_label: String::new(),
         recording: false,
+        record_paused: false,
         record_status_label: String::new(),
         shared_session: false,
         restart_hint: String::new(),
@@ -465,6 +468,17 @@ pub async fn run_supervisor(
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
+                    UiCommand::TogglePauseRecord => {
+                        match call_poll(&cfg.socket_path, methods::RECORD_TOGGLE_PAUSE, serde_json::Value::Null).await {
+                            Ok(_) => {
+                                snapshot.error_banner.clear();
+                            }
+                            Err(e) => {
+                                snapshot.error_banner = format_rpc_error_pt_br(&e);
+                            }
+                        }
+                        (callbacks.on_snapshot)(snapshot.clone());
+                    }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
                         let session_active = snapshot.recording || snapshot.replay_active;
                         if session_active && prefs.requires_session_restart(&new_prefs) {
@@ -482,6 +496,7 @@ pub async fn run_supervisor(
                         new_prefs.replay_hotkey = prefs.replay_hotkey.clone();
                         new_prefs.record_hotkey = prefs.record_hotkey.clone();
                         new_prefs.capture_hotkey = prefs.capture_hotkey.clone();
+                        new_prefs.pause_hotkey = prefs.pause_hotkey.clone();
                         new_prefs.window_hotkey = prefs.window_hotkey.clone();
                         prefs = new_prefs;
                         // Salva preferências persistidas no disco (incluindo overlay_enabled)
@@ -752,6 +767,7 @@ pub async fn run_supervisor(
                         Ok(res) => {
                             if let Ok(st) = serde_json::from_value::<RecordStatusResult>(res) {
                                 snapshot.recording = st.recording;
+                                snapshot.record_paused = st.paused;
                                 if st.recording {
                                     let total_secs = st.duration_ms / 1000;
                                     let h = total_secs / 3600;
@@ -773,6 +789,7 @@ pub async fn run_supervisor(
                             snapshot.daemon_connected = false;
                             snapshot.replay_active = false;
                             snapshot.recording = false;
+                            snapshot.record_paused = false;
                         }
                         Err(_) => {}
                     }

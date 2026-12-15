@@ -35,10 +35,12 @@ export component SettingsPopout inherits Rectangle {
     in-out property <string> capture-hotkey-label: "Alt + F7";
     in-out property <string> pref-replay-hotkey: "Alt + F5";
     in-out property <string> pref-record-hotkey: "Alt + F6";
+    in-out property <string> pref-pause-hotkey: "Alt + F8";
     in-out property <string> window-hotkey-label: "Alt + F12";
     in-out property <bool> capture-hotkey-bound: true;
     in-out property <bool> replay-hotkey-bound: true;
     in-out property <bool> record-hotkey-bound: true;
+    in-out property <bool> pause-hotkey-bound: true;
     in-out property <bool> window-hotkey-bound: true;
     in-out property <string> capturing-bind-id: "";
     in-out property <int> pref-clip-duration-secs: 30;
@@ -404,10 +406,12 @@ export component SettingsPopout inherits Rectangle {
                             capture-hotkey-label <=> root.capture-hotkey-label;
                             pref-replay-hotkey <=> root.pref-replay-hotkey;
                             pref-record-hotkey <=> root.pref-record-hotkey;
+                            pref-pause-hotkey <=> root.pref-pause-hotkey;
                             window-hotkey-label <=> root.window-hotkey-label;
                             capture-hotkey-bound <=> root.capture-hotkey-bound;
                             replay-hotkey-bound <=> root.replay-hotkey-bound;
                             record-hotkey-bound <=> root.record-hotkey-bound;
+                            pause-hotkey-bound <=> root.pause-hotkey-bound;
                             window-hotkey-bound <=> root.window-hotkey-bound;
                             capturing-bind-id <=> root.capturing-bind-id;
                             pref-clip-duration-secs <=> root.pref-clip-duration-secs;

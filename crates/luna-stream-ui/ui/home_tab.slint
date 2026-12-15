@@ -15,8 +15,10 @@ export component HomeTab inherits VerticalLayout {
     in-out property <string> last-saved-label: "";
 
     in-out property <bool> recording: false;
+    in-out property <bool> record-paused: false;
     in-out property <string> record-status-label: "";
     in-out property <string> record-hotkey-label: "Alt + F6";
+    in-out property <string> pause-hotkey-label: "Alt + F8";
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
 
@@ -24,6 +26,7 @@ export component HomeTab inherits VerticalLayout {
     callback toggle-replay();
     callback save-clip();
     callback toggle-record();
+    callback toggle-pause();
     callback open-media(string);
     callback navigate-to-gallery();
 
@@ -181,7 +184,7 @@ export component HomeTab inherits VerticalLayout {
                     height: 28px;
                 }
 
-                // Atalho de teclado
+                // Atalhos de teclado
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
@@ -189,15 +192,24 @@ export component HomeTab inherits VerticalLayout {
                         icon: "record";
                         label: root.record-hotkey-label;
                     }
+                    if root.recording : HotkeyChip {
+                        icon: "pause";
+                        label: root.pause-hotkey-label;
+                    }
                 }
 
-                // Botão Iniciar / Finalizar Gravação
+                // Botão Iniciar / Finalizar Gravação (+ Pausa)
                 HorizontalLayout {
+                    spacing: 10px;
                     alignment: start;
                     IconButton {
                         icon: root.recording ? "stop" : "record";
                         primary: true;
                         clicked => { root.toggle-record(); }
+                    }
+                    if root.recording : IconButton {
+                        icon: root.record-paused ? "play" : "pause";
+                        clicked => { root.toggle-pause(); }
                     }
                 }
 

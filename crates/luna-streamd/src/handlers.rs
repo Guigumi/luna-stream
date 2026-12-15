@@ -106,6 +106,12 @@ impl Handler for Daemon {
                 serde_json::to_value(res)
                     .map_err(|e| RpcError::new(ErrorCode::Internal as i32, e.to_string()))
             }
+            methods::RECORD_TOGGLE_PAUSE => {
+                let paused = self.session_mgr.record_toggle_pause().await?;
+                let res = luna_stream_proto::RecordTogglePauseResult { paused };
+                serde_json::to_value(res)
+                    .map_err(|e| RpcError::new(ErrorCode::Internal as i32, e.to_string()))
+            }
             methods::REPLAY_START => {
                 let start_params: ReplayStartParams = serde_json::from_value(params)
                     .map_err(|e| RpcError::new(ErrorCode::InvalidParams as i32, e.to_string()))?;

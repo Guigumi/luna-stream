@@ -5,8 +5,8 @@ use ashpd::zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use ashpd::zbus::{self, MatchRule, MessageStream};
 use futures_util::StreamExt;
 use luna_stream_proto::{
-    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
-    HotkeyBinding, HotkeyStatus, HotkeysConfigureResult,
+    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW, HotkeyBinding, HotkeyStatus, HotkeysConfigureResult,
 };
 use std::collections::HashMap;
 use std::env;
@@ -66,6 +66,7 @@ fn ensure_desktop_file() {
 pub enum HotkeyAction {
     SaveClip,
     ToggleRecord,
+    TogglePauseRecord,
     ToggleCapture,
     ToggleWindow,
 }
@@ -74,6 +75,7 @@ pub fn action_for_shortcut_id(id: &str) -> Option<HotkeyAction> {
     match id {
         HOTKEY_SAVE_CLIP => Some(HotkeyAction::SaveClip),
         HOTKEY_TOGGLE_RECORD => Some(HotkeyAction::ToggleRecord),
+        HOTKEY_TOGGLE_PAUSE_RECORD => Some(HotkeyAction::TogglePauseRecord),
         HOTKEY_TOGGLE_CAPTURE => Some(HotkeyAction::ToggleCapture),
         HOTKEY_TOGGLE_WINDOW => Some(HotkeyAction::ToggleWindow),
         _ => None,
@@ -128,6 +130,7 @@ fn description_for_id(id: &str) -> &'static str {
         HOTKEY_TOGGLE_CAPTURE => "Iniciar/Parar captura Luna (Replay)",
         HOTKEY_SAVE_CLIP => "Salvar clipe Luna",
         HOTKEY_TOGGLE_RECORD => "Iniciar/Parar gravação Luna",
+        HOTKEY_TOGGLE_PAUSE_RECORD => "Pausar/Retomar gravação Luna",
         HOTKEY_TOGGLE_WINDOW => "Mostrar/Ocultar janela Luna",
         _ => "Atalho Luna",
     }

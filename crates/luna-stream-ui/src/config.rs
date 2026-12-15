@@ -9,26 +9,28 @@ use std::os::unix::fs::PermissionsExt;
 
 use luna_stream_overlay::OverlayAppearance;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD,
-    HOTKEY_TOGGLE_WINDOW, HotkeyBinding, HotkeysConfigureParams, QualityPreset, RecordStartParams,
-    ReplaySaveParams, ReplayStartParams, SourceKind, SystemAudioMode, SystemCapabilitiesResult,
-    VideoRecordConfig, default_clip_duration_secs,
+    AudioConfig, ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE,
+    HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW, HotkeyBinding,
+    HotkeysConfigureParams, QualityPreset, RecordStartParams, ReplaySaveParams, ReplayStartParams,
+    SourceKind, SystemAudioMode, SystemCapabilitiesResult, VideoRecordConfig,
+    default_clip_duration_secs,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::keybind::{
-    DEFAULT_CAPTURE_HOTKEY, DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY, DEFAULT_WINDOW_HOTKEY,
-    default_hotkey_for_id, validate_hotkey,
+    DEFAULT_CAPTURE_HOTKEY, DEFAULT_PAUSE_HOTKEY, DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY,
+    DEFAULT_WINDOW_HOTKEY, default_hotkey_for_id, validate_hotkey,
 };
 
 pub const AUDIO_DEVICE_DEFAULT: &str = "default";
 pub const AUDIO_DEVICE_OFF: &str = "off";
 
 /// Ordem fixa das binds exibidas nas configurações e enviadas ao daemon.
-pub const HOTKEY_IDS: [&str; 4] = [
+pub const HOTKEY_IDS: [&str; 5] = [
     HOTKEY_TOGGLE_CAPTURE,
     HOTKEY_SAVE_CLIP,
     HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_PAUSE_RECORD,
     HOTKEY_TOGGLE_WINDOW,
 ];
 
@@ -115,6 +117,10 @@ fn default_capture_hotkey() -> String {
     DEFAULT_CAPTURE_HOTKEY.to_string()
 }
 
+fn default_pause_hotkey() -> String {
+    DEFAULT_PAUSE_HOTKEY.to_string()
+}
+
 fn default_window_hotkey() -> String {
     DEFAULT_WINDOW_HOTKEY.to_string()
 }
@@ -143,6 +149,8 @@ pub struct UiPreferences {
     pub record_hotkey: String,
     #[serde(default = "default_capture_hotkey")]
     pub capture_hotkey: String,
+    #[serde(default = "default_pause_hotkey")]
+    pub pause_hotkey: String,
     #[serde(default = "default_window_hotkey")]
     pub window_hotkey: String,
     #[serde(default = "default_clip_duration_secs")]
@@ -183,6 +191,7 @@ impl Default for UiPreferences {
             replay_hotkey: default_replay_hotkey(),
             record_hotkey: default_record_hotkey(),
             capture_hotkey: default_capture_hotkey(),
+            pause_hotkey: default_pause_hotkey(),
             window_hotkey: default_window_hotkey(),
             clip_duration_secs: default_clip_duration_secs(),
             clear_after_save: false,
@@ -246,6 +255,7 @@ impl UiPreferences {
             HOTKEY_SAVE_CLIP => Some(&self.replay_hotkey),
             HOTKEY_TOGGLE_RECORD => Some(&self.record_hotkey),
             HOTKEY_TOGGLE_CAPTURE => Some(&self.capture_hotkey),
+            HOTKEY_TOGGLE_PAUSE_RECORD => Some(&self.pause_hotkey),
             HOTKEY_TOGGLE_WINDOW => Some(&self.window_hotkey),
             _ => None,
         }
@@ -256,6 +266,7 @@ impl UiPreferences {
             HOTKEY_SAVE_CLIP => self.replay_hotkey = trigger,
             HOTKEY_TOGGLE_RECORD => self.record_hotkey = trigger,
             HOTKEY_TOGGLE_CAPTURE => self.capture_hotkey = trigger,
+            HOTKEY_TOGGLE_PAUSE_RECORD => self.pause_hotkey = trigger,
             HOTKEY_TOGGLE_WINDOW => self.window_hotkey = trigger,
             _ => return false,
         }
@@ -274,6 +285,7 @@ impl UiPreferences {
         self.replay_hotkey = default_replay_hotkey();
         self.record_hotkey = default_record_hotkey();
         self.capture_hotkey = default_capture_hotkey();
+        self.pause_hotkey = default_pause_hotkey();
         self.window_hotkey = default_window_hotkey();
     }
 

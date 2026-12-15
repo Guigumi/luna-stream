@@ -209,6 +209,8 @@ pub fn write_clip_offline(
 
 enum MuxMsg {
     Packet(EncodedPacket),
+    Pause,
+    Resume,
     Stop,
 }
 
@@ -222,6 +224,9 @@ pub struct LiveRecordMuxer {
     bytes_written: Arc<AtomicU64>,
     last_error: Arc<Mutex<Option<String>>>,
     active: Arc<AtomicBool>,
+    paused: AtomicBool,
+    paused_total_ms: AtomicU64,
+    pause_started_ms: AtomicU64,
 }
 
 impl LiveRecordMuxer {
@@ -308,6 +313,9 @@ impl LiveRecordMuxer {
             bytes_written,
             last_error,
             active,
+            paused: AtomicBool::new(false),
+            paused_total_ms: AtomicU64::new(0),
+            pause_started_ms: AtomicU64::new(0),
         })
     }
 
@@ -333,10 +341,15 @@ impl LiveRecordMuxer {
         let mut video_started = false;
         let mut track_origin_pts: HashMap<TrackId, gst::ClockTime> = HashMap::new();
         let start_instant = Instant::now();
+        let mut paused_total = gst::ClockTime::ZERO;
+        let mut pause_started: Option<Instant> = None;
 
         while let Ok(msg) = rx.recv() {
             match msg {
                 MuxMsg::Packet(pkt) => {
+                    if pause_started.is_some() {
+                        continue;
+                    }
                     if !video_started {
                         if pkt.is_video_keyframe() {
                             video_started = true;
@@ -346,9 +359,11 @@ impl LiveRecordMuxer {
                         }
                     }
 
-                    let base = *track_origin_pts
+                    let origin = *track_origin_pts
                         .entry(pkt.track)
                         .or_insert_with(|| pkt.pts().unwrap_or(gst::ClockTime::ZERO));
+                    // Desloca o rebase pelo tempo pausado para o arquivo ficar sem gap
+                    let base = origin.saturating_add(paused_total);
 
                     if let Some(appsrc) = appsrc_map.get(&pkt.track) {
                         if caps_set.insert(pkt.track) {
@@ -364,7 +379,22 @@ impl LiveRecordMuxer {
                         bytes_written.store(meta.len(), Ordering::Relaxed);
                     }
                 }
+                MuxMsg::Pause => {
+                    pause_started = Some(Instant::now());
+                }
+                MuxMsg::Resume => {
+                    if let Some(t) = pause_started.take() {
+                        paused_total = paused_total.saturating_add(gst::ClockTime::from_mseconds(
+                            t.elapsed().as_millis() as u64,
+                        ));
+                    }
+                }
                 MuxMsg::Stop => {
+                    if let Some(t) = pause_started.take() {
+                        paused_total = paused_total.saturating_add(gst::ClockTime::from_mseconds(
+                            t.elapsed().as_millis() as u64,
+                        ));
+                    }
                     break;
                 }
             }
@@ -393,7 +423,8 @@ impl LiveRecordMuxer {
 
         let final_bytes = fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
         bytes_written.store(final_bytes, Ordering::Relaxed);
-        let duration_ms = start_instant.elapsed().as_millis() as u64;
+        let duration_ms =
+            (start_instant.elapsed().as_millis() as u64).saturating_sub(paused_total.mseconds());
 
         Ok(RecordStopResult {
             path: output,
@@ -403,7 +434,7 @@ impl LiveRecordMuxer {
     }
 
     pub fn push(&self, packet: &EncodedPacket) {
-        if !self.active.load(Ordering::Relaxed) {
+        if !self.active.load(Ordering::Relaxed) || self.paused.load(Ordering::Relaxed) {
             return;
         }
         if let Some(ref tx) = *sync::lock(&self.tx) {
@@ -422,8 +453,49 @@ impl LiveRecordMuxer {
         }
     }
 
-    pub fn status(&self) -> (u64, u64, PathBuf, String, ContainerFormat, Option<String>) {
-        let duration_ms = self.start_time.elapsed().as_millis() as u64;
+    /// Alterna pausa/retomada; devolve o novo estado.
+    pub fn toggle_pause(&self) -> bool {
+        if !self.active.load(Ordering::Relaxed) {
+            return self.paused.load(Ordering::Relaxed);
+        }
+        let now_ms = self.start_time.elapsed().as_millis() as u64;
+        let (msg, new_state) = if self.paused.load(Ordering::Relaxed) {
+            let started = self.pause_started_ms.swap(0, Ordering::Relaxed);
+            self.paused_total_ms
+                .fetch_add(now_ms.saturating_sub(started), Ordering::Relaxed);
+            self.paused.store(false, Ordering::Relaxed);
+            (MuxMsg::Resume, false)
+        } else {
+            self.pause_started_ms.store(now_ms, Ordering::Relaxed);
+            self.paused.store(true, Ordering::Relaxed);
+            (MuxMsg::Pause, true)
+        };
+        if let Some(ref tx) = *sync::lock(&self.tx) {
+            let _ = tx.try_send(msg);
+        }
+        new_state
+    }
+
+    pub fn status(
+        &self,
+    ) -> (
+        u64,
+        u64,
+        PathBuf,
+        String,
+        ContainerFormat,
+        Option<String>,
+        bool,
+    ) {
+        let paused_total = self.paused_total_ms.load(Ordering::Relaxed);
+        let paused = self.paused.load(Ordering::Relaxed);
+        let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
+        let live_pause_ms = if paused {
+            elapsed_ms.saturating_sub(self.pause_started_ms.load(Ordering::Relaxed))
+        } else {
+            0
+        };
+        let duration_ms = elapsed_ms.saturating_sub(paused_total + live_pause_ms);
         let bytes = self.bytes_written.load(Ordering::Relaxed);
         let err = sync::lock(&self.last_error).clone();
         (
@@ -433,6 +505,7 @@ impl LiveRecordMuxer {
             self.encoder_name.clone(),
             self.format,
             err,
+            paused,
         )
     }
 

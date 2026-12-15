@@ -1,12 +1,14 @@
 //! Mapeamento, captura e validação de atalhos globais de teclado (Replay e Gravação).
 
 use luna_stream_proto::{
-    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
+    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW,
 };
 
 pub const DEFAULT_REPLAY_HOTKEY: &str = "ALT+F5";
 pub const DEFAULT_RECORD_HOTKEY: &str = "ALT+F6";
 pub const DEFAULT_CAPTURE_HOTKEY: &str = "ALT+F7";
+pub const DEFAULT_PAUSE_HOTKEY: &str = "ALT+F8";
 pub const DEFAULT_WINDOW_HOTKEY: &str = "ALT+F12";
 
 pub fn default_hotkey_for_id(id: &str) -> Option<&'static str> {
@@ -14,6 +16,7 @@ pub fn default_hotkey_for_id(id: &str) -> Option<&'static str> {
         HOTKEY_SAVE_CLIP => Some(DEFAULT_REPLAY_HOTKEY),
         HOTKEY_TOGGLE_RECORD => Some(DEFAULT_RECORD_HOTKEY),
         HOTKEY_TOGGLE_CAPTURE => Some(DEFAULT_CAPTURE_HOTKEY),
+        HOTKEY_TOGGLE_PAUSE_RECORD => Some(DEFAULT_PAUSE_HOTKEY),
         HOTKEY_TOGGLE_WINDOW => Some(DEFAULT_WINDOW_HOTKEY),
         _ => None,
     }

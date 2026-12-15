@@ -23,12 +23,13 @@ fn defaults_roundtrip_and_atomic_permissions() {
     assert_eq!(prefs.replay_hotkey, "ALT+F5");
     assert_eq!(prefs.record_hotkey, "ALT+F6");
     assert_eq!(prefs.capture_hotkey, "ALT+F7");
+    assert_eq!(prefs.pause_hotkey, "ALT+F8");
     assert_eq!(prefs.window_hotkey, "ALT+F12");
     assert_eq!(prefs.clip_duration_secs, 30);
 
-    // Params do daemon levam as 4 binds com IDs estáveis + duração do clipe
+    // Params do daemon levam as 5 binds com IDs estáveis + duração do clipe
     let hk = prefs.to_hotkeys_configure_params();
-    assert_eq!(hk.bindings.len(), 4);
+    assert_eq!(hk.bindings.len(), 5);
     assert!(
         hk.bindings
             .iter()
@@ -38,6 +39,11 @@ fn defaults_roundtrip_and_atomic_permissions() {
         hk.bindings
             .iter()
             .any(|b| b.id == "save_clip" && b.trigger == "ALT+F5")
+    );
+    assert!(
+        hk.bindings
+            .iter()
+            .any(|b| b.id == "toggle_pause_record" && b.trigger == "ALT+F8")
     );
     assert!(
         hk.bindings
