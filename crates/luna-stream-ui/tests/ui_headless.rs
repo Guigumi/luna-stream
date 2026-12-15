@@ -20,6 +20,11 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
     i_slint_backend_testing::init_no_event_loop();
     let app = AppWindow::new().unwrap();
 
+    assert_eq!(app.get_replay_hotkey_label().as_str(), "Alt + F5");
+    assert_eq!(app.get_record_hotkey_label().as_str(), "Alt + F6");
+    assert_eq!(app.get_pref_replay_hotkey().as_str(), "Alt + F5");
+    assert_eq!(app.get_pref_record_hotkey().as_str(), "Alt + F6");
+
     // 1. Regra obrigatória ADR-0003: atribuição Slint presente e não vazia
     let attribution = app.get_slint_attribution();
     assert!(

@@ -47,17 +47,17 @@ ps -o pid,rss,vsz,comm -C luna-stream
 1. Na aba **Home**, clique em **Iniciar Replay** no card *Replay Instantâneo*.
    - O indicador muda para esmeralda (`Ativo`).
    - A barra de progresso horizontal plana começa a preencher os segundos (`Xs / 30s`) e o consumo de RAM é atualizado.
-2. Pressione **`Alt + F8`** (ou clique no botão **Salvar Clipe**).
+2. Pressione **`Alt + F5`** (ou clique no botão **Salvar Clipe**).
    - O botão exibe brevemente `Salvando clipe...` e logo retorna ao normal.
    - Abaixo do botão surge a confirmação: `Salvo: Clip_YYYY-MM-DD_HH-MM-SS_<Jogo>.mp4`.
    - A notificação nativa do sistema avisa sobre o clipe gravado.
    - A captura surge instantaneamente no carrossel de *Capturas Recentes* no rodapé da Home.
 
 ### 3.2 Home: Gravação Manual e Atalho Global
-1. Com o Replay ainda ativo, pressione **`Alt + F9`** (ou clique em **Iniciar Gravação** no card *Gravação Manual*).
+1. Com o Replay ainda ativo, pressione **`Alt + F6`** (ou clique em **Iniciar Gravação** no card *Gravação Manual*).
    - O cronômetro de tempo decorrido inicia a contagem (`00:00:01`, `00:00:02`...).
    - O botão passa a exibir `Finalizar Gravação` em tom de perigo `#EB4141`.
-2. Pressione **`Alt + F9`** novamente (ou clique no botão). A gravação é finalizada e o arquivo é salvo em `~/Vídeos/Luna/`.
+2. Pressione **`Alt + F6`** novamente (ou clique no botão). A gravação é finalizada e o arquivo é salvo em `~/Vídeos/Luna/`.
 
 ### 3.3 Galeria Unificada e Exclusão com Confirmação Dupla
 1. Mude para a aba **Galeria**:
@@ -79,7 +79,7 @@ ps -o pid,rss,vsz,comm -C luna-stream
    - **Perfil de Áudio:**
      - Alterne para `Somente jogo`: microfones e dispositivo de áudio ficam desabilitados (apenas o jogo isolado via PipeWire é capturado).
      - Alterne para `Áudio do sistema`: captura a saída do sistema misturada com o microfone selecionado.
-   - **Atalhos (Binds):** clique em `Alterar` em qualquer um dos atalhos, pressione nova combinação de teclas e observe a atualização imediata. Use `Restaurar Padrões` para voltar a `Alt + F8` e `Alt + F9`.
+   - **Atalhos (Binds):** clique em `Alterar` em qualquer um dos atalhos, pressione nova combinação de teclas e observe a atualização imediata. Use `Restaurar Padrões` para voltar a `Alt + F5` e `Alt + F6`.
 2. No rodapé da aba **Ajustes**:
    - Verifique o texto obrigatório da licença: `Interface construída com Slint` e versão `Luna Stream v0.6.0`.
    - Clique no link do Slint e certifique-se de que o navegador abre `https://slint.dev`.
@@ -90,6 +90,6 @@ ps -o pid,rss,vsz,comm -C luna-stream
 2. Em um terminal, execute novamente `./target/release/luna-stream`:
    - A nova execução detecta a instância ativa via `ui.sock`, traz a janela existente para frente e encerra imediatamente com código `0` (sem criar dois processos).
 3. Clique com o botão direito no ícone da bandeja do sistema:
-   - O menu de contexto exibe as ações com atalhos sincronizados: *Abrir Luna Stream*, *Salvar clipe (Alt + F8)*, *Gravação (Alt + F9)*, *Abrir pasta de capturas* e *Sair*.
+   - O menu de contexto exibe as ações com atalhos sincronizados: *Abrir Luna Stream*, *Salvar clipe (Alt + F5)*, *Gravação (Alt + F6)*, *Abrir pasta de capturas* e *Sair*.
 4. Clique em **Sair**:
    - O Replay Buffer e gravações são finalizados e o processo `luna-stream` finaliza de forma limpa.

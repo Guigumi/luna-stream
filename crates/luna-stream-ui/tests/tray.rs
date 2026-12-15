@@ -40,6 +40,15 @@ fn tray_menu_reflects_pt_br_labels_and_dynamic_hotkeys() {
     let tray_default = LunaTray::new(TrayState::default(), tx.clone());
     let menu_default = tray_default.menu();
     assert!(menu_default.len() >= 6);
+    let default_labels: Vec<String> = menu_default
+        .into_iter()
+        .filter_map(|item| match item {
+            ksni::MenuItem::Standard(s) => Some(s.label),
+            _ => None,
+        })
+        .collect();
+    assert!(default_labels.iter().any(|l| l.contains("Alt + F5")));
+    assert!(default_labels.iter().any(|l| l.contains("Alt + F6")));
 
     // Binds customizados no TrayState
     let tray_custom = LunaTray::new(

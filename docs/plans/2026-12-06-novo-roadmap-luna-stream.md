@@ -31,7 +31,7 @@
 - Regra de recurso: **sem interação do usuário, gasto zero/near-zero** (bandeja ~0% CPU, 0 MB VRAM). CPU/GPU leve só quando o usuário interagir (abrir janela, clicar, usar hotkey); depois volta a dormir.
 - A **overlay externa TEM que funcionar** e **não será uma janela Slint**: Slint/winit não expõe layer-shell. Stack definida: processo/binário separado `luna-stream-overlay` em Rust puro com `wayland-client`/`smithay-client-toolkit` para `zwlr_layer_shell_v1`, buffer `wl_shm` + render software ARGB (reaproveitando `render_overlay_frame` com `tiny-skia`/`ab_glyph`/`fontdb`), sem GPU. Ele conversa com a UI/daemon via `ui.sock` (`overlay:<json>`).
 - Critérios: Wayland Layer-Shell (KDE/Hyprland/Sway) acima de jogos em tela cheia, click-through, sem roubar foco, disparada por hotkey/clique, some sozinha em poucos segundos e libera VRAM. Em X11/headless sem layer-shell, fallback honesto com notificação nativa/toast.
-- Critérios de aceite do M8 para overlay: HUD aparece sobre jogo fullscreen após `Alt+F8`/`Alt+F9`, não consome recursos sem interação, não quebra foco/input e tem teste manual por compositor.
+- Critérios de aceite do M8 para overlay: HUD aparece sobre jogo fullscreen após `Alt+F5`/`Alt+F6`, não consome recursos sem interação, não quebra foco/input e tem teste manual por compositor.
 - GPUI entra apenas como spike opcional de HUD on-demand; só é aceito se provar que dorme a 0 CPU/VRAM sem interação. Caso contrário, render software próprio.
 
 ## Marcos
@@ -47,7 +47,7 @@ Manter como referência concluída. Não reabrir. Ajustar apenas interpretaçõe
 **Entra:**
 - corrigir bugs de gravação, replay, clipe, áudio, hotkeys, UI, encerramento e reinício do daemon;
 - soak e recuperação: longa sessão, suspensão, troca de monitor, pouco espaço em disco, crash do daemon;
-- validar que hotkeys atuais (`ALT+F8` clipe, `ALT+F9` gravação) funcionam pelo daemon + UI;
+- validar que hotkeys atuais (`ALT+F5` clipe, `ALT+F6` gravação) funcionam pelo daemon + UI;
 - deixar claro nos docs ativos que a overlay externa ainda não funciona, se M8 ainda não tiver sido entregue.
 
 **Sai:** matriz completa de ambientes, pacotes oficiais, auto-update e benchmarks extensos.

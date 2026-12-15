@@ -18,7 +18,7 @@ cargo run -p luna-stream-ui
 cargo run -p luna-stream-ui -- --minimized
 ```
 
-- **Home:** Controle visual do Replay Instantâneo (`Alt+F8` padrão) e Gravação Manual (`Alt+F9` padrão), status em tempo real e carrossel das últimas 3 capturas.
+- **Home:** Controle visual do Replay Instantâneo (`Alt+F5` padrão) e Gravação Manual (`Alt+F6` padrão), status em tempo real e carrossel das últimas 3 capturas.
 - **Galeria:** Visão unificada de clipes e gravações completas com miniaturas geradas sob demanda, filtros (Tipo, Formato, Ano, Mês, Dia), ordenação e confirmação dupla na exclusão.
 - **Ajustes:** Configuração completa com bitrate em Kbps, taxas de quadros de 15 a 240 fps, resoluções predefinidas, rebinds globais via XDG Portal e alternador de perfil de áudio (`Somente jogo` isolado via PipeWire ou `Áudio do sistema`).
 - **Bandeja:** O ícone reflete o status em tempo real (cinza ocioso, esmeralda replay, carmesim gravação); fechar no `X` apenas recolhe para a bandeja.
@@ -40,13 +40,13 @@ cargo run -p luna-streamctl -- ping
 cargo run -p luna-streamctl -- encoders
 
 # --- Replay Buffer & Clipes (Marco M4) ---
-# Iniciar o buffer circular de replay na RAM (ex: 30s, máx 512MB RAM, com atalho global ALT+F8)
+# Iniciar o buffer circular de replay na RAM (ex: 30s, máx 512MB RAM, com atalho global ALT+F5)
 cargo run -p luna-streamctl -- replay start --duration 30 --max-ram 512
 
 # Consultar o status e uso de memória em tempo real
 cargo run -p luna-streamctl -- replay status
 
-# Salvar clipe manualmente (ou pressione o atalho global ALT+F8 em qualquer jogo/janela)
+# Salvar clipe manualmente (ou pressione o atalho global ALT+F5 em qualquer jogo/janela)
 cargo run -p luna-streamctl -- replay save
 
 # Parar o buffer de replay

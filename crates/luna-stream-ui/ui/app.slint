@@ -29,7 +29,7 @@ export component AppWindow inherits Window {
     in-out property <int> replay-progress: 0;
     in-out property <string> replay-buffer-label: "0s / 30s";
     in-out property <string> replay-ram-label: "0 MB / 512 MB";
-    in-out property <string> replay-hotkey-label: "Alt + F8";
+    in-out property <string> replay-hotkey-label: "Alt + F5";
     in-out property <bool> replay-hotkey-bound: true;
     in-out property <bool> can-save-clip: false;
     in-out property <bool> saving-clip: false;
@@ -38,7 +38,7 @@ export component AppWindow inherits Window {
     // Home / Gravação Manual
     in-out property <bool> recording: false;
     in-out property <string> record-status-label: "Inativa";
-    in-out property <string> record-hotkey-label: "Alt + F9";
+    in-out property <string> record-hotkey-label: "Alt + F6";
     in-out property <bool> record-hotkey-bound: true;
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
@@ -90,8 +90,8 @@ export component AppWindow inherits Window {
     in-out property <[UiDeviceOption]> audio-inputs: [];
     in-out property <[string]> audio-output-labels: [];
     in-out property <[string]> audio-input-labels: [];
-    in-out property <string> pref-replay-hotkey: "Alt + F8";
-    in-out property <string> pref-record-hotkey: "Alt + F9";
+    in-out property <string> pref-replay-hotkey: "Alt + F5";
+    in-out property <string> pref-record-hotkey: "Alt + F6";
     in-out property <bool> pref-clear-after-save: false;
     in-out property <bool> pref-start-minimized: false;
     in-out property <bool> pref-overlay-enabled: true;

@@ -1,5 +1,6 @@
 //! Integração com a bandeja do sistema via especificação Freedesktop/KDE StatusNotifierItem (ksni).
 
+use crate::keybind::{DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY, format_hotkey_label};
 use ksni::menu::{MenuItem, StandardItem};
 use ksni::{Icon, Tray, TrayMethods};
 use std::sync::Mutex;
@@ -38,8 +39,8 @@ impl Default for TrayState {
             replay_active: false,
             can_save_clip: false,
             recording: false,
-            replay_hotkey_label: "Alt + F8".into(),
-            record_hotkey_label: "Alt + F9".into(),
+            replay_hotkey_label: format_hotkey_label(DEFAULT_REPLAY_HOTKEY),
+            record_hotkey_label: format_hotkey_label(DEFAULT_RECORD_HOTKEY),
         }
     }
 }
