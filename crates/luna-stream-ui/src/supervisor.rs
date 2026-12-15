@@ -110,6 +110,7 @@ pub struct UiSnapshot {
     pub shared_session: bool,
     pub restart_hint: String,
     pub error_banner: String,
+    pub hotkey_conflict_bind_id: String,
     pub undo_banner_visible: bool,
     pub prefs: UiPreferences,
 
@@ -245,6 +246,7 @@ pub async fn run_supervisor(
         shared_session: false,
         restart_hint: String::new(),
         error_banner: String::new(),
+        hotkey_conflict_bind_id: String::new(),
         undo_banner_visible: false,
         prefs: prefs.clone(),
         caps: SystemCapabilitiesResult::default(),
@@ -315,6 +317,7 @@ pub async fn run_supervisor(
                                     snapshot.replay_active = false;
                                     snapshot.can_save_clip = false;
                                     snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStopped,
                                         title: "Replay desativado".into(),
@@ -331,6 +334,7 @@ pub async fn run_supervisor(
                                 Ok(_) => {
                                     snapshot.replay_active = true;
                                     snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                                     snapshot.restart_hint.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStarted,
@@ -382,6 +386,7 @@ pub async fn run_supervisor(
                                     snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
                                     snapshot.facets = gallery_mgr.facets();
                                     snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                                 }
                                 Err(e) => {
                                     snapshot.error_banner = format_rpc_error_pt_br(&e);
@@ -420,6 +425,7 @@ pub async fn run_supervisor(
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
                             snapshot.facets = gallery_mgr.facets();
                             snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                             last_clip_at = Some(now);
                         }
@@ -431,6 +437,7 @@ pub async fn run_supervisor(
                                 Ok(res) => {
                                     snapshot.recording = false;
                                     snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                                     if let Some(p) = res.get("path").and_then(|v| v.as_str()) {
                                         let file_name = Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or("gravação");
                                         overlay_event = Some(OverlayEvent {
@@ -450,6 +457,7 @@ pub async fn run_supervisor(
                                 Ok(_) => {
                                     snapshot.recording = true;
                                     snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::RecordStarted,
                                         title: "Gravação iniciada".into(),
@@ -472,6 +480,7 @@ pub async fn run_supervisor(
                         match call_poll(&cfg.socket_path, methods::RECORD_TOGGLE_PAUSE, serde_json::Value::Null).await {
                             Ok(_) => {
                                 snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                             }
                             Err(e) => {
                                 snapshot.error_banner = format_rpc_error_pt_br(&e);
@@ -517,6 +526,8 @@ pub async fn run_supervisor(
                         let others = prefs.other_hotkeys(&bind_id);
                         match validate_hotkey(&trigger, &others) {
                             Ok(valid) => {
+                                snapshot.error_banner.clear();
+                                snapshot.hotkey_conflict_bind_id.clear();
                                 prefs.set_hotkey_for_id(&bind_id, valid);
                                 let _ = prefs.save_to(&cfg.config_path);
                                 snapshot.prefs = prefs.clone();
@@ -530,12 +541,17 @@ pub async fn run_supervisor(
                                 sync_tray(&tray, &snapshot, &prefs).await;
                             }
                             Err(err_msg) => {
+                                snapshot.hotkey_conflict_bind_id = prefs
+                                    .hotkey_conflict_owner(&bind_id, &trigger)
+                                    .unwrap_or_default()
+                                    .to_string();
                                 snapshot.error_banner = err_msg.to_string();
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::ResetDefaultHotkeys => {
+                        snapshot.hotkey_conflict_bind_id.clear();
                         prefs.reset_hotkeys_to_default();
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
@@ -618,6 +634,7 @@ pub async fn run_supervisor(
                     }
                     UiCommand::DismissError => {
                         snapshot.error_banner.clear();
+                                    snapshot.hotkey_conflict_bind_id.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::Quit => {

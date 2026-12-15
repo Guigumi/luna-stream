@@ -44,8 +44,9 @@ export component AppWindow inherits Window {
     in-out property <bool> shared-session: false;
     in-out property <string> restart-hint: "";
 
-    // Binds globais (id da bind em captura: toggle_capture, save_clip, toggle_record, toggle_window)
+    // Binds globais (id da bind em captura: toggle_capture, save_clip, toggle_record, toggle_pause_record, toggle_window)
     in-out property <string> capturing-bind-id: "";
+    in-out property <string> hotkey-conflict-bind-id: "";
     in-out property <string> capture-hotkey-label: "Alt + F7";
     in-out property <bool> capture-hotkey-bound: true;
     in-out property <string> window-hotkey-label: "Alt + F12";
@@ -462,6 +463,7 @@ export component AppWindow inherits Window {
             pause-hotkey-bound <=> root.pause-hotkey-bound;
             window-hotkey-bound <=> root.window-hotkey-bound;
             capturing-bind-id <=> root.capturing-bind-id;
+            conflict-bind-id <=> root.hotkey-conflict-bind-id;
             pref-clip-duration-secs <=> root.pref-clip-duration-secs;
 
             // Geral

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::keybind::{
     DEFAULT_CAPTURE_HOTKEY, DEFAULT_PAUSE_HOTKEY, DEFAULT_RECORD_HOTKEY, DEFAULT_REPLAY_HOTKEY,
-    DEFAULT_WINDOW_HOTKEY, default_hotkey_for_id, validate_hotkey,
+    DEFAULT_WINDOW_HOTKEY, default_hotkey_for_id, same_hotkey, validate_hotkey,
 };
 
 pub const AUDIO_DEVICE_DEFAULT: &str = "default";
@@ -279,6 +279,16 @@ impl UiPreferences {
             .filter(|other| **other != id)
             .filter_map(|other| self.hotkey_for_id(other))
             .collect()
+    }
+
+    /// Id da outra bind que já usa este atalho, para destacar a linha em conflito.
+    pub fn hotkey_conflict_owner(&self, id: &str, candidate: &str) -> Option<&'static str> {
+        HOTKEY_IDS.iter().copied().find(|other| {
+            *other != id
+                && self
+                    .hotkey_for_id(other)
+                    .is_some_and(|h| same_hotkey(h, candidate))
+        })
     }
 
     pub fn reset_hotkeys_to_default(&mut self) {

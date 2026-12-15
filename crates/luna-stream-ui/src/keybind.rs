@@ -207,6 +207,10 @@ fn normalize_hotkey(hotkey: &str) -> String {
     parts.join("+")
 }
 
+pub fn same_hotkey(a: &str, b: &str) -> bool {
+    normalize_hotkey(a) == normalize_hotkey(b)
+}
+
 /// Valida se o atalho proposto é não-vazio e não colide com nenhum dos demais atalhos ativos.
 pub fn validate_hotkey(candidate: &str, other_hotkeys: &[&str]) -> Result<String, &'static str> {
     let trimmed = candidate.trim();
@@ -214,10 +218,9 @@ pub fn validate_hotkey(candidate: &str, other_hotkeys: &[&str]) -> Result<String
         return Err("O atalho não pode ser vazio.");
     }
 
-    let cand_norm = normalize_hotkey(trimmed);
     if other_hotkeys
         .iter()
-        .any(|other| normalize_hotkey(other) == cand_norm)
+        .any(|other| same_hotkey(other, trimmed))
     {
         return Err("Este atalho já está em uso pela outra ação.");
     }

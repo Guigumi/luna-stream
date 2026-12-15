@@ -5,7 +5,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
 
-use luna_stream_proto::{HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD};
+use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD};
 use luna_stream_ui::gallery::{GalleryFilter, MediaKind};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, UiSnapshot, format_rpc_error_pt_br,
@@ -256,6 +256,7 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                 "deve alertar sobre atalho em uso: {}",
                 snap.error_banner
             );
+            assert_eq!(snap.hotkey_conflict_bind_id, HOTKEY_SAVE_CLIP);
         }
 
         // Teste de captura válida de atalho e garantia de preservação no UpdatePreferences
@@ -270,6 +271,7 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         {
             let snap = last_snapshot.lock().unwrap().clone();
             assert_eq!(snap.prefs.record_hotkey, "CTRL+F12");
+            assert!(snap.hotkey_conflict_bind_id.is_empty());
         }
 
         // Captura da bind de toggle de captura (replay) atualiza a pref correta

@@ -67,6 +67,7 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_daemon_connected(snap.daemon_connected);
     window.set_encoder_label(snap.encoder_label.as_str().into());
     window.set_error_banner(snap.error_banner.as_str().into());
+    window.set_hotkey_conflict_bind_id(snap.hotkey_conflict_bind_id.as_str().into());
     window.set_profile_summary_label(snap.profile_summary_label.as_str().into());
 
     window.set_replay_active(snap.replay_active);

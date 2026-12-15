@@ -43,6 +43,7 @@ export component SettingsPopout inherits Rectangle {
     in-out property <bool> pause-hotkey-bound: true;
     in-out property <bool> window-hotkey-bound: true;
     in-out property <string> capturing-bind-id: "";
+    in-out property <string> conflict-bind-id: "";
     in-out property <int> pref-clip-duration-secs: 30;
 
     // Props gerais
@@ -414,6 +415,7 @@ export component SettingsPopout inherits Rectangle {
                             pause-hotkey-bound <=> root.pause-hotkey-bound;
                             window-hotkey-bound <=> root.window-hotkey-bound;
                             capturing-bind-id <=> root.capturing-bind-id;
+                            conflict-bind-id <=> root.conflict-bind-id;
                             pref-clip-duration-secs <=> root.pref-clip-duration-secs;
                             start-capture(id) => { root.start-capture(id); }
                             cancel-capture => { root.cancel-capture(); }

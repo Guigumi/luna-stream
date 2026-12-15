@@ -1,63 +1,84 @@
 import { Theme, LunaCard, PillBadge, FlatIconButton, FlatButton } from "theme.slint";
 import { SpinBox } from "std-widgets.slint";
 
-component HotkeyRow inherits HorizontalLayout {
+component HotkeyRow inherits Rectangle {
     in property <string> title;
     in property <string> description;
     in property <string> label;
     in property <bool> bound: true;
     in property <bool> capturing: false;
+    in property <bool> conflict: false;
     callback start();
     callback cancel();
 
-    alignment: space-between;
+    height: row-content.preferred-height;
+    background: transparent;
+    border-width: root.conflict ? 1px : 0px;
+    border-color: Theme.accent;
+    border-radius: 4px;
 
-    VerticalLayout {
-        spacing: 2px;
-        horizontal-stretch: 1;
-        Text {
-            text: root.title;
-            color: Theme.text-primary;
-            font-size: 13px;
-            font-weight: 600;
-        }
-        Text {
-            text: root.description;
-            color: Theme.text-secondary;
-            font-size: 11px;
-        }
-    }
+    row-content := VerticalLayout {
+        padding: root.conflict ? 8px : 0px;
+        spacing: 6px;
+        width: parent.width;
 
-    if !root.capturing : HorizontalLayout {
-        spacing: 8px;
-        PillBadge {
-            text: root.label;
-            bg: Theme.surface-elevated;
-            fg: Theme.text-primary;
-            border-col: Theme.border-active;
+        HorizontalLayout {
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.title;
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: root.description;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                }
+            }
+
+            if !root.capturing : HorizontalLayout {
+                spacing: 8px;
+                PillBadge {
+                    text: root.label;
+                    bg: Theme.surface-elevated;
+                    fg: Theme.text-primary;
+                    border-col: Theme.border-active;
+                }
+                if !root.bound : Text {
+                    text: "indisponível";
+                    color: Theme.danger;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                FlatIconButton {
+                    text: "Alterar";
+                    clicked => { root.start(); }
+                }
+            }
+            if root.capturing : HorizontalLayout {
+                spacing: 8px;
+                PillBadge {
+                    text: "Pressione as teclas...";
+                    bg: Theme.accent-muted;
+                    fg: Theme.accent-hover;
+                    border-col: Theme.accent;
+                }
+                FlatIconButton {
+                    text: "Cancelar";
+                    clicked => { root.cancel(); }
+                }
+            }
         }
-        if !root.bound : Text {
-            text: "indisponível";
-            color: Theme.danger;
+
+        if root.conflict : Text {
+            text: "Esta tecla já está em uso por esta ação.";
+            color: Theme.accent;
             font-size: 11px;
-            vertical-alignment: center;
-        }
-        FlatIconButton {
-            text: "Alterar";
-            clicked => { root.start(); }
-        }
-    }
-    if root.capturing : HorizontalLayout {
-        spacing: 8px;
-        PillBadge {
-            text: "Pressione as teclas...";
-            bg: Theme.accent-muted;
-            fg: Theme.accent-hover;
-            border-col: Theme.accent;
-        }
-        FlatIconButton {
-            text: "Cancelar";
-            clicked => { root.cancel(); }
         }
     }
 }
@@ -77,6 +98,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
     in-out property <bool> pause-hotkey-bound: true;
     in-out property <bool> window-hotkey-bound: true;
     in-out property <string> capturing-bind-id: "";
+    in-out property <string> conflict-bind-id: "";
     in-out property <int> pref-clip-duration-secs: 30;
 
     callback start-capture(string);
@@ -111,6 +133,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
                 label: root.capture-hotkey-label;
                 bound: root.capture-hotkey-bound;
                 capturing: root.capturing-bind-id == "toggle_capture";
+                conflict: root.conflict-bind-id == "toggle_capture";
                 start => { root.start-capture("toggle_capture"); }
                 cancel => { root.cancel-capture(); }
             }
@@ -121,6 +144,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
                 label: root.pref-replay-hotkey;
                 bound: root.replay-hotkey-bound;
                 capturing: root.capturing-bind-id == "save_clip";
+                conflict: root.conflict-bind-id == "save_clip";
                 start => { root.start-capture("save_clip"); }
                 cancel => { root.cancel-capture(); }
             }
@@ -131,6 +155,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
                 label: root.pref-record-hotkey;
                 bound: root.record-hotkey-bound;
                 capturing: root.capturing-bind-id == "toggle_record";
+                conflict: root.conflict-bind-id == "toggle_record";
                 start => { root.start-capture("toggle_record"); }
                 cancel => { root.cancel-capture(); }
             }
@@ -141,6 +166,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
                 label: root.pref-pause-hotkey;
                 bound: root.pause-hotkey-bound;
                 capturing: root.capturing-bind-id == "toggle_pause_record";
+                conflict: root.conflict-bind-id == "toggle_pause_record";
                 start => { root.start-capture("toggle_pause_record"); }
                 cancel => { root.cancel-capture(); }
             }
@@ -151,6 +177,7 @@ export component SettingsHotkeysPanel inherits VerticalLayout {
                 label: root.window-hotkey-label;
                 bound: root.window-hotkey-bound;
                 capturing: root.capturing-bind-id == "toggle_window";
+                conflict: root.conflict-bind-id == "toggle_window";
                 start => { root.start-capture("toggle_window"); }
                 cancel => { root.cancel-capture(); }
             }
