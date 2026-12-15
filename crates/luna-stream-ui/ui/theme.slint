@@ -137,6 +137,76 @@ export component FlatIconButton inherits Rectangle {
     }
 }
 
+export component Icon inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint: Theme.text-primary;
+    in property <length> size: 18px;
+
+    width: size;
+    height: size;
+
+    function commands(name: string) -> string {
+        name == "play" ? "M 7 5 L 16 10 L 7 15 Z" :
+        name == "stop" ? "M 6 6 L 14 6 L 14 14 L 6 14 Z" :
+        name == "record" ? "M 6 10 A 4 4 0 1 1 14 10 A 4 4 0 1 1 6 10 Z" :
+        name == "pause" ? "M 7 6 L 9 6 L 9 14 L 7 14 Z M 11 6 L 13 6 L 13 14 L 11 14 Z" :
+        name == "save" ? "M 10 4 L 10 12 M 6 9 L 10 13 L 14 9 M 5 16 L 15 16" :
+        ""
+    }
+
+    function is-filled(name: string) -> bool {
+        name == "play" || name == "stop" || name == "record" || name == "pause"
+    }
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: root.commands(root.icon);
+        fill: root.is-filled(root.icon) ? root.tint : transparent;
+        stroke: root.is-filled(root.icon) ? transparent : root.tint;
+        stroke-width: 2px;
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> primary: false;
+    in property <bool> disabled: false;
+    in property <length> custom-size: 40px;
+    callback clicked();
+
+    width: custom-size;
+    height: custom-size;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.disabled ? Theme.border :
+                  root.primary ? Theme.accent :
+                  (touch.has-hover ? Theme.border-active : Theme.border);
+
+    background: root.disabled ? Theme.surface-elevated :
+                root.primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent) :
+                (touch.has-hover ? Theme.surface-elevated : Theme.surface);
+
+    touch := TouchArea {
+        enabled: !root.disabled;
+        clicked => { root.clicked(); }
+        mouse-cursor: root.disabled ? default : pointer;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        Icon {
+            icon: root.icon;
+            tint: root.disabled ? Theme.text-muted :
+                   (root.primary ? Theme.on-accent : Theme.text-primary);
+            size: 18px;
+        }
+    }
+}
+
 export component FlatFilterChip inherits Rectangle {
     in property <string> text;
     in property <bool> selected: false;

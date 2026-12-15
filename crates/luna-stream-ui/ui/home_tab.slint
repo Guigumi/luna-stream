@@ -1,4 +1,4 @@
-import { Theme, LunaCard, PillBadge, FlatButton, FlatIconButton } from "theme.slint";
+import { Theme, LunaCard, PillBadge, FlatIconButton, Icon, IconButton } from "theme.slint";
 import { UiMediaItem } from "types.slint";
 
 export component HomeTab inherits VerticalLayout {
@@ -51,12 +51,21 @@ export component HomeTab inherits VerticalLayout {
                 // Título e Status
                 HorizontalLayout {
                     alignment: space-between;
-                    Text {
-                        text: "Replay";
-                        color: Theme.text-primary;
-                        font-size: 15px;
-                        font-weight: 700;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Icon {
+                            icon: "play";
+                            tint: Theme.accent;
+                            size: 16px;
+                        }
+                        Text {
+                            text: "Replay";
+                            color: Theme.text-primary;
+                            font-size: 15px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
                     }
                     PillBadge {
                         text: root.replay-active ? "Ativo" : "Inativo";
@@ -134,18 +143,16 @@ export component HomeTab inherits VerticalLayout {
                 // Botões de Ação
                 HorizontalLayout {
                     spacing: 10px;
-                    FlatButton {
-                        horizontal-stretch: 1;
-                        text: root.saving-clip ? "Salvando clipe..." : "Salvar Clipe";
+                    alignment: start;
+                    IconButton {
+                        icon: root.replay-active ? "stop" : "play";
                         primary: true;
+                        clicked => { root.toggle-replay(); }
+                    }
+                    IconButton {
+                        icon: "save";
                         disabled: !root.can-save-clip || root.saving-clip;
                         clicked => { root.save-clip(); }
-                    }
-                    FlatButton {
-                        horizontal-stretch: 1;
-                        text: root.replay-active ? "Desativar Replay" : "Iniciar Replay";
-                        primary: false;
-                        clicked => { root.toggle-replay(); }
                     }
                 }
 
@@ -170,12 +177,21 @@ export component HomeTab inherits VerticalLayout {
                 // Título e Status
                 HorizontalLayout {
                     alignment: space-between;
-                    Text {
-                        text: "Gravação";
-                        color: Theme.text-primary;
-                        font-size: 15px;
-                        font-weight: 700;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Icon {
+                            icon: "record";
+                            tint: Theme.accent;
+                            size: 16px;
+                        }
+                        Text {
+                            text: "Gravação";
+                            color: Theme.text-primary;
+                            font-size: 15px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
                     }
                     PillBadge {
                         text: root.recording ? "Gravando" : "Inativa";
@@ -252,11 +268,13 @@ export component HomeTab inherits VerticalLayout {
                 }
 
                 // Botão Iniciar / Finalizar Gravação
-                FlatButton {
-                    text: root.recording ? "Finalizar Gravação" : "Iniciar Gravação";
-                    primary: !root.recording;
-                    danger: root.recording;
-                    clicked => { root.toggle-record(); }
+                HorizontalLayout {
+                    alignment: start;
+                    IconButton {
+                        icon: root.recording ? "stop" : "record";
+                        primary: true;
+                        clicked => { root.toggle-record(); }
+                    }
                 }
 
                 if root.restart-hint != "" : Text {
