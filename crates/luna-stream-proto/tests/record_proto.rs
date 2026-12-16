@@ -57,6 +57,7 @@ fn test_record_start_params_defaults() {
 fn test_record_status_result_serde() {
     let status = RecordStatusResult {
         recording: true,
+        paused: false,
         path: Some(PathBuf::from("/videos/Luna/2026-11-06_game.mp4")),
         duration_ms: 5432,
         bytes_written: 10_485_760,
