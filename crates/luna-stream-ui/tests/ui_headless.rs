@@ -5,8 +5,8 @@ use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_RECORD, HotkeyStatus};
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
-    AppWindow, apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
-    should_start_hidden,
+    AppWindow, CalendarPopupTestWindow, apply_snapshot_to_window, handle_window_close_request,
+    read_preferences_from_window, should_start_hidden,
     supervisor::{UiCommand, UiSnapshot},
 };
 use slint::{ComponentHandle, Model};
@@ -354,21 +354,7 @@ fn test_calendar_popup_filters_gallery() {
     app.set_filter_end_date("2026-11-12".into());
     assert_eq!(app.get_filter_end_date().as_str(), "2026-11-12");
 
-    // The display label is formatted by the Rust side when a snapshot is applied
-    let snap = UiSnapshot {
-        filter_date: "2026-11-08".into(),
-        filter_end_date: "2026-11-12".into(),
-        ..Default::default()
-    };
-    apply_snapshot_to_window(&app, &snap);
-    assert_eq!(app.get_display_date().as_str(), "08/11/2026 – 12/11/2026");
-
-    let snap = UiSnapshot {
-        filter_date: "2026-11-08".into(),
-        ..Default::default()
-    };
-    apply_snapshot_to_window(&app, &snap);
-    assert_eq!(app.get_display_date().as_str(), "08/11/2026");
+    // O calendário escreve o rótulo localmente; snapshot não sobrescreve (ver teste dedicado).
 
     // Verify filter-changed callback is invoked with new signature (kind, format, start, end)
     let filter_called = Rc::new(AtomicBool::new(false));
@@ -389,6 +375,52 @@ fn test_calendar_popup_filters_gallery() {
     assert_eq!(app.get_filter_date().as_str(), "");
     app.set_filter_end_date("".into());
     assert_eq!(app.get_filter_end_date().as_str(), "");
+}
+
+/// Regressão: o snapshot ecoado pelo supervisor não pode reverter a seleção
+/// de data feita pelo usuário no calendário.
+#[test]
+fn test_snapshot_does_not_overwrite_calendar_selection() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+
+    app.set_filter_date("2026-11-20".into());
+    app.set_filter_end_date("2026-11-20".into());
+    app.set_display_date("20/11/2026".into());
+
+    // Echo atrasado com o valor antigo chega depois de o usuário trocar a data.
+    let snap = UiSnapshot {
+        filter_date: "2026-11-10".into(),
+        filter_end_date: "2026-11-10".into(),
+        ..Default::default()
+    };
+    apply_snapshot_to_window(&app, &snap);
+
+    assert_eq!(app.get_filter_date().as_str(), "2026-11-20");
+    assert_eq!(app.get_filter_end_date().as_str(), "2026-11-20");
+    assert_eq!(app.get_display_date().as_str(), "20/11/2026");
+}
+
+#[test]
+fn test_select_today_resets_to_current_day() {
+    i_slint_backend_testing::init_no_event_loop();
+    let win = CalendarPopupTestWindow::new().unwrap();
+
+    let fired = Rc::new(AtomicBool::new(false));
+    let flag = fired.clone();
+    win.on_date_selected(move |_s, _e| {
+        flag.store(true, Ordering::SeqCst);
+    });
+
+    // "Hoje" do test window = 08/11/2026.
+    win.invoke_select_day("2026-11-20".into(), "20/11/2026".into());
+    assert_eq!(win.get_start_date().as_str(), "2026-11-20");
+
+    win.invoke_select_today();
+    assert_eq!(win.get_start_date().as_str(), "2026-11-08");
+    assert_eq!(win.get_end_date().as_str(), "2026-11-08");
+    assert_eq!(win.get_display_date().as_str(), "08/11/2026");
+    assert!(fired.load(Ordering::SeqCst));
 }
 
 #[test]

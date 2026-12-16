@@ -24,20 +24,6 @@ pub mod single_instance;
 pub mod supervisor;
 pub mod tray;
 
-fn format_iso_date(iso: &str) -> Option<String> {
-    chrono::NaiveDate::parse_from_str(iso, "%Y-%m-%d")
-        .ok()
-        .map(|date| date.format("%d/%m/%Y").to_string())
-}
-
-fn format_date_range(start: &str, end: &str) -> String {
-    match (format_iso_date(start), format_iso_date(end)) {
-        (Some(s), Some(e)) if s != e => format!("{s} – {e}"),
-        (Some(s), _) => s,
-        _ => String::new(),
-    }
-}
-
 fn to_ui_media_item(item: &GalleryItem) -> UiMediaItem {
     let (thumbnail, has_thumbnail) = if let Some(thumb_path) = &item.thumb_path {
         match slint::Image::load_from_path(thumb_path) {
@@ -116,11 +102,6 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_restart_hint(snap.restart_hint.as_str().into());
 
     window.set_confirming_delete_path(snap.confirming_delete_path.as_str().into());
-
-    // Sincroniza filtro de data (ISO 8601 YYYY-MM-DD, vazio = todos)
-    window.set_filter_date(snap.filter_date.as_str().into());
-    window.set_filter_end_date(snap.filter_end_date.as_str().into());
-    window.set_display_date(format_date_range(&snap.filter_date, &snap.filter_end_date).into());
 
     // Data atual para o calendário
     window.set_current_year(snap.current_year);
