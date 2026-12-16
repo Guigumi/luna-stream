@@ -7,7 +7,7 @@ export component HomeTab inherits VerticalLayout {
     alignment: start;
 
     in-out property <bool> replay-active: false;
-    in-out property <int> replay-progress: 0;
+    in-out property <string> replay-buffer-label: "";
     in-out property <string> capture-hotkey-label: "Alt + F7";
     in-out property <string> replay-hotkey-label: "Alt + F5";
     in-out property <bool> can-save-clip: false;
@@ -51,6 +51,7 @@ export component HomeTab inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
+                        cross-axis-alignment: start;
                         Icon {
                             icon: "rotate-ccw-clock";
                             tint: Theme.accent;
@@ -64,20 +65,11 @@ export component HomeTab inherits VerticalLayout {
                             vertical-alignment: center;
                         }
                     }
-                }
-
-                // Barra de progresso flat
-                Rectangle {
-                    height: 8px;
-                    background: Theme.surface-elevated;
-                    border-radius: 2px;
-
-                    Rectangle {
-                        x: 0px;
-                        width: root.replay-active ? ((parent.width * root.replay-progress) / 100) : 0px;
-                        height: parent.height;
-                        background: Theme.accent;
-                        border-radius: 2px;
+                    Text {
+                        text: root.replay-buffer-label;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
                     }
                 }
 
@@ -111,9 +103,11 @@ export component HomeTab inherits VerticalLayout {
                     spacing: 8px;
                     alignment: start;
                     HotkeyChip {
+                        icon: "rotate-ccw-clock";
                         label: root.capture-hotkey-label;
                     }
                     HotkeyChip {
+                        icon: "save";
                         label: root.replay-hotkey-label;
                     }
                 }
@@ -135,6 +129,7 @@ export component HomeTab inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
+                        cross-axis-alignment: start;
                         Icon {
                             icon: "scan-square";
                             tint: Theme.accent;
@@ -150,7 +145,7 @@ export component HomeTab inherits VerticalLayout {
                     }
                 }
 
-                // Duração decorrida quando ativa ou espaçador balanceado quando inativa
+                // Duração decorrida da gravação
                 if root.recording : Rectangle {
                     height: 28px;
                     background: Theme.surface-elevated;
@@ -178,16 +173,12 @@ export component HomeTab inherits VerticalLayout {
                     }
                 }
 
-                if !root.recording : Rectangle {
-                    height: 28px;
-                }
-
                 // Botão Iniciar / Finalizar Gravação (+ Pausa)
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
                     IconButton {
-                        icon: root.recording ? "square" : "circle";
+                        icon: root.recording ? "square" : "play";
                         primary: true;
                         clicked => { root.toggle-record(); }
                     }
@@ -211,9 +202,11 @@ export component HomeTab inherits VerticalLayout {
                     spacing: 8px;
                     alignment: start;
                     HotkeyChip {
+                        icon: "circle";
                         label: root.record-hotkey-label;
                     }
                     if root.recording : HotkeyChip {
+                        icon: "pause";
                         label: root.pause-hotkey-label;
                     }
                 }
@@ -309,13 +302,13 @@ export component HomeTab inherits VerticalLayout {
 
                             if !item.has-thumbnail : Rectangle {
                                 background: #161616;
-                                Text {
-                                    text: item.format-label;
-                                    color: Theme.text-muted;
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
-                                    horizontal-alignment: center;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Icon {
+                                        icon: "image-off";
+                                        tint: Theme.text-muted;
+                                        size: 24px;
+                                    }
                                 }
                             }
 

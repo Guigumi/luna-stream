@@ -26,7 +26,7 @@ export component AppWindow inherits Window {
 
     // Home / Replay
     in-out property <bool> replay-active: false;
-    in-out property <int> replay-progress: 0;
+    in-out property <string> replay-buffer-label: "";
     in-out property <string> replay-hotkey-label: "Alt + F5";
     in-out property <bool> replay-hotkey-bound: true;
     in-out property <bool> can-save-clip: false;
@@ -372,7 +372,7 @@ export component AppWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         replay-active: root.replay-active;
-                        replay-progress: root.replay-progress;
+                        replay-buffer-label: root.replay-buffer-label;
                         capture-hotkey-label: root.capture-hotkey-label;
                         replay-hotkey-label: root.replay-hotkey-label;
                         can-save-clip: root.can-save-clip;
@@ -424,7 +424,6 @@ export component AppWindow inherits Window {
                         open-captures-dir => { root.open-captures-dir(); }
                         filter-changed(k, f, d, e) => { root.filter-changed(k, f, d, e); }
                         sort-changed(f, o) => { root.sort-changed(f, o); }
-                        refresh-gallery => { root.refresh-gallery(); }
                     }
                 }
             }

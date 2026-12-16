@@ -48,7 +48,7 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
         daemon_connected: true,
         encoder_label: "vah264enc · GPU".into(),
         replay_active: true,
-        replay_progress: 80,
+        replay_buffer_label: "0:24 / 0:30".into(),
         hotkeys: vec![
             HotkeyStatus {
                 id: HOTKEY_SAVE_CLIP.into(),
@@ -68,7 +68,7 @@ fn headless_v2_navigation_settings_gallery_and_slint_attribution() {
     apply_snapshot_to_window(&app, &snap);
 
     assert!(app.get_replay_active());
-    assert_eq!(app.get_replay_progress(), 80);
+    assert_eq!(app.get_replay_buffer_label().as_str(), "0:24 / 0:30");
     assert_eq!(app.get_encoder_label().as_str(), "vah264enc · GPU");
     assert_eq!(
         app.get_confirming_delete_path().as_str(),

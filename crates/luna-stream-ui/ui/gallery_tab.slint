@@ -1,5 +1,5 @@
 import { ListView } from "std-widgets.slint";
-import { Theme, LunaCard, PillBadge, FlatButton, FlatIconButton, FlatFilterChip, CalendarPopup } from "theme.slint";
+import { Theme, LunaCard, PillBadge, FlatButton, FlatIconButton, FlatFilterChip, CalendarPopup, Icon } from "theme.slint";
 import { UiMediaItem } from "types.slint";
 
 export component GalleryTab inherits VerticalLayout {
@@ -30,7 +30,6 @@ export component GalleryTab inherits VerticalLayout {
     callback open-captures-dir();
     callback filter-changed(string, string, string, string);
     callback sort-changed(string, string);
-    callback refresh-gallery();
 
     // Barra de Filtros e Ações
     LunaCard {
@@ -152,10 +151,6 @@ export component GalleryTab inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    FlatIconButton {
-                        text: "Atualizar";
-                        clicked => { root.refresh-gallery(); }
-                    }
                     FlatIconButton {
                         text: "Abrir Pasta";
                         clicked => { root.open-captures-dir(); }
@@ -341,12 +336,10 @@ export component GalleryTab inherits VerticalLayout {
                                 background: #181818;
                                 HorizontalLayout {
                                     alignment: center;
-                                    Text {
-                                        text: item.format-label;
-                                        color: Theme.text-muted;
-                                        font-size: 13px;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
+                                    Icon {
+                                        icon: "image-off";
+                                        tint: Theme.text-muted;
+                                        size: 28px;
                                     }
                                 }
                             }
@@ -361,7 +354,7 @@ export component GalleryTab inherits VerticalLayout {
                                     PillBadge {
                                         text: item.kind-label;
                                         bg: item.is-clip ? Theme.accent : Theme.surface-elevated;
-                                        fg: Theme.on-accent;
+                                        fg: item.is-clip ? Theme.on-accent : Theme.text-primary;
                                         border-col: transparent;
                                     }
                                 }

@@ -71,7 +71,7 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_profile_summary_label(snap.profile_summary_label.as_str().into());
 
     window.set_replay_active(snap.replay_active);
-    window.set_replay_progress(snap.replay_progress as i32);
+    window.set_replay_buffer_label(snap.replay_buffer_label.as_str().into());
     // Label/bound de cada bind: usa o trigger real do daemon quando registrado;
     // sem status (daemon desconectado), mostra o configurado sem alerta
     let bind_ui = |id: &str, requested: &str| match snap.hotkeys.iter().find(|b| b.id == id) {

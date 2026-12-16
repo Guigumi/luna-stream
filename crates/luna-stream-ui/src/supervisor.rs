@@ -99,7 +99,7 @@ pub struct UiSnapshot {
     pub daemon_connected: bool,
     pub encoder_label: String,
     pub replay_active: bool,
-    pub replay_progress: u32,
+    pub replay_buffer_label: String,
     pub hotkeys: Vec<HotkeyStatus>,
     pub can_save_clip: bool,
     pub saving_clip: bool,
@@ -204,6 +204,14 @@ pub struct SupervisorCallbacks {
     pub on_overlay: Box<dyn FnMut(OverlayEvent) + Send>,
 }
 
+fn format_buffer_label(buffered_ms: u64, duration_secs: u32) -> String {
+    let clock = |ms: u64| {
+        let secs = ms / 1000;
+        format!("{}:{:02}", secs / 60, secs % 60)
+    };
+    format!("{} / {}", clock(buffered_ms), clock(duration_secs as u64 * 1000))
+}
+
 fn format_profile_summary(prefs: &UiPreferences) -> String {
     format!(
         "{} · {} fps · {} Kbps",
@@ -235,7 +243,7 @@ pub async fn run_supervisor(
         daemon_connected: false,
         encoder_label: "Detectando encoder...".to_string(),
         replay_active: false,
-        replay_progress: 0,
+        replay_buffer_label: String::new(),
         hotkeys: Vec::new(),
         can_save_clip: false,
         saving_clip: false,
@@ -756,10 +764,12 @@ pub async fn run_supervisor(
                             if let Ok(st) = serde_json::from_value::<ReplayStatusResult>(res) {
                                 snapshot.replay_active = st.active;
                                 snapshot.can_save_clip = st.active && st.buffered_ms > 0 && !snapshot.saving_clip;
-                                if st.active {
-                                    let target_ms = (st.duration_secs * 1000).max(1) as u64;
-                                    snapshot.replay_progress = ((st.buffered_ms * 100) / target_ms).min(100) as u32;
-                                }
+                                let total_secs = if st.duration_secs > 0 {
+                                    st.duration_secs
+                                } else {
+                                    prefs.replay_duration_secs
+                                };
+                                snapshot.replay_buffer_label = format_buffer_label(st.buffered_ms, total_secs);
                                 if let Some(err) = st.last_error {
                                     snapshot.error_banner = err;
                                 }
@@ -772,6 +782,7 @@ pub async fn run_supervisor(
                             }
                             snapshot.daemon_connected = false;
                             snapshot.replay_active = false;
+                            snapshot.replay_buffer_label.clear();
                             snapshot.recording = false;
                             snapshot.can_save_clip = false;
                             snapshot.error_banner = "O motor reiniciou inesperadamente. Reative a captura se desejar.".to_string();
