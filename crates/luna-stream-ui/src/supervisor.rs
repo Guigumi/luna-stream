@@ -209,7 +209,11 @@ fn format_buffer_label(buffered_ms: u64, duration_secs: u32) -> String {
         let secs = ms / 1000;
         format!("{}:{:02}", secs / 60, secs % 60)
     };
-    format!("{} / {}", clock(buffered_ms), clock(duration_secs as u64 * 1000))
+    format!(
+        "{} / {}",
+        clock(buffered_ms),
+        clock(duration_secs as u64 * 1000)
+    )
 }
 
 fn format_profile_summary(prefs: &UiPreferences) -> String {
