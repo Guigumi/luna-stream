@@ -963,10 +963,11 @@ export component CalendarPopup inherits Rectangle {
                     padding-left: 8px;
                     padding-right: 8px;
                     padding-bottom: 8px;
-                    spacing: 4px;
+                    // Grid contíguo: 7 x 36px + 16px cabe nos 278px internos do popup.
+                    spacing: 0px;
 
                     for row in 6 : HorizontalLayout {
-                        spacing: 4px;
+                        spacing: 0px;
                         for col in 7 : CalendarDay {
                             property <int> cell-idx: row * 7 + col;
                             property <bool> is-current: cell-idx >= root.first-weekday && cell-idx < root.first-weekday + root.days-in-month;
