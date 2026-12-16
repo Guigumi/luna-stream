@@ -30,9 +30,11 @@ async fn wait_buffered_ms(daemon: &Daemon, min_ms: u64) -> ReplayStatusResult {
         }
         assert!(
             tokio::time::Instant::now() < deadline,
-            "buffer nao acumulou {min_ms}ms em 15s (atual: {}ms, active: {}, last_error: {:?})",
+            "buffer nao acumulou {min_ms}ms em 15s (buffered={}ms, ram_bytes={}, active={}, encoder={:?}, last_error={:?}); ram_bytes=0 => nenhum keyframe de video chegou, ram_bytes>0 => video chegou mas o buffer nao progrediu (audio parado ou sem keyframe periodico)",
             status.buffered_ms,
+            status.ram_bytes,
             status.active,
+            status.encoder,
             status.last_error
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
