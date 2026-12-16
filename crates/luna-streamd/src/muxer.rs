@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 
 use crate::recorder::validate_output;
@@ -343,8 +343,34 @@ impl LiveRecordMuxer {
         let start_instant = Instant::now();
         let mut paused_total = gst::ClockTime::ZERO;
         let mut pause_started: Option<Instant> = None;
+        let mut fatal_error: Option<String> = None;
+        let mut last_bus_check = Instant::now();
 
-        while let Ok(msg) = rx.recv() {
+        loop {
+            // O muxer não tem watch no próprio bus durante a gravação; erro do filesink
+            // (ex.: disco cheio) só aparece aí — sem poll, a falha fica silenciosa
+            if last_bus_check.elapsed() >= Duration::from_millis(500) {
+                last_bus_check = Instant::now();
+                let bus_error = pipeline.bus().and_then(|bus| {
+                    bus.timed_pop_filtered(gst::ClockTime::ZERO, &[gst::MessageType::Error])
+                        .and_then(|msg| match msg.view() {
+                            gst::MessageView::Error(err) => Some(err.error().to_string()),
+                            _ => None,
+                        })
+                });
+                if let Some(err) = bus_error {
+                    error!("Erro no pipeline de gravação: {err}");
+                    *sync::lock(&last_error) = Some(err.clone());
+                    fatal_error = Some(err);
+                    break;
+                }
+            }
+
+            let msg = match rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(msg) => msg,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
             match msg {
                 MuxMsg::Packet(pkt) => {
                     if pause_started.is_some() {
@@ -401,19 +427,23 @@ impl LiveRecordMuxer {
         }
 
         // Finaliza gravação enviando EOS em cada appsrc
-        for appsrc in appsrc_map.values() {
-            let _ = appsrc.end_of_stream();
-        }
+        if fatal_error.is_none() {
+            for appsrc in appsrc_map.values() {
+                let _ = appsrc.end_of_stream();
+            }
 
-        if let Some(bus) = pipeline.bus() {
-            let msg = bus.timed_pop_filtered(
-                gst::ClockTime::from_seconds(5),
-                &[gst::MessageType::Eos, gst::MessageType::Error],
-            );
-            if let Some(msg) = msg {
-                if let gst::MessageView::Error(err) = msg.view() {
-                    error!("Erro no bus durante encerramento de gravação: {err}");
-                    *sync::lock(&last_error) = Some(err.error().to_string());
+            if let Some(bus) = pipeline.bus() {
+                let msg = bus.timed_pop_filtered(
+                    gst::ClockTime::from_seconds(5),
+                    &[gst::MessageType::Eos, gst::MessageType::Error],
+                );
+                if let Some(msg) = msg {
+                    if let gst::MessageView::Error(err) = msg.view() {
+                        let err_msg = err.error().to_string();
+                        error!("Erro no bus durante encerramento de gravação: {err_msg}");
+                        *sync::lock(&last_error) = Some(err_msg.clone());
+                        fatal_error = Some(err_msg);
+                    }
                 }
             }
         }
@@ -426,11 +456,17 @@ impl LiveRecordMuxer {
         let duration_ms =
             (start_instant.elapsed().as_millis() as u64).saturating_sub(paused_total.mseconds());
 
-        Ok(RecordStopResult {
-            path: output,
-            duration_ms,
-            bytes_written: final_bytes,
-        })
+        match fatal_error {
+            Some(err) => Err(RpcError::new(
+                ErrorCode::PipelineFailed as i32,
+                format!("falha na gravação: {err}"),
+            )),
+            None => Ok(RecordStopResult {
+                path: output,
+                duration_ms,
+                bytes_written: final_bytes,
+            }),
+        }
     }
 
     pub fn push(&self, packet: &EncodedPacket) {

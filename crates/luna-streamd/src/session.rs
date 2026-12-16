@@ -571,9 +571,10 @@ impl SessionManager {
             .unwrap()
             .take()
             .ok_or(ErrorCode::NotRecording)?;
-        let res = muxer.stop().await?;
+        let res = muxer.stop().await;
 
-        // Se replay não estiver ativo, encerra a sessão de captura
+        // Se replay não estiver ativo, encerra a sessão de captura — inclusive quando o
+        // stop falhou, para não deixar a sessão morta ocupando o manager
         let replay_active = sync::lock(&session.replay_buffer).is_some();
         if !replay_active {
             if let Some(s) = lock.take() {
@@ -581,7 +582,7 @@ impl SessionManager {
             }
         }
 
-        Ok(res)
+        res
     }
 
     pub async fn replay_start(
