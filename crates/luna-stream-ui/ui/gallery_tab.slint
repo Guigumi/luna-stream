@@ -33,145 +33,197 @@ export component GalleryTab inherits VerticalLayout {
 
     // Barra de Filtros e Ações
     LunaCard {
-        VerticalLayout {
+        HorizontalLayout {
             padding: 12px;
-            spacing: 10px;
+            spacing: 8px;
+            alignment: space-between;
 
-            // Linha 1: Filtros de Tipo e Formato
-            HorizontalLayout {
-                spacing: 12px;
-                alignment: space-between;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: center;
-
-                    Text {
-                        text: "Tipo:";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    FlatFilterChip {
-                        text: "Todos";
-                        selected: root.filter-kind == "all";
-                        clicked => {
-                            root.filter-kind = "all";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-                    FlatFilterChip {
-                        text: "Clipes";
-                        selected: root.filter-kind == "clip";
-                        clicked => {
-                            root.filter-kind = "clip";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-                    FlatFilterChip {
-                        text: "Gravações";
-                        selected: root.filter-kind == "recording";
-                        clicked => {
-                            root.filter-kind = "recording";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-
-                    Rectangle { width: 8px; }
-
-                    Text {
-                        text: "Formato:";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    FlatFilterChip {
-                        text: "Todos";
-                        selected: root.filter-format == "all";
-                        clicked => {
-                            root.filter-format = "all";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-                    FlatFilterChip {
-                        text: "MP4";
-                        selected: root.filter-format == "mp4";
-                        clicked => {
-                            root.filter-format = "mp4";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-                    FlatFilterChip {
-                        text: "MKV";
-                        selected: root.filter-format == "mkv";
-                        clicked => {
-                            root.filter-format = "mkv";
-                            root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
-                        }
-                    }
-                }
-
-            }
-
-            // Linha 2: Data e ações da pasta
             HorizontalLayout {
                 spacing: 8px;
-                alignment: space-between;
+                alignment: center;
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: center;
-
-                    Text {
-                        text: "Data:";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-
-                    CalendarPopup {
-                        width: 190px;
-                        start-date <=> root.filter-date;
-                        end-date <=> root.filter-end-date;
-                        display-date <=> root.display-date;
-                        current-year: root.current-year;
-                        current-month: root.current-month;
-                        current-day: root.current-day;
-                        date-selected(start, end) => {
-                            root.filter-date = start;
-                            root.filter-end-date = end;
-                            root.filter-changed(root.filter-kind, root.filter-format, start, end);
+                filters-btn := FlatIconButton {
+                    icon: "sliders-horizontal";
+                    text: "Filtros";
+                    active: root.filter-kind != "all" || root.filter-format != "all" || root.filter-date != "";
+                    clicked => {
+                        if (filter-menu.is-open) {
+                            filter-menu.close();
+                        } else {
+                            filter-menu.show();
                         }
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: end;
-                    FlatIconButton {
-                        text: "Abrir Pasta";
-                        clicked => { root.open-captures-dir(); }
-                    }
-                    FlatIconButton {
-                        text: "Limpar filtros";
-                        clicked => {
-                            root.filter-kind = "all";
-                            root.filter-format = "all";
-                            root.filter-date = "";
-                            root.filter-end-date = "";
-                            root.display-date = "";
-                            root.sort-field = "recent";
-                            root.sort-order = "desc";
-                            root.filter-changed("all", "all", "", "");
-                            root.sort-changed("recent", "desc");
+                // no-auto-close: o calendário aninhado abre em outra janela e não pode fechar o menu.
+                filter-menu := PopupWindow {
+                    x: 0;
+                    y: filters-btn.height + 4px;
+                    width: 248px;
+                    close-policy: PopupClosePolicy.no-auto-close;
+
+                    Rectangle {
+                        background: Theme.surface-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-active;
+                        border-radius: 2px;
+                        clip: true;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: space-between;
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: "Filtros";
+                                    color: Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 4px;
+                                    background: menu-close-touch.has-hover ? Theme.surface-hover : transparent;
+
+                                    menu-close-touch := TouchArea {
+                                        clicked => { filter-menu.close(); }
+                                        mouse-cursor: pointer;
+                                    }
+
+                                    Text {
+                                        text: "X";
+                                        color: Theme.text-secondary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Tipo";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                FlatFilterChip {
+                                    text: "Todos";
+                                    selected: root.filter-kind == "all";
+                                    clicked => {
+                                        root.filter-kind = "all";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                                FlatFilterChip {
+                                    text: "Clipes";
+                                    selected: root.filter-kind == "clip";
+                                    clicked => {
+                                        root.filter-kind = "clip";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                                FlatFilterChip {
+                                    text: "Gravações";
+                                    selected: root.filter-kind == "recording";
+                                    clicked => {
+                                        root.filter-kind = "recording";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Formato";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                FlatFilterChip {
+                                    text: "Todos";
+                                    selected: root.filter-format == "all";
+                                    clicked => {
+                                        root.filter-format = "all";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                                FlatFilterChip {
+                                    text: "MP4";
+                                    selected: root.filter-format == "mp4";
+                                    clicked => {
+                                        root.filter-format = "mp4";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                                FlatFilterChip {
+                                    text: "MKV";
+                                    selected: root.filter-format == "mkv";
+                                    clicked => {
+                                        root.filter-format = "mkv";
+                                        root.filter-changed(root.filter-kind, root.filter-format, root.filter-date, root.filter-end-date);
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Data";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            CalendarPopup {
+                                width: 190px;
+                                start-date <=> root.filter-date;
+                                end-date <=> root.filter-end-date;
+                                display-date <=> root.display-date;
+                                current-year: root.current-year;
+                                current-month: root.current-month;
+                                current-day: root.current-day;
+                                date-selected(start, end) => {
+                                    root.filter-date = start;
+                                    root.filter-end-date = end;
+                                    root.filter-changed(root.filter-kind, root.filter-format, start, end);
+                                }
+                            }
                         }
+                    }
+                }
+
+                FlatIconButton {
+                    text: "Limpar";
+                    clicked => {
+                        root.filter-kind = "all";
+                        root.filter-format = "all";
+                        root.filter-date = "";
+                        root.filter-end-date = "";
+                        root.display-date = "";
+                        root.filter-changed("all", "all", "", "");
                     }
                 }
             }
 
+            FlatIconButton {
+                text: "Abrir Pasta";
+                clicked => { root.open-captures-dir(); }
+            }
         }
     }
 
