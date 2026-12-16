@@ -170,7 +170,8 @@ async fn test_write_clip_offline_with_empty_track_does_not_hang() {
         .await
         .unwrap();
 
-        assert!(res.is_ok());
+        // Dados sintéticos são inválidos: a muxagem deve falhar explícito, nunca "salvar" clip quebrado
+        assert!(res.is_err());
     })
     .await
     .unwrap();
