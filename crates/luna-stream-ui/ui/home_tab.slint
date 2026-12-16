@@ -51,7 +51,7 @@ export component HomeTab inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        cross-axis-alignment: start;
+                        cross-axis-alignment: center;
                         Icon {
                             icon: "rotate-ccw-clock";
                             tint: Theme.accent;
@@ -129,7 +129,7 @@ export component HomeTab inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        cross-axis-alignment: start;
+                        cross-axis-alignment: center;
                         Icon {
                             icon: "scan-square";
                             tint: Theme.accent;
@@ -202,7 +202,7 @@ export component HomeTab inherits VerticalLayout {
                     spacing: 8px;
                     alignment: start;
                     HotkeyChip {
-                        icon: "circle";
+                        icon: "play";
                         label: root.record-hotkey-label;
                     }
                     if root.recording : HotkeyChip {
@@ -304,6 +304,7 @@ export component HomeTab inherits VerticalLayout {
                                 background: #161616;
                                 HorizontalLayout {
                                     alignment: center;
+                                    cross-axis-alignment: center;
                                     Icon {
                                         icon: "image-off";
                                         tint: Theme.text-muted;
