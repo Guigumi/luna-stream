@@ -44,7 +44,6 @@ export component HomeTab inherits VerticalLayout {
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
-                alignment: start;
 
                 // Título
                 HorizontalLayout {
@@ -53,9 +52,9 @@ export component HomeTab inherits VerticalLayout {
                         spacing: 8px;
                         alignment: start;
                         Icon {
-                            icon: "play";
+                            icon: "rotate-ccw-clock";
                             tint: Theme.accent;
-                            size: 16px;
+                            size: 18px;
                         }
                         Text {
                             text: "Replay";
@@ -82,26 +81,12 @@ export component HomeTab inherits VerticalLayout {
                     }
                 }
 
-                // Atalhos: toggle do buffer e salvar clipe
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    HotkeyChip {
-                        icon: "play";
-                        label: root.capture-hotkey-label;
-                    }
-                    HotkeyChip {
-                        icon: "save";
-                        label: root.replay-hotkey-label;
-                    }
-                }
-
                 // Botões de Ação
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
                     IconButton {
-                        icon: root.replay-active ? "stop" : "play";
+                        icon: root.replay-active ? "square" : "play";
                         primary: true;
                         clicked => { root.toggle-replay(); }
                     }
@@ -118,6 +103,20 @@ export component HomeTab inherits VerticalLayout {
                     font-size: 11px;
                     overflow: elide;
                 }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Atalhos no rodapé: toggle do buffer e salvar clipe
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    HotkeyChip {
+                        label: root.capture-hotkey-label;
+                    }
+                    HotkeyChip {
+                        label: root.replay-hotkey-label;
+                    }
+                }
             }
         }
 
@@ -129,7 +128,6 @@ export component HomeTab inherits VerticalLayout {
             VerticalLayout {
                 padding: 16px;
                 spacing: 10px;
-                alignment: start;
 
                 // Título
                 HorizontalLayout {
@@ -138,9 +136,9 @@ export component HomeTab inherits VerticalLayout {
                         spacing: 8px;
                         alignment: start;
                         Icon {
-                            icon: "record";
+                            icon: "scan-square";
                             tint: Theme.accent;
-                            size: 16px;
+                            size: 18px;
                         }
                         Text {
                             text: "Gravação";
@@ -184,26 +182,12 @@ export component HomeTab inherits VerticalLayout {
                     height: 28px;
                 }
 
-                // Atalhos de teclado
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    HotkeyChip {
-                        icon: "record";
-                        label: root.record-hotkey-label;
-                    }
-                    if root.recording : HotkeyChip {
-                        icon: "pause";
-                        label: root.pause-hotkey-label;
-                    }
-                }
-
                 // Botão Iniciar / Finalizar Gravação (+ Pausa)
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
                     IconButton {
-                        icon: root.recording ? "stop" : "record";
+                        icon: root.recording ? "square" : "circle";
                         primary: true;
                         clicked => { root.toggle-record(); }
                     }
@@ -218,6 +202,20 @@ export component HomeTab inherits VerticalLayout {
                     color: Theme.accent-hover;
                     font-size: 11px;
                     overflow: elide;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Atalhos de teclado no rodapé
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    HotkeyChip {
+                        label: root.record-hotkey-label;
+                    }
+                    if root.recording : HotkeyChip {
+                        label: root.pause-hotkey-label;
+                    }
                 }
             }
         }
