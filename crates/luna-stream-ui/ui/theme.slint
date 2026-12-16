@@ -142,6 +142,7 @@ export component Icon inherits Rectangle {
     in property <string> icon;
     in property <color> tint: Theme.text-primary;
     in property <length> size: 18px;
+    in property <length> stroke-size: 2px;
 
     width: size;
     height: size;
@@ -167,7 +168,7 @@ export component Icon inherits Rectangle {
         commands: root.commands(root.icon);
         fill: transparent;
         stroke: root.tint;
-        stroke-width: 2px;
+        stroke-width: root.stroke-size;
     }
 }
 
@@ -229,6 +230,7 @@ export component HotkeyChip inherits Rectangle {
             icon: root.icon;
             tint: Theme.text-secondary;
             size: 12px;
+            stroke-size: 1.5px;
         }
         Text {
             text: root.label;
