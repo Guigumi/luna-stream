@@ -409,14 +409,16 @@ impl UiPreferences {
                 game: self.output_device != AUDIO_DEVICE_OFF,
                 voice: false,
                 microphone: self.mic_device != AUDIO_DEVICE_OFF,
-                mic_device: if self.mic_device != AUDIO_DEVICE_DEFAULT
+                mic_device: if !self.mic_device.is_empty()
+                    && self.mic_device != AUDIO_DEVICE_DEFAULT
                     && self.mic_device != AUDIO_DEVICE_OFF
                 {
                     Some(self.mic_device.clone())
                 } else {
                     None
                 },
-                output_device: if self.output_device != AUDIO_DEVICE_DEFAULT
+                output_device: if !self.output_device.is_empty()
+                    && self.output_device != AUDIO_DEVICE_DEFAULT
                     && self.output_device != AUDIO_DEVICE_OFF
                 {
                     Some(self.output_device.clone())

@@ -1,7 +1,7 @@
 use luna_stream_overlay::{
     OverlayAnimationStyle, OverlayAppearance, OverlaySpeed, OverlayTextSize,
 };
-use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_RECORD, HotkeyStatus};
+use luna_stream_proto::{AudioDeviceEntry, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_RECORD, HotkeyStatus};
 use luna_stream_ui::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
 use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::{
@@ -907,4 +907,61 @@ fn noise_suppression_preference_roundtrip() {
     snap.prefs.noise_suppression = luna_stream_proto::NoiseSuppression::Light;
     apply_snapshot_to_window(&app, &snap);
     assert_eq!(app.get_pref_noise_suppression().as_str(), "light");
+}
+
+/// Regression: os seletores de dispositivo precisam receber os rótulos reais
+/// (antes só "Padrão do Sistema" aparecia) e o mic precisa da opção "Desativar".
+#[test]
+fn audio_device_selectors_populate_labels_and_mic_off_option() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+
+    let snap = UiSnapshot {
+        audio_inputs: vec![
+            AudioDeviceEntry {
+                id: "mic-a".into(),
+                label: "Mic A".into(),
+            },
+            AudioDeviceEntry {
+                id: "mic-b".into(),
+                label: "Mic B".into(),
+            },
+        ],
+        audio_outputs: vec![AudioDeviceEntry {
+            id: "out-1".into(),
+            label: "Fone".into(),
+        }],
+        prefs: UiPreferences {
+            mic_device: "mic-b".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    apply_snapshot_to_window(&app, &snap);
+
+    // Saída: rótulo do dispositivo presente
+    assert_eq!(app.get_audio_output_labels().row_count(), 1);
+    assert_eq!(
+        app.get_audio_output_labels().row_data(0).unwrap().as_str(),
+        "Fone"
+    );
+
+    // Mic: rótulos dos dispositivos + "Desativar microfone" no fim
+    let labels = app.get_audio_input_labels();
+    assert_eq!(labels.row_count(), 3);
+    assert_eq!(labels.row_data(0).unwrap().as_str(), "Mic A");
+    assert_eq!(labels.row_data(1).unwrap().as_str(), "Mic B");
+    assert_eq!(labels.row_data(2).unwrap().as_str(), "Desativar microfone");
+
+    // Índice restaurado a partir de mic_device (0 = Padrão; mic-b é o 2º item)
+    assert_eq!(app.get_pref_mic_device_index(), 2);
+
+    // mic_device "off" → índice da opção "Desativar" e audio_mic=false
+    let mut off = snap.clone();
+    off.prefs.mic_device = "off".into();
+    apply_snapshot_to_window(&app, &off);
+    assert_eq!(app.get_pref_mic_device_index(), 3);
+    let prefs = read_preferences_from_window(&app);
+    assert!(!prefs.audio_mic);
+    assert_eq!(prefs.mic_device, "off");
 }

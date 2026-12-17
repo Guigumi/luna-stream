@@ -82,7 +82,6 @@ export component AppWindow inherits Window {
     in-out property <string> pref-format: "mp4";
     in-out property <string> pref-audio-profile: "system";
     in-out property <bool> pref-audio-game: true;
-    in-out property <bool> pref-audio-mic: true;
     in-out property <string> pref-noise-suppression: "off";
     in-out property <bool> pref-audio-voice: true;
     in-out property <string> pref-output-device: "";
@@ -441,7 +440,6 @@ export component AppWindow inherits Window {
 
             // Áudio
             pref-audio-profile <=> root.pref-audio-profile;
-            pref-audio-mic <=> root.pref-audio-mic;
             pref-noise-suppression <=> root.pref-noise-suppression;
             pref-output-device <=> root.pref-output-device;
             pref-mic-device <=> root.pref-mic-device;

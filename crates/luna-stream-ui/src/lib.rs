@@ -11,7 +11,9 @@ use slint::VecModel;
 use std::rc::Rc;
 use tokio::sync::mpsc;
 
-use crate::config::{AudioCaptureProfile, ResolutionPreset, UiPreferences};
+use crate::config::{
+    AUDIO_DEVICE_DEFAULT, AUDIO_DEVICE_OFF, AudioCaptureProfile, ResolutionPreset, UiPreferences,
+};
 use crate::gallery::GalleryItem;
 use crate::keybind::format_hotkey_label;
 use crate::supervisor::{UiCommand, UiSnapshot};
@@ -45,6 +47,18 @@ fn to_ui_media_item(item: &GalleryItem) -> UiMediaItem {
         duration_label: item.duration_label.as_str().into(),
         thumbnail,
         has_thumbnail,
+    }
+}
+
+/// Índice do seletor (0 = "Padrão do Sistema") para um dispositivo salvo.
+fn device_index(current: &str, ids: &[String]) -> i32 {
+    if current.is_empty() || current == AUDIO_DEVICE_DEFAULT {
+        0
+    } else {
+        ids.iter()
+            .position(|id| id == current)
+            .map(|p| p as i32 + 1)
+            .unwrap_or(0)
     }
 }
 
@@ -134,6 +148,12 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
         })
         .collect();
     window.set_audio_outputs(Rc::new(VecModel::from(out_devices)).into());
+    let out_labels: Vec<slint::SharedString> = snap
+        .audio_outputs
+        .iter()
+        .map(|d| d.label.as_str().into())
+        .collect();
+    window.set_audio_output_labels(Rc::new(VecModel::from(out_labels)).into());
 
     let in_devices: Vec<UiDeviceOption> = snap
         .audio_inputs
@@ -144,6 +164,24 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
         })
         .collect();
     window.set_audio_inputs(Rc::new(VecModel::from(in_devices)).into());
+    // O seletor de mic acrescenta "Desativar microfone" como última opção.
+    let mut in_labels: Vec<slint::SharedString> = snap
+        .audio_inputs
+        .iter()
+        .map(|d| d.label.as_str().into())
+        .collect();
+    in_labels.push("Desativar microfone".into());
+    window.set_audio_input_labels(Rc::new(VecModel::from(in_labels)).into());
+
+    // Índice selecionado dos seletores, derivado das prefs (0 = Padrão do Sistema)
+    let out_ids: Vec<String> = snap.audio_outputs.iter().map(|d| d.id.clone()).collect();
+    let in_ids: Vec<String> = snap.audio_inputs.iter().map(|d| d.id.clone()).collect();
+    window.set_pref_output_device_index(device_index(&snap.prefs.output_device, &out_ids));
+    window.set_pref_mic_device_index(if snap.prefs.mic_device == AUDIO_DEVICE_OFF {
+        in_ids.len() as i32 + 1
+    } else {
+        device_index(&snap.prefs.mic_device, &in_ids)
+    });
 
     // Preferências em Ajustes
     window.set_pref_replay_duration_secs(snap.prefs.replay_duration_secs as i32);
@@ -166,7 +204,6 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     };
     window.set_pref_audio_profile(profile_str.into());
     window.set_pref_audio_game(snap.prefs.audio_game);
-    window.set_pref_audio_mic(snap.prefs.audio_mic);
     window.set_pref_audio_voice(snap.prefs.audio_voice);
     let ns_str = match snap.prefs.noise_suppression {
         NoiseSuppression::Off => "off",
@@ -245,11 +282,10 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
 
     let (audio_mic, audio_voice, mic_device) = match audio_profile {
         AudioCaptureProfile::GameOnly => (false, false, String::new()),
-        AudioCaptureProfile::SystemAndMic => (
-            window.get_pref_audio_mic(),
-            true,
-            window.get_pref_mic_device().to_string(),
-        ),
+        AudioCaptureProfile::SystemAndMic => {
+            let mic = window.get_pref_mic_device().to_string();
+            (mic != AUDIO_DEVICE_OFF, true, mic)
+        }
     };
 
     let noise_suppression = match window.get_pref_noise_suppression().as_str() {

@@ -143,33 +143,11 @@ export component HomeTab inherits VerticalLayout {
                             vertical-alignment: center;
                         }
                     }
-                }
-
-                // Duração decorrida da gravação
-                if root.recording : Rectangle {
-                    height: 28px;
-                    background: Theme.surface-elevated;
-                    border-radius: 2px;
-                    border-width: 1px;
-                    border-color: Theme.active;
-
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        alignment: space-between;
-                        Text {
-                            text: "Tempo decorrido:";
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: root.record-status-label;
-                            color: Theme.active;
-                            font-size: 13px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
+                    if root.recording : Text {
+                        text: root.record-status-label;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
                     }
                 }
 
