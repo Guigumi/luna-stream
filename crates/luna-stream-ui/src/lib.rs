@@ -24,6 +24,7 @@ pub mod keybind;
 pub mod overlay;
 pub mod single_instance;
 pub mod supervisor;
+pub mod theme;
 pub mod tray;
 
 fn to_ui_media_item(item: &GalleryItem) -> UiMediaItem {

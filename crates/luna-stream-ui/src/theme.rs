@@ -1,0 +1,128 @@
+use gpui::prelude::*;
+use gpui::{Div, FontWeight, Hsla, SharedString, div, px};
+
+// gpui 0.3 não tem construtor const de cor; helper mantém a paleta legível e fmt-estável.
+const fn hsla(h: f32, s: f32, l: f32) -> Hsla {
+    Hsla { h, s, l, a: 1.0 }
+}
+
+// Paleta portada de ui/theme.slint (hex → HSLA).
+pub const BACKGROUND: Hsla = hsla(0.0, 0.0, 0x14 as f32 / 255.0);
+pub const SURFACE: Hsla = hsla(0.0, 0.0, 0x1F as f32 / 255.0);
+pub const SURFACE_ELEVATED: Hsla = hsla(0.0, 0.0, 0x28 as f32 / 255.0);
+pub const SURFACE_HOVER: Hsla = hsla(0.0, 0.0, 0x30 as f32 / 255.0);
+pub const BORDER: Hsla = hsla(0.0, 0.0, 0x2C as f32 / 255.0);
+pub const BORDER_ACTIVE: Hsla = hsla(0.0, 0.0, 0x3E as f32 / 255.0);
+pub const ACCENT: Hsla = hsla(0.5954861, 0.8888889, 0.7882353); // #99C2F9
+pub const ACCENT_HOVER: Hsla = hsla(0.5920398, 0.9178082, 0.8568627); // #B9D7FC
+pub const ACCENT_MUTED: Hsla = hsla(0.5915033, 0.4678899, 0.2137255); // #1D3450
+pub const TEXT_PRIMARY: Hsla = hsla(0.0, 0.0, 0xFF as f32 / 255.0);
+pub const TEXT_SECONDARY: Hsla = hsla(0.0, 0.0, 0x9E as f32 / 255.0);
+pub const TEXT_MUTED: Hsla = hsla(0.0, 0.0, 0x6E as f32 / 255.0);
+pub const ON_ACCENT: Hsla = BACKGROUND;
+// theme.slint define danger == accent (sem vermelho na paleta flat)
+pub const DANGER: Hsla = ACCENT;
+
+pub fn luna_card(child: impl IntoElement) -> Div {
+    div()
+        .bg(SURFACE)
+        .border_1()
+        .border_color(BORDER)
+        .rounded(px(2.))
+        .child(child)
+}
+
+pub fn pill_badge(text: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(20.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(SURFACE_ELEVATED)
+        .border_1()
+        .border_color(BORDER)
+        .rounded(px(4.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(TEXT_SECONDARY)
+        .child(text.into())
+}
+
+pub fn flat_button(text: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(36.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(SURFACE)
+        .border_1()
+        .border_color(BORDER)
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(TEXT_PRIMARY)
+        .child(text.into())
+}
+
+pub fn icon_button(aria_label: impl Into<SharedString>) -> Div {
+    div()
+        .size(px(40.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(SURFACE)
+        .border_1()
+        .border_color(BORDER)
+        .rounded(px(6.))
+        .child(icon(aria_label))
+}
+
+pub fn hotkey_chip(text: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(20.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(SURFACE_ELEVATED)
+        .border_1()
+        .border_color(BORDER_ACTIVE)
+        .rounded(px(4.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(TEXT_PRIMARY)
+        .child(text.into())
+}
+
+pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool) -> Div {
+    div()
+        .h(px(28.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .border_1()
+        .text_size(px(11.))
+        .bg(if active { ACCENT_MUTED } else { SURFACE })
+        .border_color(if active { ACCENT } else { BORDER })
+        .text_color(if active { ACCENT_HOVER } else { TEXT_SECONDARY })
+        .font_weight(if active {
+            FontWeight::BOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .child(text.into())
+}
+
+pub fn icon(aria_label: impl Into<SharedString>) -> Div {
+    // shortcut: gpui 0.3 só expõe aria_label após .id() (Stateful<Div>); o call site aplica junto do .on_click
+    let _ = aria_label;
+    div()
+        .size(px(18.))
+        .border_2()
+        .border_color(TEXT_PRIMARY)
+        .rounded_full()
+}
