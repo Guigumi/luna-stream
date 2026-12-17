@@ -888,3 +888,23 @@ fn overlay_appearance_maps_between_preferences_and_slint() {
         }
     );
 }
+
+#[test]
+fn noise_suppression_preference_roundtrip() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+
+    // UI → prefs: o valor do chip vira enum
+    app.set_pref_noise_suppression("good".into());
+    let prefs = read_preferences_from_window(&app);
+    assert_eq!(
+        prefs.noise_suppression,
+        luna_stream_proto::NoiseSuppression::Good
+    );
+
+    // prefs → UI: o snapshot vira valor do chip
+    let mut snap = UiSnapshot::default();
+    snap.prefs.noise_suppression = luna_stream_proto::NoiseSuppression::Light;
+    apply_snapshot_to_window(&app, &snap);
+    assert_eq!(app.get_pref_noise_suppression().as_str(), "light");
+}

@@ -1,8 +1,8 @@
 use gstreamer as gst;
 use gstreamer_pbutils::Discoverer;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, SystemAudioMode,
-    VideoRecordConfig,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    SystemAudioMode, VideoRecordConfig,
 };
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_record};
 use nix::sys::signal::{Signal, kill};
@@ -47,6 +47,7 @@ async fn test_fmp4_resists_sigkill() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(
@@ -136,6 +137,7 @@ async fn test_clusterized_mkv_resists_sigkill() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(

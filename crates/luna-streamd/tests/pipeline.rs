@@ -1,5 +1,11 @@
-use luna_stream_proto::{Codec, EncoderInfo, EncoderKind};
-use luna_streamd::pipeline::{VideoSource, describe};
+use gstreamer::prelude::*;
+use luna_stream_proto::{
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    VideoRecordConfig,
+};
+use luna_streamd::pipeline::{
+    AudioSourceKind, VideoSource, describe, describe_record, noise_suppression_mic_part,
+};
 use std::path::Path;
 
 #[test]
@@ -28,6 +34,120 @@ fn pipewire_source() {
     let desc = describe(&src, &enc, 30, Path::new("/tmp/out.mkv"));
     assert!(desc.contains("pipewiresrc fd=9 path=42"));
     assert!(desc.contains("openh264enc gop-size=60"));
+}
+
+fn test_enc() -> EncoderInfo {
+    EncoderInfo {
+        element: "x264enc".into(),
+        codec: Codec::H264,
+        kind: EncoderKind::Software,
+    }
+}
+
+fn record_desc_with(mode: NoiseSuppression) -> String {
+    gstreamer::init().unwrap();
+    let audio = AudioConfig {
+        noise_suppression: mode,
+        ..Default::default()
+    };
+    describe_record(
+        &VideoSource::Test,
+        &test_enc(),
+        30,
+        &VideoRecordConfig::default(),
+        &audio,
+        AudioSourceKind::Test,
+        ContainerFormat::Mp4,
+        Path::new("/tmp/ns.mp4"),
+    )
+}
+
+#[test]
+fn mic_fragment_off_is_empty() {
+    assert_eq!(noise_suppression_mic_part(&AudioConfig::default()), "");
+}
+
+#[test]
+fn mic_fragment_light_is_webrtcdsp_moderate() {
+    let frag = noise_suppression_mic_part(&AudioConfig {
+        noise_suppression: NoiseSuppression::Light,
+        ..Default::default()
+    });
+    assert!(
+        frag.contains(
+            "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=moderate"
+        ),
+        "fragmento inesperado: {frag}"
+    );
+}
+
+#[test]
+fn mic_fragment_good_uses_rnnoise_or_fallback() {
+    gstreamer::init().unwrap();
+    let frag = noise_suppression_mic_part(&AudioConfig {
+        noise_suppression: NoiseSuppression::Good,
+        ..Default::default()
+    });
+    assert!(
+        frag.contains("ladspa-librnnoise-ladspa-so-noise-suppressor-stereo")
+            || frag.contains("noise-suppression-level=very-high"),
+        "fragmento inesperado: {frag}"
+    );
+}
+
+#[test]
+fn noise_suppression_applies_only_to_mic_track() {
+    let desc = record_desc_with(NoiseSuppression::Light);
+    assert_eq!(
+        desc.matches("webrtcdsp").count(),
+        1,
+        "webrtcdsp deve aparecer só no ramo do mic: {desc}"
+    );
+}
+
+#[test]
+fn noise_suppression_off_keeps_pipeline_clean() {
+    let desc = record_desc_with(NoiseSuppression::Off);
+    assert!(!desc.contains("webrtcdsp") && !desc.contains("ladspa-"));
+}
+
+#[test]
+fn noise_suppression_fragment_plays_headless() {
+    gstreamer::init().unwrap();
+    for mode in [
+        NoiseSuppression::Off,
+        NoiseSuppression::Light,
+        NoiseSuppression::Good,
+    ] {
+        let frag = noise_suppression_mic_part(&AudioConfig {
+            noise_suppression: mode,
+            ..Default::default()
+        });
+        let desc = format!(
+            "audiotestsrc is-live=false num-buffers=30 ! audioconvert ! audioresample{frag} ! audio/x-raw,channels=2 ! fakesink"
+        );
+        let elem = gstreamer::parse::launch(&desc)
+            .unwrap_or_else(|e| panic!("pipeline inválido para {mode:?}: {e}: {desc}"));
+        let pipeline = elem
+            .dynamic_cast::<gstreamer::Pipeline>()
+            .unwrap_or_else(|e| panic!("não virou Pipeline para {mode:?}: {e:?}"));
+        pipeline
+            .set_state(gstreamer::State::Playing)
+            .unwrap_or_else(|e| panic!("state change falhou para {mode:?}: {e:?}"));
+        let msg = pipeline.bus().unwrap().timed_pop_filtered(
+            gstreamer::ClockTime::from_seconds(10),
+            &[gstreamer::MessageType::Eos, gstreamer::MessageType::Error],
+        );
+        match msg {
+            Some(m) => {
+                if let gstreamer::MessageView::Error(err) = m.view() {
+                    panic!("erro no pipeline {mode:?}: {}", err.error());
+                }
+            }
+            None => panic!("sem EOS para {mode:?}"),
+        }
+        let _ = pipeline.set_state(gstreamer::State::Null);
+    }
 }
 
 #[test]

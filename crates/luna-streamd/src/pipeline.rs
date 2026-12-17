@@ -1,5 +1,7 @@
+use gstreamer as gst;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, EncoderInfo, QualityPreset, SystemAudioMode, VideoRecordConfig,
+    AudioConfig, ContainerFormat, EncoderInfo, NoiseSuppression, QualityPreset, SystemAudioMode,
+    VideoRecordConfig,
 };
 #[cfg(unix)]
 use std::os::fd::RawFd;
@@ -236,6 +238,33 @@ fn voice_audio_source_part(audio_src: AudioSourceKind) -> String {
     }
 }
 
+/// GStreamer >= 1.28 registra um elemento por plugin LADSPA instalado; o nome sai
+/// do arquivo + descritor. Pacote Arch: noise-suppression-for-voice.
+fn rnnoise_stereo_element() -> Option<&'static str> {
+    const NAME: &str = "ladspa-librnnoise-ladspa-so-noise-suppressor-stereo";
+    gst::ElementFactory::find(NAME).map(|_| NAME)
+}
+
+fn webrtcdsp_mic_part(level: &str) -> String {
+    format!(
+        " ! audio/x-raw,format=S16LE,channels=2 ! webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level={level} ! audioconvert"
+    )
+}
+
+/// Fragmento de supressão de ruído só do mic: entra depois do audioresample e
+/// antes do cap channels=2 da cadeia.
+pub fn noise_suppression_mic_part(audio: &AudioConfig) -> String {
+    match audio.noise_suppression {
+        NoiseSuppression::Off => String::new(),
+        NoiseSuppression::Light => webrtcdsp_mic_part("moderate"),
+        NoiseSuppression::Good => match rnnoise_stereo_element() {
+            Some(elem) => format!(" ! audio/x-raw,format=F32LE,channels=2 ! {elem} ! audioconvert"),
+            // Fallback honesto: plugin RNNoise ausente nesta máquina
+            None => webrtcdsp_mic_part("very-high"),
+        },
+    }
+}
+
 fn mic_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> String {
     match audio_src {
         AudioSourceKind::Test => "audiotestsrc is-live=true freq=1320".to_string(),
@@ -259,6 +288,7 @@ pub fn describe(src: &VideoSource, enc: &EncoderInfo, fps: u32, output: &Path) -
         mic_device: None,
         output_device: None,
         separate_tracks: false,
+        noise_suppression: NoiseSuppression::Off,
     };
     describe_with_audio(
         src,
@@ -363,14 +393,16 @@ pub fn describe_record(
 
             if audio.separate_tracks {
                 let track_enc = audio_track_encoder(format, 96000, false);
+                let ns = noise_suppression_mic_part(audio);
                 parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_mic"
+                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! tee name=t_mic"
                 ));
                 parts.push("t_mic. ! queue ! mix.".to_string());
                 parts.push(format!("t_mic. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
             } else {
+                let ns = noise_suppression_mic_part(audio);
                 parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
+                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! queue ! mix."
                 ));
             }
         }
@@ -462,8 +494,9 @@ pub fn describe_producer(
             let mic_src = mic_audio_source_part(audio_src, audio);
             if audio.separate_tracks {
                 let track_sink = audio_track_appsink(format, 96000, false, "asink_mic");
+                let ns = noise_suppression_mic_part(audio);
                 parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_mic"
+                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! tee name=t_mic"
                 ));
                 parts.push("t_mic. ! queue ! mix.".to_string());
                 parts.push(format!(
@@ -471,8 +504,9 @@ pub fn describe_producer(
                 ));
                 tracks.push(TrackId::AudioMic);
             } else {
+                let ns = noise_suppression_mic_part(audio);
                 parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
+                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! queue ! mix."
                 ));
             }
         }

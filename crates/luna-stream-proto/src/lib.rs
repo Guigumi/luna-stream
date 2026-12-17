@@ -242,6 +242,15 @@ pub enum QualityPreset {
     Low,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum NoiseSuppression {
+    #[default]
+    Off,
+    Light,
+    Good,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct VideoRecordConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -281,6 +290,8 @@ pub struct AudioConfig {
     pub output_device: Option<String>,
     #[serde(default = "default_true")]
     pub separate_tracks: bool,
+    #[serde(default)]
+    pub noise_suppression: NoiseSuppression,
 }
 
 impl Default for AudioConfig {
@@ -293,6 +304,7 @@ impl Default for AudioConfig {
             mic_device: None,
             output_device: None,
             separate_tracks: true,
+            noise_suppression: NoiseSuppression::Off,
         }
     }
 }

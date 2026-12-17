@@ -5,7 +5,7 @@ use luna_stream_overlay::{
 };
 use luna_stream_proto::{
     ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD,
-    HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
+    HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW, NoiseSuppression,
 };
 use slint::VecModel;
 use std::rc::Rc;
@@ -168,6 +168,12 @@ pub fn apply_snapshot_to_window(window: &AppWindow, snap: &UiSnapshot) {
     window.set_pref_audio_game(snap.prefs.audio_game);
     window.set_pref_audio_mic(snap.prefs.audio_mic);
     window.set_pref_audio_voice(snap.prefs.audio_voice);
+    let ns_str = match snap.prefs.noise_suppression {
+        NoiseSuppression::Off => "off",
+        NoiseSuppression::Light => "light",
+        NoiseSuppression::Good => "good",
+    };
+    window.set_pref_noise_suppression(ns_str.into());
     window.set_pref_output_device(snap.prefs.output_device.as_str().into());
     window.set_pref_mic_device(snap.prefs.mic_device.as_str().into());
     window.set_pref_clear_after_save(snap.prefs.clear_after_save);
@@ -246,6 +252,12 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         ),
     };
 
+    let noise_suppression = match window.get_pref_noise_suppression().as_str() {
+        "light" => NoiseSuppression::Light,
+        "good" => NoiseSuppression::Good,
+        _ => NoiseSuppression::Off,
+    };
+
     let output_device = window.get_pref_output_device().to_string();
 
     let overlay_appearance = OverlayAppearance {
@@ -279,6 +291,7 @@ pub fn read_preferences_from_window(window: &AppWindow) -> UiPreferences {
         audio_voice,
         mic_device,
         output_device,
+        noise_suppression,
         clear_after_save: window.get_pref_clear_after_save(),
         clip_duration_secs: window.get_pref_clip_duration_secs() as u32,
         start_minimized: window.get_pref_start_minimized(),

@@ -1,7 +1,7 @@
 use clap::{Args, Parser, Subcommand};
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, QualityPreset, RecordStartParams, ReplayStartParams, SourceKind,
-    SystemAudioMode, VideoRecordConfig,
+    AudioConfig, ContainerFormat, NoiseSuppression, QualityPreset, RecordStartParams,
+    ReplayStartParams, SourceKind, SystemAudioMode, VideoRecordConfig,
 };
 use std::path::PathBuf;
 
@@ -438,6 +438,7 @@ pub fn build_audio_config(
             mic_device: None,
             output_device: None,
             separate_tracks: false,
+            noise_suppression: NoiseSuppression::Off,
         };
     }
 
@@ -454,5 +455,6 @@ pub fn build_audio_config(
         mic_device,
         output_device: None,
         separate_tracks,
+        noise_suppression: NoiseSuppression::Off,
     }
 }

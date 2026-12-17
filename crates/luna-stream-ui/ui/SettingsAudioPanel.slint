@@ -7,6 +7,7 @@ export component SettingsAudioPanel inherits VerticalLayout {
 
     in-out property <string> pref-audio-profile: "system";
     in-out property <bool> pref-audio-mic: true;
+    in-out property <string> pref-noise-suppression: "off";
     in-out property <string> pref-output-device: "";
     in-out property <string> pref-mic-device: "";
     in-out property <int> pref-output-device-index: 0;
@@ -67,6 +68,59 @@ export component SettingsAudioPanel inherits VerticalLayout {
                             selected: root.pref-audio-profile == "system";
                             clicked => {
                                 root.pref-audio-profile = "system";
+                                root.preferences-changed();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Supressão de Ruído (aplica só na trilha do microfone)
+            if root.pref-audio-profile != "game_only" && root.pref-audio-mic : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: "Supressão de Ruído (microfone)";
+                            color: Theme.text-primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.pref-noise-suppression == "good"
+                                ? "RNNoise: melhor qualidade; sem o plugin de sistema usa webrtcdsp forte."
+                                : (root.pref-noise-suppression == "light"
+                                    ? "webrtcdsp: toque leve, sem dependências extras."
+                                    : "Sem supressão de ruído.");
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FlatFilterChip {
+                            text: "Desligada";
+                            selected: root.pref-noise-suppression == "off";
+                            clicked => {
+                                root.pref-noise-suppression = "off";
+                                root.preferences-changed();
+                            }
+                        }
+                        FlatFilterChip {
+                            text: "Leve";
+                            selected: root.pref-noise-suppression == "light";
+                            clicked => {
+                                root.pref-noise-suppression = "light";
+                                root.preferences-changed();
+                            }
+                        }
+                        FlatFilterChip {
+                            text: "Boa";
+                            selected: root.pref-noise-suppression == "good";
+                            clicked => {
+                                root.pref-noise-suppression = "good";
                                 root.preferences-changed();
                             }
                         }

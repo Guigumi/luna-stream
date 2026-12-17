@@ -2,7 +2,9 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_pbutils::Discoverer;
 use gstreamer_pbutils::prelude::*;
-use luna_stream_proto::{AudioConfig, Codec, EncoderInfo, EncoderKind, SystemAudioMode};
+use luna_stream_proto::{
+    AudioConfig, Codec, EncoderInfo, EncoderKind, NoiseSuppression, SystemAudioMode,
+};
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_with_audio};
 use std::time::Duration;
 use tempfile::tempdir;
@@ -30,6 +32,7 @@ async fn generates_three_audio_tracks_in_mkv() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_with_audio(
@@ -93,6 +96,7 @@ async fn omits_disabled_tracks() {
         mic_device: None,
         output_device: None,
         separate_tracks: false,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_with_audio(

@@ -1,6 +1,6 @@
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, SystemAudioMode,
-    VideoRecordConfig,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    SystemAudioMode, VideoRecordConfig,
 };
 use luna_streamd::audio::router::AudioGraph;
 use luna_streamd::capabilities::parse_meminfo_total_mb;
@@ -95,6 +95,7 @@ fn desktop_loopback_pipeline_targets_selected_output_monitor() {
         mic_device: None,
         output_device: Some("alsa_output.usb-HyperX".to_string()),
         separate_tracks: false,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(

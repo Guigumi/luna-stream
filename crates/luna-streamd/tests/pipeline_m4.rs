@@ -1,7 +1,7 @@
 use gstreamer as gst;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, SystemAudioMode,
-    VideoRecordConfig,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    SystemAudioMode, VideoRecordConfig,
 };
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer};
 use luna_streamd::replay_buffer::TrackId;
@@ -25,6 +25,7 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let (desc_mp4, tracks_mp4) = describe_producer(
@@ -60,6 +61,7 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         &VideoRecordConfig::default(),
         &AudioConfig {
             separate_tracks: false,
+            noise_suppression: NoiseSuppression::Off,
             ..audio
         },
         AudioSourceKind::Test,

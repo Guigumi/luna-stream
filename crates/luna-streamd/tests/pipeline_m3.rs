@@ -3,8 +3,8 @@ use gstreamer::prelude::*;
 use gstreamer_pbutils::Discoverer;
 use gstreamer_pbutils::prelude::*;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, QualityPreset, SystemAudioMode,
-    VideoRecordConfig,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression, QualityPreset,
+    SystemAudioMode, VideoRecordConfig,
 };
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_record, select_aac_encoder};
 use std::time::Duration;
@@ -34,6 +34,7 @@ async fn generates_fmp4_with_obs_audio_layout() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(
@@ -100,6 +101,7 @@ async fn omits_separate_tracks_when_disabled() {
         mic_device: None,
         output_device: None,
         separate_tracks: false,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(
@@ -156,6 +158,7 @@ async fn generates_clusterized_mkv_with_opus() {
         mic_device: None,
         output_device: None,
         separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
     };
 
     let desc = describe_record(

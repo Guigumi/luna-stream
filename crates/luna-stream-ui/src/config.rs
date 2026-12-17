@@ -11,8 +11,8 @@ use luna_stream_overlay::OverlayAppearance;
 use luna_stream_proto::{
     AudioConfig, ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE,
     HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW, HotkeyBinding,
-    HotkeysConfigureParams, QualityPreset, RecordStartParams, ReplaySaveParams, ReplayStartParams,
-    SourceKind, SystemAudioMode, SystemCapabilitiesResult, VideoRecordConfig,
+    HotkeysConfigureParams, NoiseSuppression, QualityPreset, RecordStartParams, ReplaySaveParams,
+    ReplayStartParams, SourceKind, SystemAudioMode, SystemCapabilitiesResult, VideoRecordConfig,
     default_clip_duration_secs,
 };
 use serde::{Deserialize, Serialize};
@@ -139,6 +139,8 @@ pub struct UiPreferences {
     pub format: ContainerFormat,
     #[serde(default)]
     pub audio_profile: AudioCaptureProfile,
+    #[serde(default)]
+    pub noise_suppression: NoiseSuppression,
     #[serde(default = "default_audio_device")]
     pub output_device: String,
     #[serde(default = "default_audio_device")]
@@ -186,6 +188,7 @@ impl Default for UiPreferences {
             resolution: ResolutionPreset::Native,
             format: ContainerFormat::Mp4,
             audio_profile: AudioCaptureProfile::SystemAndMic,
+            noise_suppression: NoiseSuppression::Off,
             output_device: default_audio_device(),
             mic_device: default_audio_device(),
             replay_hotkey: default_replay_hotkey(),
@@ -399,6 +402,7 @@ impl UiPreferences {
                 mic_device: None,
                 output_device: None,
                 separate_tracks: false,
+                noise_suppression: self.noise_suppression,
             },
             AudioCaptureProfile::SystemAndMic => AudioConfig {
                 mode: SystemAudioMode::DesktopLoopback,
@@ -420,6 +424,7 @@ impl UiPreferences {
                     None
                 },
                 separate_tracks: true,
+                noise_suppression: self.noise_suppression,
             },
         }
     }

@@ -3,8 +3,8 @@ use gstreamer::prelude::*;
 use gstreamer_app::AppSink;
 use gstreamer_pbutils::Discoverer;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, SystemAudioMode,
-    VideoRecordConfig,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    SystemAudioMode, VideoRecordConfig,
 };
 use luna_streamd::muxer::{LiveRecordMuxer, write_clip_offline};
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer};
@@ -36,6 +36,7 @@ async fn test_write_clip_offline_under_one_second() {
             mic_device: None,
             output_device: None,
             separate_tracks: true,
+            noise_suppression: NoiseSuppression::Off,
         };
 
         let (desc, tracks) = describe_producer(
@@ -192,6 +193,7 @@ async fn test_live_record_muxer_pause_excludes_paused_time() {
             mic_device: None,
             output_device: None,
             separate_tracks: false,
+            noise_suppression: NoiseSuppression::Off,
         };
 
         let (desc, tracks) = describe_producer(
@@ -296,6 +298,7 @@ async fn test_live_record_muxer_lifecycle() {
             mic_device: None,
             output_device: None,
             separate_tracks: false,
+            noise_suppression: NoiseSuppression::Off,
         };
 
         let (desc, tracks) = describe_producer(

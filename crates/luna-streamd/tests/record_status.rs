@@ -1,7 +1,8 @@
 use gstreamer as gst;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, QualityPreset, RecordStartParams, RecordStartResult,
-    RecordStatusResult, RecordStopResult, SourceKind, SystemAudioMode, VideoRecordConfig, methods,
+    AudioConfig, ContainerFormat, NoiseSuppression, QualityPreset, RecordStartParams,
+    RecordStartResult, RecordStatusResult, RecordStopResult, SourceKind, SystemAudioMode,
+    VideoRecordConfig, methods,
 };
 use luna_streamd::handlers::{Daemon, Handler};
 use std::time::Duration;
@@ -49,6 +50,7 @@ async fn test_record_status_lifecycle() {
             mic_device: None,
             output_device: None,
             separate_tracks: true,
+            noise_suppression: NoiseSuppression::Off,
         },
     };
 
