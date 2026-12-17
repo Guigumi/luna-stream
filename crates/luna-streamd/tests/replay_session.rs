@@ -18,7 +18,7 @@ static SERIAL_PIPELINE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new((
 /// Espera o buffer do replay acumular ate `min_ms`, fazendo poll do status real
 /// em vez de um sleep fixo (evita flaky em runners lentos).
 async fn wait_buffered_ms(daemon: &Daemon, min_ms: u64) -> ReplayStatusResult {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         let val = daemon
             .handle(methods::REPLAY_STATUS, serde_json::Value::Null)
@@ -30,7 +30,7 @@ async fn wait_buffered_ms(daemon: &Daemon, min_ms: u64) -> ReplayStatusResult {
         }
         assert!(
             tokio::time::Instant::now() < deadline,
-            "buffer nao acumulou {min_ms}ms em 15s (buffered={}ms, ram_bytes={}, active={}, encoder={:?}, last_error={:?}); ram_bytes=0 => nenhum keyframe de video chegou, ram_bytes>0 => video chegou mas o buffer nao progrediu (audio parado ou sem keyframe periodico)",
+            "buffer nao acumulou {min_ms}ms em 30s (buffered={}ms, ram_bytes={}, active={}, encoder={:?}, last_error={:?}); ram_bytes=0 => nenhum keyframe de video chegou, ram_bytes>0 => video chegou mas o buffer nao progrediu (audio parado ou sem keyframe periodico)",
             status.buffered_ms,
             status.ram_bytes,
             status.active,
@@ -44,14 +44,17 @@ async fn wait_buffered_ms(daemon: &Daemon, min_ms: u64) -> ReplayStatusResult {
 #[tokio::test]
 async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
     let _guard = SERIAL_PIPELINE.lock().await;
-    tokio::time::timeout(Duration::from_secs(25), async {
+    tokio::time::timeout(Duration::from_secs(45), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
         let daemon = Daemon::new();
 
+        // fps baixo reduz a carga do encoder; a 60fps em runner CI apertado o produtor
+        // pode não entregar keyframes a tempo (flake diagnosticado com ram_bytes=0)
         let start_params = ReplayStartParams {
             source: SourceKind::Test,
             hotkey: false,
+            fps: 15,
             ..Default::default()
         };
 
@@ -107,16 +110,16 @@ async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
 #[tokio::test]
 async fn shared_session_coexistence_between_replay_and_record() {
     let _guard = SERIAL_PIPELINE.lock().await;
-    tokio::time::timeout(Duration::from_secs(25), async {
+    tokio::time::timeout(Duration::from_secs(45), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
         let daemon = Daemon::new();
 
-        // 1. Inicia Replay
+        // 1. Inicia Replay (fps baixo: menos carga no encoder, ver comentário do lifecycle)
         let replay_start = daemon
             .handle(
                 methods::REPLAY_START,
-                json!({ "source": "test", "hotkey": false }),
+                json!({ "source": "test", "hotkey": false, "fps": 15 }),
             )
             .await
             .expect("replay start");
@@ -128,7 +131,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
         let record_start = daemon
             .handle(
                 methods::RECORD_START,
-                json!({ "source": "test", "output": rec_path }),
+                json!({ "source": "test", "output": rec_path, "fps": 15 }),
             )
             .await
             .expect("record start");
@@ -176,7 +179,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
         let start_rec2 = daemon
             .handle(
                 methods::RECORD_START,
-                json!({ "source": "test", "output": rec2_path }),
+                json!({ "source": "test", "output": rec2_path, "fps": 15 }),
             )
             .await
             .expect("record start");
@@ -186,7 +189,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
         let start_rep2 = daemon
             .handle(
                 methods::REPLAY_START,
-                json!({ "source": "test", "hotkey": false }),
+                json!({ "source": "test", "hotkey": false, "fps": 15 }),
             )
             .await
             .expect("replay start");
@@ -222,7 +225,7 @@ async fn shared_session_coexistence_between_replay_and_record() {
 #[tokio::test]
 async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
     let _guard = SERIAL_PIPELINE.lock().await;
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(Duration::from_secs(40), async {
         gst::init().unwrap();
         let dir = tempdir().unwrap();
         let daemon = Daemon::new();
@@ -230,7 +233,7 @@ async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
         daemon
             .handle(
                 methods::REPLAY_START,
-                json!({ "source": "test", "hotkey": false }),
+                json!({ "source": "test", "hotkey": false, "fps": 15 }),
             )
             .await
             .expect("replay start");
