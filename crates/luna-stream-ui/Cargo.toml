@@ -19,6 +19,8 @@ luna-stream-proto.workspace = true
 luna-streamctl.workspace = true
 luna-stream-overlay.workspace = true
 slint.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
 ksni.workspace = true
 tokio.workspace = true
 clap.workspace = true
@@ -35,3 +37,4 @@ slint-build.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 i-slint-backend-testing.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
