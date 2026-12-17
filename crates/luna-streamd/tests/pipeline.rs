@@ -62,6 +62,11 @@ fn record_desc_with(mode: NoiseSuppression) -> String {
     )
 }
 
+fn has_element(name: &str) -> bool {
+    gstreamer::init().unwrap();
+    gstreamer::ElementFactory::find(name).is_some()
+}
+
 #[test]
 fn mic_fragment_off_is_empty() {
     assert_eq!(noise_suppression_mic_part(&AudioConfig::default()), "");
@@ -69,16 +74,21 @@ fn mic_fragment_off_is_empty() {
 
 #[test]
 fn mic_fragment_light_is_webrtcdsp_moderate() {
+    gstreamer::init().unwrap();
     let frag = noise_suppression_mic_part(&AudioConfig {
         noise_suppression: NoiseSuppression::Light,
         ..Default::default()
     });
-    assert!(
-        frag.contains(
-            "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=moderate"
-        ),
-        "fragmento inesperado: {frag}"
-    );
+    if has_element("webrtcdsp") {
+        assert!(
+            frag.contains(
+                "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=moderate"
+            ),
+            "fragmento inesperado: {frag}"
+        );
+    } else {
+        assert_eq!(frag, "", "Light deve degradar para vazio sem webrtcdsp");
+    }
 }
 
 #[test]
@@ -88,19 +98,28 @@ fn mic_fragment_good_uses_rnnoise_or_fallback() {
         noise_suppression: NoiseSuppression::Good,
         ..Default::default()
     });
-    assert!(
-        frag.contains("ladspa-librnnoise-ladspa-so-noise-suppressor-stereo")
-            || frag.contains("noise-suppression-level=very-high"),
-        "fragmento inesperado: {frag}"
-    );
+    if has_element("ladspa-librnnoise-ladspa-so-noise-suppressor-stereo") {
+        assert!(
+            frag.contains("ladspa-librnnoise-ladspa-so-noise-suppressor-stereo"),
+            "fragmento inesperado: {frag}"
+        );
+    } else if has_element("webrtcdsp") {
+        assert!(
+            frag.contains("noise-suppression-level=very-high"),
+            "fragmento inesperado: {frag}"
+        );
+    } else {
+        assert_eq!(frag, "", "Good deve degradar para vazio sem nenhum motor");
+    }
 }
 
 #[test]
 fn noise_suppression_applies_only_to_mic_track() {
     let desc = record_desc_with(NoiseSuppression::Light);
+    let expected = if has_element("webrtcdsp") { 1 } else { 0 };
     assert_eq!(
         desc.matches("webrtcdsp").count(),
-        1,
+        expected,
         "webrtcdsp deve aparecer só no ramo do mic: {desc}"
     );
 }

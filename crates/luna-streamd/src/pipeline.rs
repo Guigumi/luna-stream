@@ -245,6 +245,10 @@ fn rnnoise_stereo_element() -> Option<&'static str> {
     gst::ElementFactory::find(NAME).map(|_| NAME)
 }
 
+fn webrtcdsp_available() -> bool {
+    gst::ElementFactory::find("webrtcdsp").is_some()
+}
+
 fn webrtcdsp_mic_part(level: &str) -> String {
     format!(
         " ! audio/x-raw,format=S16LE,channels=2 ! webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level={level} ! audioconvert"
@@ -252,16 +256,27 @@ fn webrtcdsp_mic_part(level: &str) -> String {
 }
 
 /// Fragmento de supressão de ruído só do mic: entra depois do audioresample e
-/// antes do cap channels=2 da cadeia.
+/// antes do cap channels=2 da cadeia. Se o motor do modo não está instalado
+/// nesta máquina, degrada para vazio — a gravação nunca falha por plugin ausente.
 pub fn noise_suppression_mic_part(audio: &AudioConfig) -> String {
     match audio.noise_suppression {
         NoiseSuppression::Off => String::new(),
-        NoiseSuppression::Light => webrtcdsp_mic_part("moderate"),
-        NoiseSuppression::Good => match rnnoise_stereo_element() {
-            Some(elem) => format!(" ! audio/x-raw,format=F32LE,channels=2 ! {elem} ! audioconvert"),
-            // Fallback honesto: plugin RNNoise ausente nesta máquina
-            None => webrtcdsp_mic_part("very-high"),
-        },
+        NoiseSuppression::Light => {
+            if webrtcdsp_available() {
+                webrtcdsp_mic_part("moderate")
+            } else {
+                String::new()
+            }
+        }
+        NoiseSuppression::Good => {
+            if let Some(elem) = rnnoise_stereo_element() {
+                format!(" ! audio/x-raw,format=F32LE,channels=2 ! {elem} ! audioconvert")
+            } else if webrtcdsp_available() {
+                webrtcdsp_mic_part("very-high")
+            } else {
+                String::new()
+            }
+        }
     }
 }
 

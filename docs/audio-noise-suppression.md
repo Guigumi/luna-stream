@@ -8,8 +8,12 @@ e voz do sistema ficam intactas.
 | Modo | Motor | Dependência |
 |---|---|---|
 | Desligada | — | — |
-| Leve | `webrtcdsp` nível `moderate` | `gstreamer1.0-plugins-bad` (já exigido) |
+| Leve | `webrtcdsp` nível `moderate` | GStreamer com suporte a WebRTC (abaixo) |
 | Boa | RNNoise (LADSPA) | `noise-suppression-for-voice` (abaixo) |
+
+O daemon detecta o motor de cada modo ao montar a sessão. Se o motor não está
+instalado nesta máquina, o modo degrada para **sem supressão** — a gravação nunca
+falha por plugin ausente.
 
 ## Instalando o RNNoise (modo Boa)
 
@@ -20,7 +24,14 @@ e voz do sistema ficam intactas.
 
 O daemon detecta o plugin ao montar cada sessão (GStreamer ≥ 1.28 registra um elemento
 por plugin LADSPA instalado). Sem o plugin, o modo Boa degrada para `webrtcdsp` nível
-`very-high` — a gravação nunca falha por plugin ausente.
+`very-high` (se houver) ou para sem supressão.
+
+## Sobre o `webrtcdsp` (modos Leve e fallback de Boa)
+
+O elemento `webrtcdsp` faz parte do `gstreamer1.0-plugins-bad`, mas só é compilado quando
+a build tem a biblioteca WebRTC do sistema — ausente em várias distros (ex.: Ubuntu).
+Quando não existe, os modos que o usam degradam para sem supressão, sem quebrar a
+gravação.
 
 ## Notas técnicas
 
