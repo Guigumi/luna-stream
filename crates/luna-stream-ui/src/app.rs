@@ -1,13 +1,15 @@
-//! RootView: janela principal (abas + conteúdo placeholder + overlays condicionais).
-//! O conteúdo real das abas e overlays vem nas Tasks 5–7.
+//! RootView: janela principal (abas + conteúdo das abas + overlays condicionais).
+//! Home vem de `home::render_home`; Galeria/Ajustes e overlays seguem placeholder
+//! até as Tasks 6–7.
 
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Point, Render, Role, Size,
-    Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, px,
+    AnyElement, App, Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Point, Render,
+    Role, Size, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, px,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::home;
 use crate::supervisor::{UiCommand, UiSnapshot};
 use crate::theme;
 
@@ -95,33 +97,32 @@ impl RootView {
             .child(label)
     }
 
-    fn content(&self) -> Div {
-        let (title, detail) = match self.active_tab {
-            Tab::Home => (
-                "Home",
-                if self.snapshot.daemon_connected {
-                    format!("Motor conectado · {}", self.snapshot.encoder_label)
-                } else {
-                    "Motor desconectado".to_string()
-                },
-            ),
-            Tab::Gallery => ("Galeria", "Em breve".to_string()),
-            Tab::Settings => ("Ajustes", "Em breve".to_string()),
-        };
-        div().flex_1().p(px(12.)).child(theme::luna_card(
+    fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+        let placeholder = |title: &'static str| {
             div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
+                .flex_1()
                 .p(px(12.))
-                .child(
+                .child(theme::luna_card(
                     div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .child(div().text_color(theme::TEXT_SECONDARY).child(detail)),
-        ))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .p(px(12.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(div().text_color(theme::TEXT_SECONDARY).child("Em breve")),
+                ))
+                .into_any_element()
+        };
+        match self.active_tab {
+            Tab::Home => home::render_home(self, cx),
+            Tab::Gallery => placeholder("Galeria"),
+            Tab::Settings => placeholder("Ajustes"),
+        }
     }
 
     fn error_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -227,7 +228,7 @@ impl Render for RootView {
             .when(!self.snapshot.error_banner.is_empty(), |this| {
                 this.child(self.error_banner(cx))
             })
-            .child(self.content())
+            .child(self.content(cx))
             .when(self.popout_open, |this| {
                 this.child(self.settings_popout(cx))
             })

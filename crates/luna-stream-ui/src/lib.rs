@@ -1,6 +1,7 @@
 pub mod app;
 pub mod config;
 pub mod gallery;
+pub mod home;
 pub mod keybind;
 pub mod overlay;
 pub mod single_instance;

@@ -1,0 +1,479 @@
+//! Aba Home: cards de Replay/Gravação, ações, rodapé do encoder e capturas
+//! recentes. Espelha `ui/home_tab.slint` (referência até a Task 8).
+
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ParentElement, Role, div, px,
+};
+use luna_stream_proto::{
+    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
+};
+
+use crate::app::{RootView, Tab};
+use crate::gallery::{GalleryItem, MediaKind};
+use crate::keybind::format_hotkey_label;
+use crate::supervisor::{UiCommand, UiSnapshot};
+use crate::theme;
+
+pub fn render_home(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .p(px(16.))
+        .flex_1()
+        .child(status_cards(view, cx))
+        .child(recent_captures(view, cx))
+        .child(encoder_footer(view))
+        .into_any_element()
+}
+
+fn status_cards(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(16.))
+        .h(px(210.))
+        .child(replay_card(view, cx))
+        .child(recording_card(view, cx))
+}
+
+fn card_header(title: &'static str, right: Option<Div>) -> Div {
+    let mut header = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .text_size(px(15.))
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        );
+    if let Some(right) = right {
+        header = header.child(right);
+    }
+    header
+}
+
+fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    let snap = &view.snapshot;
+    theme::luna_card(
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap(px(10.))
+            .p(px(16.))
+            .child(card_header(
+                "Replay",
+                Some(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme::TEXT_MUTED)
+                        .child(snap.replay_buffer_label.clone()),
+                ),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(10.))
+                    .child(action_button(
+                        cx,
+                        "home-toggle-replay",
+                        if snap.replay_active {
+                            "Parar replay"
+                        } else {
+                            "Iniciar replay"
+                        },
+                        UiCommand::ToggleReplay,
+                        true,
+                    ))
+                    .child(save_clip_button(view, cx)),
+            )
+            .when(!snap.last_saved_label.is_empty(), |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "home-last-saved".into())
+                        .text_size(px(11.))
+                        .text_color(theme::ACTIVE)
+                        .child(snap.last_saved_label.clone()),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .child(theme::hotkey_chip(hotkey_label(
+                        snap,
+                        HOTKEY_TOGGLE_CAPTURE,
+                        &snap.prefs.capture_hotkey,
+                    )))
+                    .child(theme::hotkey_chip(hotkey_label(
+                        snap,
+                        HOTKEY_SAVE_CLIP,
+                        &snap.prefs.replay_hotkey,
+                    ))),
+            ),
+    )
+    .flex()
+    .flex_col()
+}
+
+fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    let snap = &view.snapshot;
+    theme::luna_card(
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap(px(10.))
+            .p(px(16.))
+            .child(card_header(
+                "Gravação",
+                snap.recording.then(|| {
+                    div()
+                        .debug_selector(|| "home-record-status".into())
+                        .text_size(px(11.))
+                        .text_color(theme::TEXT_MUTED)
+                        .child(snap.record_status_label.clone())
+                }),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(10.))
+                    .child(action_button(
+                        cx,
+                        "home-toggle-record",
+                        if snap.recording {
+                            "Parar gravação"
+                        } else {
+                            "Iniciar gravação"
+                        },
+                        UiCommand::ToggleRecord,
+                        true,
+                    ))
+                    .when(snap.recording, |this| {
+                        this.child(action_button(
+                            cx,
+                            "home-toggle-pause",
+                            if snap.record_paused {
+                                "Retomar gravação"
+                            } else {
+                                "Pausar gravação"
+                            },
+                            UiCommand::TogglePauseRecord,
+                            false,
+                        ))
+                    }),
+            )
+            .when(!snap.restart_hint.is_empty(), |this| {
+                this.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme::ACCENT_HOVER)
+                        .child(snap.restart_hint.clone()),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .child(theme::hotkey_chip(hotkey_label(
+                        snap,
+                        HOTKEY_TOGGLE_RECORD,
+                        &snap.prefs.record_hotkey,
+                    )))
+                    .when(snap.recording, |this| {
+                        this.child(theme::hotkey_chip(hotkey_label(
+                            snap,
+                            HOTKEY_TOGGLE_PAUSE_RECORD,
+                            &snap.prefs.pause_hotkey,
+                        )))
+                    }),
+            ),
+    )
+    .flex()
+    .flex_col()
+}
+
+fn action_button(
+    cx: &mut Context<RootView>,
+    id: &'static str,
+    aria_label: &'static str,
+    cmd: UiCommand,
+    primary: bool,
+) -> AnyElement {
+    let mut btn = theme::icon_button(aria_label)
+        .id(id)
+        .debug_selector(move || id.to_string())
+        .role(Role::Button)
+        .aria_label(aria_label);
+    if primary {
+        btn = btn.bg(theme::ACCENT).border_color(theme::ACCENT);
+    }
+    btn.on_click(cx.listener(move |this, _, _, cx| {
+        let _ = this.cmd_tx.send(cmd.clone());
+        cx.notify();
+    }))
+    .into_any_element()
+}
+
+fn save_clip_button(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+    let enabled = view.snapshot.can_save_clip && !view.snapshot.saving_clip;
+    let mut btn = theme::icon_button("Salvar clipe")
+        .id("home-save-clip")
+        .debug_selector(|| "home-save-clip".into())
+        .role(Role::Button)
+        .aria_label("Salvar clipe");
+    if !enabled {
+        btn = btn.bg(theme::SURFACE_ELEVATED);
+    }
+    if enabled {
+        btn = btn.on_click(cx.listener(|this, _, _, cx| {
+            let _ = this.cmd_tx.send(UiCommand::SaveClip);
+            cx.notify();
+        }));
+    }
+    btn.into_any_element()
+}
+
+fn recent_captures(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    theme::luna_card(
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap(px(12.))
+            .p(px(16.))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .child("Capturas Recentes"),
+                    )
+                    .child(
+                        theme::flat_button("Ver tudo")
+                            .id("home-view-all")
+                            .role(Role::Button)
+                            .aria_label("Ver todas as capturas")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_tab = Tab::Gallery;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .when(view.snapshot.recent_items.is_empty(), |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "home-recent-empty".into())
+                        .h(px(100.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(theme::SURFACE_ELEVATED)
+                        .border_1()
+                        .border_color(theme::BORDER)
+                        .rounded(px(2.))
+                        .text_size(px(12.))
+                        .text_color(theme::TEXT_MUTED)
+                        .child("Nenhuma captura recente encontrada em ~/Vídeos/Luna."),
+                )
+            })
+            .when(!view.snapshot.recent_items.is_empty(), |this| {
+                this.child(
+                    div()
+                        .id("home-recent-scroll")
+                        .flex()
+                        .flex_row()
+                        .gap(px(14.))
+                        .overflow_x_scroll()
+                        .children(
+                            view.snapshot
+                                .recent_items
+                                .iter()
+                                .enumerate()
+                                .map(|(index, item)| recent_item_card(cx, index, item)),
+                        ),
+                )
+            }),
+    )
+    .flex()
+    .flex_col()
+    .flex_1()
+}
+
+fn recent_item_card(cx: &mut Context<RootView>, index: usize, item: &GalleryItem) -> AnyElement {
+    let is_clip = item.kind == MediaKind::Clip;
+    let title = item.title.clone();
+    div()
+        .id(ElementId::named_usize("home-recent-item", index))
+        .debug_selector(move || format!("home-recent-item-{index}"))
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .w(px(220.))
+        .h(px(185.))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .p(px(8.))
+        .bg(theme::SURFACE_ELEVATED)
+        .border_1()
+        .border_color(theme::BORDER)
+        .rounded(px(2.))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if let Some(item) = this.snapshot.recent_items.get(index) {
+                let _ = this.cmd_tx.send(UiCommand::OpenMedia(item.path.clone()));
+            }
+            cx.notify();
+        }))
+        .child(item_thumbnail(item, is_clip))
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .justify_between()
+                .text_size(px(11.))
+                .child(
+                    div()
+                        .text_color(theme::TEXT_SECONDARY)
+                        .child(item.date_label.clone()),
+                )
+                .child(
+                    div()
+                        .text_color(theme::TEXT_MUTED)
+                        .child(item.size_label.clone()),
+                ),
+        )
+        .into_any_element()
+}
+
+// shortcut: sem preview de miniatura até a Task 6 trazer a API de imagem do gpui; placeholder com badges
+fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
+    div()
+        .relative()
+        .flex_1()
+        .bg(theme::BACKGROUND)
+        .rounded(px(2.))
+        .overflow_hidden()
+        .child(
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(theme::icon("sem miniatura")),
+        )
+        .child(
+            div().absolute().left(px(6.)).top(px(6.)).child(
+                theme::pill_badge(item.kind.label())
+                    .bg(if is_clip {
+                        theme::ACCENT
+                    } else {
+                        theme::BACKGROUND
+                    })
+                    .text_color(if is_clip {
+                        theme::ON_ACCENT
+                    } else {
+                        theme::TEXT_PRIMARY
+                    }),
+            ),
+        )
+        .child(
+            div()
+                .absolute()
+                .right(px(6.))
+                .bottom(px(6.))
+                .child(theme::pill_badge(item.duration_label.clone())),
+        )
+}
+
+fn encoder_footer(view: &RootView) -> Div {
+    let label = if view.snapshot.daemon_connected {
+        format!("Motor conectado · {}", view.snapshot.encoder_label)
+    } else {
+        "Motor desconectado".to_string()
+    };
+    div()
+        .flex()
+        .justify_center()
+        .child(theme::pill_badge(label))
+}
+
+/// Rótulo do chip de atalho: trigger real do daemon quando bound; senão, o preferido.
+pub(crate) fn hotkey_label(snap: &UiSnapshot, bind_id: &str, requested: &str) -> String {
+    let trigger = snap
+        .hotkeys
+        .iter()
+        .find(|b| b.id == bind_id && b.bound)
+        .map(|b| {
+            if b.trigger.is_empty() {
+                requested
+            } else {
+                b.trigger.as_str()
+            }
+        })
+        .unwrap_or(requested);
+    format_hotkey_label(trigger)
+}
+
+#[cfg(test)]
+mod tests {
+    use luna_stream_proto::{HOTKEY_SAVE_CLIP, HotkeyStatus};
+
+    use super::hotkey_label;
+    use crate::supervisor::UiSnapshot;
+
+    fn snap_with(bind: Option<HotkeyStatus>) -> UiSnapshot {
+        let mut snap = UiSnapshot::default();
+        if let Some(b) = bind {
+            snap.hotkeys.push(b);
+        }
+        snap
+    }
+
+    #[test]
+    fn bound_bind_uses_daemon_trigger() {
+        let snap = snap_with(Some(HotkeyStatus {
+            id: HOTKEY_SAVE_CLIP.into(),
+            trigger: "ALT+F8".into(),
+            bound: true,
+        }));
+        assert_eq!(hotkey_label(&snap, HOTKEY_SAVE_CLIP, "ALT+F5"), "Alt + F8");
+    }
+
+    #[test]
+    fn unbound_bind_falls_back_to_requested() {
+        let snap = snap_with(Some(HotkeyStatus {
+            id: HOTKEY_SAVE_CLIP.into(),
+            trigger: "ALT+F8".into(),
+            bound: false,
+        }));
+        assert_eq!(hotkey_label(&snap, HOTKEY_SAVE_CLIP, "ALT+F5"), "Alt + F5");
+    }
+
+    #[test]
+    fn missing_bind_falls_back_to_requested() {
+        let snap = snap_with(None);
+        assert_eq!(hotkey_label(&snap, HOTKEY_SAVE_CLIP, "ALT+F5"), "Alt + F5");
+    }
+}
