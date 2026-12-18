@@ -16,6 +16,7 @@ use luna_streamctl::client::{ClientError, call};
 use nix::sys::signal::{Signal, kill};
 #[cfg(unix)]
 use nix::unistd::Pid;
+use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
@@ -27,7 +28,7 @@ use crate::keybind::{format_hotkey_label, validate_hotkey};
 use crate::overlay::{OverlayEvent, OverlayKind};
 use crate::tray::{TrayController, TrayState};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum UiCommand {
     ShowWindow,
     WindowVisibilityChanged(bool),
@@ -54,6 +55,8 @@ pub enum UiCommand {
     OpenMedia(PathBuf),
     OpenCapturesDir,
     DismissError,
+    // Erro da própria interface (ex.: falha ao spawnar o processo UI); vira banner
+    UiError(String),
     Quit,
 
     // Evento de overlay recebido do socket IPC (atalho global, etc.)
@@ -94,7 +97,7 @@ async fn call_poll(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UiSnapshot {
     pub daemon_connected: bool,
     pub encoder_label: String,
@@ -647,6 +650,10 @@ pub async fn run_supervisor(
                     UiCommand::DismissError => {
                         snapshot.error_banner.clear();
                                     snapshot.hotkey_conflict_bind_id.clear();
+                        (callbacks.on_snapshot)(snapshot.clone());
+                    }
+                    UiCommand::UiError(message) => {
+                        snapshot.error_banner = message;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::Quit => {

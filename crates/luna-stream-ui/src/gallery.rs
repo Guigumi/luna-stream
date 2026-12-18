@@ -25,7 +25,7 @@ impl MediaKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalleryItem {
     pub path: PathBuf,
     pub file_name: String,
@@ -45,7 +45,7 @@ pub struct GalleryItem {
     pub probed: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalleryFilter {
     pub kind: Option<MediaKind>,
     pub format: Option<String>,
@@ -114,7 +114,7 @@ impl GalleryFilter {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum GallerySortField {
     #[default]
     Recent,
@@ -122,14 +122,14 @@ pub enum GallerySortField {
     Duration,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SortOrder {
     #[default]
     Desc,
     Asc,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct GalleryFacets {
     pub years: Vec<String>,
     pub months: Vec<String>,
