@@ -89,7 +89,7 @@ impl RootView {
             .child(self.tab_button(cx, Tab::Settings, "tab-settings", "Ajustes"))
             .child(div().flex_1())
             .child(
-                theme::icon_button("Configurações")
+                theme::icon_button("gear", theme::TEXT_PRIMARY)
                     .id("settings-gear")
                     .debug_selector(|| "settings-gear".to_string())
                     .role(Role::Button)
@@ -113,6 +113,7 @@ impl RootView {
         let active = self.active_tab == tab;
         div()
             .id(id)
+            .debug_selector(|| id.to_string())
             .role(Role::Tab)
             .aria_label(label)
             .on_click(cx.listener(move |this, _, _, cx| {

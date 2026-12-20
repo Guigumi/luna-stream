@@ -15,11 +15,11 @@ impl Render for ThemeShowcase {
             .child(theme::luna_card(div().child("card")))
             .child(theme::pill_badge("pill"))
             .child(theme::flat_button("button"))
-            .child(theme::icon_button("icon button"))
+            .child(theme::icon_button("play", theme::TEXT_PRIMARY))
             .child(theme::hotkey_chip("ctrl+s"))
             .child(theme::flat_filter_chip("active", true))
             .child(theme::flat_filter_chip("inactive", false))
-            .child(theme::icon("icon"))
+            .child(theme::lucide("play", theme::TEXT_PRIMARY, 18.))
     }
 }
 

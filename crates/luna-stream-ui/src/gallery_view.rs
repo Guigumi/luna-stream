@@ -91,6 +91,7 @@ fn filter_bar(cx: &mut Context<RootView>) -> Div {
                         "gallery-filters",
                         "Filtros",
                         "Abrir filtros",
+                        Some("sliders-horizontal"),
                         |this, _, _, cx| {
                             this.filter_menu_open = !this.filter_menu_open;
                             cx.notify();
@@ -101,6 +102,7 @@ fn filter_bar(cx: &mut Context<RootView>) -> Div {
                         "gallery-clear-filters",
                         "Limpar",
                         "Limpar filtros",
+                        None,
                         |this, _, _, cx| {
                             this.filter_kind = None;
                             this.filter_format = None;
@@ -115,6 +117,7 @@ fn filter_bar(cx: &mut Context<RootView>) -> Div {
                         "gallery-refresh",
                         "Atualizar",
                         "Atualizar galeria",
+                        None,
                         |this, _, _, cx| {
                             let _ = this.cmd_tx.send(UiCommand::RefreshGallery);
                             cx.notify();
@@ -126,6 +129,7 @@ fn filter_bar(cx: &mut Context<RootView>) -> Div {
                 "gallery-open-captures-dir",
                 "Abrir Pasta",
                 "Abrir pasta de capturas",
+                None,
                 |this, _, _, cx| {
                     let _ = this.cmd_tx.send(UiCommand::OpenCapturesDir);
                     cx.notify();
@@ -139,11 +143,15 @@ fn bar_button(
     id: &'static str,
     label: &'static str,
     aria: &'static str,
+    icon: Option<&'static str>,
     on_click: impl Fn(&mut RootView, &gpui::ClickEvent, &mut gpui::Window, &mut Context<RootView>)
     + 'static,
 ) -> AnyElement {
-    theme::flat_button(label)
-        .id(id)
+    let base = match icon {
+        Some(name) => theme::flat_button_icon(name, theme::TEXT_PRIMARY, label),
+        None => theme::flat_button(label),
+    };
+    base.id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(aria)
@@ -736,7 +744,13 @@ fn order_button(snap: &UiSnapshot, cx: &mut Context<RootView>) -> AnyElement {
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::TEXT_SECONDARY)
+        .gap(px(4.))
         .child(label)
+        .child(theme::lucide(
+            if desc { "chevron-down" } else { "chevron-up" },
+            theme::ACCENT,
+            14.,
+        ))
         .on_click(cx.listener(|this, _, _, cx| {
             let order = if this.snapshot.sort_order == SortOrder::Desc {
                 SortOrder::Asc
@@ -925,12 +939,18 @@ fn item_thumbnail(item: &GalleryItem) -> Div {
                 div()
                     .size_full()
                     .flex()
+                    .flex_col()
                     .items_center()
                     .justify_center()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::TEXT_MUTED)
-                    .child(item.format.to_uppercase()),
+                    .gap(px(4.))
+                    .child(theme::lucide("image-off", theme::TEXT_MUTED, 20.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::TEXT_MUTED)
+                            .child(item.format.to_uppercase()),
+                    ),
             )
         })
         .child(

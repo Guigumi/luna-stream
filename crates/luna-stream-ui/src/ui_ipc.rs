@@ -384,49 +384,52 @@ pub fn run_child() {
         }
     });
 
-    gpui_platform::application().run(|cx| {
-        cx.spawn(async move |cx: &mut AsyncApp| {
-            let mut window: Option<WindowHandle<RootView>> = None;
-            // Snapshot recebido antes da janela existir fica pendente até o Show.
-            let mut pending: Option<UiSnapshot> = None;
-            while let Some(msg) = host_rx.recv().await {
-                match msg {
-                    HostMessage::Snapshot(snap) => match &window {
-                        Some(handle) => apply_snapshot(handle, &mut *cx, snap),
-                        None => pending = Some(snap),
-                    },
-                    HostMessage::Show => {
-                        if window.is_none() {
-                            let task = cx.update(|app| open_app_window(app, cmd_tx.clone()));
-                            match task.await {
-                                Ok(handle) => {
-                                    if let Some(snap) = pending.take() {
-                                        apply_snapshot(&handle, &mut *cx, snap);
+    gpui_platform::application()
+        .with_assets(crate::icons::LucideAssets)
+        .run(|cx| {
+            cx.spawn(async move |cx: &mut AsyncApp| {
+                let mut window: Option<WindowHandle<RootView>> = None;
+                // Snapshot recebido antes da janela existir fica pendente até o Show.
+                let mut pending: Option<UiSnapshot> = None;
+                while let Some(msg) = host_rx.recv().await {
+                    match msg {
+                        HostMessage::Snapshot(snap) => match &window {
+                            Some(handle) => apply_snapshot(handle, &mut *cx, snap),
+                            None => pending = Some(snap),
+                        },
+                        HostMessage::Show => {
+                            if window.is_none() {
+                                let task = cx.update(|app| open_app_window(app, cmd_tx.clone()));
+                                match task.await {
+                                    Ok(handle) => {
+                                        if let Some(snap) = pending.take() {
+                                            apply_snapshot(&handle, &mut *cx, snap);
+                                        }
+                                        window = Some(handle);
+                                        send_child_message(ChildMessage::Visibility(true));
                                     }
-                                    window = Some(handle);
-                                    send_child_message(ChildMessage::Visibility(true));
-                                }
-                                Err(e) => {
-                                    eprintln!("luna-stream-ui: falha ao abrir janela: {e}");
-                                    break;
+                                    Err(e) => {
+                                        eprintln!("luna-stream-ui: falha ao abrir janela: {e}");
+                                        break;
+                                    }
                                 }
                             }
                         }
-                    }
-                    HostMessage::Hide => {
-                        send_child_message(ChildMessage::Visibility(false));
-                        if let Some(handle) = window.take() {
-                            let _ = handle.update(&mut *cx, |_, window, _| window.remove_window());
+                        HostMessage::Hide => {
+                            send_child_message(ChildMessage::Visibility(false));
+                            if let Some(handle) = window.take() {
+                                let _ =
+                                    handle.update(&mut *cx, |_, window, _| window.remove_window());
+                            }
+                            // Última janela fechada ⇒ quit default do GPUI ⇒ o processo sai.
                         }
-                        // Última janela fechada ⇒ quit default do GPUI ⇒ o processo sai.
+                        HostMessage::Quit => break,
                     }
-                    HostMessage::Quit => break,
                 }
-            }
-            cx.update(|app| app.quit());
-        })
-        .detach();
-    });
+                cx.update(|app| app.quit());
+            })
+            .detach();
+        });
 }
 
 fn apply_snapshot(handle: &WindowHandle<RootView>, cx: &mut AsyncApp, snap: UiSnapshot) {

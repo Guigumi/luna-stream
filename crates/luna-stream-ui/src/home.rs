@@ -42,7 +42,7 @@ fn status_cards(view: &RootView, cx: &mut Context<RootView>) -> Div {
         .child(recording_card(view, cx))
 }
 
-fn card_header(title: &'static str, right: Option<Div>) -> Div {
+fn card_header(title: &'static str, icon_name: &'static str, right: Option<Div>) -> Div {
     let mut header = div()
         .flex()
         .flex_row()
@@ -50,9 +50,17 @@ fn card_header(title: &'static str, right: Option<Div>) -> Div {
         .justify_between()
         .child(
             div()
-                .text_size(px(15.))
-                .font_weight(FontWeight::BOLD)
-                .child(title),
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.))
+                .child(theme::lucide(icon_name, theme::TEXT_PRIMARY, 18.))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(title),
+                ),
         );
     if let Some(right) = right {
         // Wrapper com min_w(0): em janelas estreitas o texto encolhe em vez
@@ -73,6 +81,7 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
             .p(px(16.))
             .child(card_header(
                 "Replay",
+                "rotate-ccw-clock",
                 Some(
                     div()
                         .text_size(px(11.))
@@ -88,6 +97,7 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .child(action_button(
                         cx,
                         "home-toggle-replay",
+                        if snap.replay_active { "square" } else { "play" },
                         if snap.replay_active {
                             "Parar replay"
                         } else {
@@ -145,6 +155,7 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
             .p(px(16.))
             .child(card_header(
                 "Gravação",
+                "scan-square",
                 snap.recording.then(|| {
                     div()
                         .debug_selector(|| "home-record-status".into())
@@ -165,6 +176,7 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .child(action_button(
                         cx,
                         "home-toggle-record",
+                        if snap.recording { "square" } else { "play" },
                         if snap.recording {
                             "Parar gravação"
                         } else {
@@ -177,6 +189,7 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                         this.child(action_button(
                             cx,
                             "home-toggle-pause",
+                            "pause",
                             if snap.record_paused {
                                 "Retomar gravação"
                             } else {
@@ -227,11 +240,17 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
 fn action_button(
     cx: &mut Context<RootView>,
     id: &'static str,
+    icon_name: &'static str,
     aria_label: &'static str,
     cmd: UiCommand,
     primary: bool,
 ) -> AnyElement {
-    let mut btn = theme::icon_button(aria_label)
+    let icon_color = if primary {
+        theme::ON_ACCENT
+    } else {
+        theme::TEXT_PRIMARY
+    };
+    let mut btn = theme::icon_button(icon_name, icon_color)
         .id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
@@ -248,7 +267,7 @@ fn action_button(
 
 fn save_clip_button(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
     let enabled = view.snapshot.can_save_clip && !view.snapshot.saving_clip;
-    let mut btn = theme::icon_button("Salvar clipe")
+    let mut btn = theme::icon_button("save", theme::TEXT_PRIMARY)
         .id("home-save-clip")
         .debug_selector(|| "home-save-clip".into())
         .role(Role::Button)
@@ -414,7 +433,7 @@ fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(theme::icon("sem miniatura")),
+                    .child(theme::lucide("image-off", theme::TEXT_MUTED, 24.)),
             )
         })
         .child(

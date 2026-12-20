@@ -1,5 +1,5 @@
 use gpui::prelude::*;
-use gpui::{Div, FontWeight, Hsla, SharedString, div, px};
+use gpui::{Div, FontWeight, Hsla, Img, SharedString, div, img, px};
 
 // gpui 0.3 não tem construtor const de cor; helper mantém a paleta legível e fmt-estável.
 const fn hsla(h: f32, s: f32, l: f32) -> Hsla {
@@ -68,7 +68,7 @@ pub fn flat_button(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-pub fn icon_button(aria_label: impl Into<SharedString>) -> Div {
+pub fn icon_button(icon_name: &'static str, icon_color: Hsla) -> Div {
     div()
         .size(px(40.))
         .flex()
@@ -78,7 +78,14 @@ pub fn icon_button(aria_label: impl Into<SharedString>) -> Div {
         .border_1()
         .border_color(BORDER)
         .rounded(px(6.))
-        .child(icon(aria_label))
+        .child(lucide(icon_name, icon_color, 18.))
+}
+
+/// Ícone Lucide real (SVG embutido em `icons::LucideAssets`, tint pelo `color`).
+pub fn lucide(name: &'static str, color: Hsla, size: f32) -> Img {
+    img(format!("icons/{name}@{}", crate::icons::hex(color)))
+        .w(px(size))
+        .h(px(size))
 }
 
 pub fn hotkey_chip(text: impl Into<SharedString>) -> Div {
@@ -119,12 +126,26 @@ pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool) -> Div {
         .child(text.into())
 }
 
-pub fn icon(aria_label: impl Into<SharedString>) -> Div {
-    // shortcut: gpui 0.3 só expõe aria_label após .id() (Stateful<Div>); o call site aplica junto do .on_click
-    let _ = aria_label;
+/// Botão flat com ícone Lucide + texto (ex.: "Filtros" com sliders).
+pub fn flat_button_icon(
+    icon_name: &'static str,
+    icon_color: Hsla,
+    text: impl Into<SharedString>,
+) -> Div {
     div()
-        .size(px(18.))
-        .border_2()
-        .border_color(TEXT_PRIMARY)
-        .rounded_full()
+        .h(px(36.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .bg(SURFACE)
+        .border_1()
+        .border_color(BORDER)
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(TEXT_PRIMARY)
+        .child(lucide(icon_name, icon_color, 16.))
+        .child(text.into())
 }
