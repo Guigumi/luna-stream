@@ -163,6 +163,52 @@ async fn recent_items_render_and_open_media(cx: &mut TestAppContext) {
     }
 }
 
+/// PNG 1×1 transparente mínimo: só existe para o `img()` decodificar no teste.
+const PNG_1PX: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+    0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x62, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+    0x42, 0x60, 0x82,
+];
+
+/// Paridade com a galeria: com `thumb_path` válido o card renderiza a
+/// miniatura real; sem ela, só o placeholder.
+#[gpui::test]
+async fn recent_item_thumbnail_renders_when_thumb_path_exists(cx: &mut TestAppContext) {
+    let (window, _cmd_rx) = open_root(cx).await;
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    cx.run_until_parked();
+
+    window
+        .update(&mut cx, |view, _, cx| {
+            view.apply_snapshot(UiSnapshot {
+                recent_items: vec![item(0)],
+                ..Default::default()
+            });
+            cx.notify();
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("home-recent-thumb").is_none());
+
+    let thumb = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(thumb.path(), PNG_1PX).unwrap();
+    window
+        .update(&mut cx, |view, _, cx| {
+            let mut item = item(0);
+            item.thumb_path = Some(thumb.path().to_path_buf());
+            view.apply_snapshot(UiSnapshot {
+                recent_items: vec![item],
+                ..Default::default()
+            });
+            cx.notify();
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("home-recent-thumb").is_some());
+}
+
 /// Portado do `ui_headless.rs` removido na Task 4: a Home exibe até 6 itens.
 #[test]
 fn recent_items_capacity_is_six() {

@@ -244,11 +244,26 @@ async fn popout_opens_with_gear_and_shows_four_panels(cx: &mut TestAppContext) {
         );
     }
 
+    // Captura de atalho iniciada via "Alterar" não pode sobreviver ao
+    // fechamento do popout (o painel Atalhos fica abaixo da rolagem).
+    window
+        .update(&mut vcx, |view, _, _| {
+            view.capturing_bind_id = "save_clip".to_string();
+        })
+        .unwrap();
+
     click(&mut vcx, "settings-popout-close");
     window
-        .read_with(&vcx, |view, _| assert!(!view.popout_open))
+        .read_with(&vcx, |view, _| {
+            assert!(!view.popout_open);
+            assert!(view.capturing_bind_id.is_empty());
+        })
         .unwrap();
     assert!(vcx.debug_bounds("settings-panel-geral").is_none());
+
+    // Sem captura pendente, tecla solta após fechar não emite CaptureHotkey.
+    vcx.simulate_keystrokes("alt-f5");
+    assert!(cmd_rx.try_recv().is_err());
 }
 
 // 7. "Restaurar Padrões" emite ResetDefaultHotkeys.

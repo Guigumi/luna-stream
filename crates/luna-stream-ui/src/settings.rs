@@ -75,6 +75,7 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
                 .size_full()
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.popout_open = false;
+                    this.capturing_bind_id.clear();
                     cx.notify();
                 })),
         )
@@ -126,6 +127,7 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
                                 .child("X")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.popout_open = false;
+                                    this.capturing_bind_id.clear();
                                     cx.notify();
                                 })),
                         ),

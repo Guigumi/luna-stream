@@ -3,7 +3,8 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ParentElement, Role, div, px,
+    AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ObjectFit, ParentElement, Role,
+    div, img, px,
 };
 use luna_stream_proto::{
     HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
@@ -367,22 +368,36 @@ fn recent_item_card(cx: &mut Context<RootView>, index: usize, item: &GalleryItem
         .into_any_element()
 }
 
-// shortcut: sem preview de miniatura até a Task 6 trazer a API de imagem do gpui; placeholder com badges
 fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
+    let thumb = item.thumb_path.as_deref().filter(|path| path.is_file());
     div()
         .relative()
         .flex_1()
         .bg(theme::BACKGROUND)
         .rounded(px(2.))
         .overflow_hidden()
-        .child(
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(theme::icon("sem miniatura")),
-        )
+        .when_some(thumb, |this, path| {
+            this.child(
+                div()
+                    .debug_selector(|| "home-recent-thumb".to_string())
+                    .size_full()
+                    .child(
+                        img(path.to_path_buf())
+                            .object_fit(ObjectFit::Cover)
+                            .size_full(),
+                    ),
+            )
+        })
+        .when(thumb.is_none(), |this| {
+            this.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(theme::icon("sem miniatura")),
+            )
+        })
         .child(
             div().absolute().left(px(6.)).top(px(6.)).child(
                 theme::pill_badge(item.kind.label())
