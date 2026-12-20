@@ -35,7 +35,7 @@ flowchart LR
     TEE --> RB["Replay buffer RAM: jogo + voz + mic"]
     TEE --> REC["Gravação MKV: jogo + voz + mic"]
   end
-  UI["UI bandeja nativa (Slint + ksni)"] <-->|"socket local JSON-RPC"| Motor
+  UI["UI bandeja nativa (GPUI + ksni)"] <-->|"socket local JSON-RPC"| Motor
   OVL["HUD in-game (processo separado, layer-shell)"] <-->|"evento via ui.sock"| Motor
 ```
 
@@ -51,7 +51,7 @@ flowchart LR
 ## Marcos do ciclo atual
 
 - **M6 — Consolidação Linux inicial**: corrigir bugs dos fluxos centrais (gravação, replay, clipe, áudio, hotkeys, UI, encerramento) e validar soak/recuperação.
-- **M7 — Windows: paridade do núcleo**: IPC, WGC/DXGI, WASAPI process loopback, gravação, replay, hotkeys, tray, UI Slint, NVENC/AMF/QSV e instalador básico.
+- **M7 — Windows: paridade do núcleo**: IPC, WGC/DXGI, WASAPI process loopback, gravação, replay, hotkeys, tray, UI GPUI, NVENC/AMF/QSV e instalador básico.
 - **M8 — Áudio recriado + overlay real**: fontes de áudio combináveis (desktop, app em foco, jogo, mic, apps específicos), ganho por app/fonte/perfil, PipeWire sem comandos externos no loop e HUD externa in-game funcionando.
 - **M9 — Captura avançada + câmera virtual/VTuber**: escolher monitor/janela, controlar cursor, câmera virtual de entrada e saída, avatar VTuber na captura.
 - **M10 — Galeria, player e corte simples**: player embutido, corte início/fim, renomear/organizar e pastas personalizadas.
@@ -71,7 +71,8 @@ Detalhamento, critérios e decisões em aberto: [plano ativo](docs/plans/2026-12
 | ID | Decisão | Quando |
 |---|---|---|
 | ADR-1 | Licença do repo — MIT (aceita) | M0 |
-| ADR-3 | Toolkit da UI nativa — Slint Royalty-Free 2.0 + ksni (aceita) | M5 |
+| ADR-3 | Toolkit da UI nativa — Slint Royalty-Free 2.0 + ksni (superseded by ADR-0005) | M5 |
 | ADR-4 | Contrato IPC (JSON-RPC sobre unix socket) (aceita) | M0 |
+| ADR-5 | Toolkit da UI nativa — GPUI + ksni, host + filho UI (aceita) | M7 |
 
 Novas decisões de UI/overlay, áudio e recursos entram no [plano ativo](docs/plans/2026-12-06-novo-roadmap-luna-stream.md).

@@ -1,8 +1,8 @@
 # Design: Troca da UI nativa de Slint para GPUI
 
-- **Status:** proposta — aguardando revisão
+- **Status:** aceita — implementada
 - **Data:** 2026-12-17
-- **Relação:** formaliza no ADR-0005 (a criar) a decisão que *supersedes* o [ADR-0003](../adr/0003-toolkit-ui-nativa-slint.md) (toolkit Slint). Este documento é a referência de design dentro do repo; o plano de trabalho fica fora do versionamento.
+- **Relação:** formaliza no [ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md) a decisão que *supersedes* o [ADR-0003](../adr/0003-toolkit-ui-nativa-slint.md) (toolkit Slint). Este documento é a referência de design dentro do repo; o plano de trabalho está versionado em [docs/plans/2026-12-17-gpui-ui-swap.md](../plans/2026-12-17-gpui-ui-swap.md).
 
 ## 1. Contexto e motivação
 

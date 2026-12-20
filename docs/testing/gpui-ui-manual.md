@@ -1,0 +1,119 @@
+# Guia de Validação Manual — App Nativo GPUI (`luna-stream`)
+
+Este roteiro valida em hardware real Linux (Wayland / KDE Plasma / GNOME) o aplicativo desktop nativo e bandeja do sistema construído em Rust com **GPUI 0.3** e **`ksni`**, na arquitetura **host + filho UI** do [ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md).
+
+Arquitetura em uma linha: o host (`luna-stream`, tray + supervisor, sem GPUI) spawn o filho (`luna-stream-ui`, app GPUI) quando a janela precisa aparecer; fechar a janela mata o filho → GPU/RAM devolvidas 100%.
+
+---
+
+## 1. Compilação e Inicialização
+
+```bash
+# roda na raiz do repositório
+
+# Compilar os binários (host `luna-stream` + filho `luna-stream-ui`)
+cargo build --release -p luna-stream-ui
+
+# Iniciar o app (sobe o daemon automaticamente se necessário)
+./target/release/luna-stream
+
+# Ou iniciar minimizado direto na bandeja do sistema
+./target/release/luna-stream --minimized
+```
+
+Em desenvolvimento: `cargo run --bin luna-stream` (e `-- --minimized` para iniciar escondido).
+
+### Validações imediatas
+
+- [ ] O ícone do Luna Stream aparece na bandeja do sistema (*StatusNotifierItem*).
+- [ ] Com `--minimized`, nenhuma janela abre e **nenhum processo `luna-stream-ui` existe** (o host não spawn o filho).
+- [ ] A janela (480×580) abre com o tema Luna Obsidian (fundo `#141414`, accent `#99C2F9`), 3 abas (Home, Galeria, Ajustes) e status do motor conectado.
+
+---
+
+## 2. Ciclo de Vida: Mostrar, Esconder e Sair
+
+### 2.1 Mostrar
+
+- [ ] Clique **Abrir Luna Stream** no menu da bandeja → janela abre (cold start do filho; ver §4).
+- [ ] Com a janela fechada, pressione o **hotkey de mostrar** configurado → janela abre.
+- [ ] Com o app rodando, execute o binário de novo em outro terminal → a segunda instância traz a janela para frente e sai com código `0` (instância única preservada).
+
+### 2.2 Esconder (modo dorme)
+
+- [ ] Feche a janela no **X**: a janela some **e o processo `luna-stream-ui` morre** (verifique com `pgrep -a luna-stream-ui` → vazio).
+- [ ] O host continua vivo na bandeja: ícone presente, tray responsivo.
+- [ ] Meça o host (§5): RSS < 30 MB, **0 fds `/dev/dri`**, CPU ~0%.
+- [ ] Mostrar de novo → o filho é respawnado e a janela abre (sem estado anterior, como esperado).
+
+### 2.3 Sair
+
+- [ ] Clique **Sair** no menu da bandeja: o filho UI (se vivo) é morto e o processo `luna-stream` encerra de forma limpa — nenhum processo residual (`pgrep -a luna-stream`).
+- [ ] Replay/gravação em andamento ao sair é finalizado (comportamento herdado do tray).
+
+### 2.4 Sem tray disponível
+
+- [ ] Desabilite o *StatusNotifierItem* do ambiente (ou rode sem D-Bus de sessão) e inicie o app.
+- [ ] Fechar a janela **encerra o processo inteiro** (semântica preservada da UI Slint: sem tray, esconder não faz sentido).
+
+---
+
+## 3. Funcionalidade (paridade com a UI anterior)
+
+- [ ] **Home:** cards de Replay Buffer e Gravação; iniciar/salvar/finalizar; carrossel de capturas recentes; rodapé com encoder.
+- [ ] **Galeria:** chips de filtro (tipo/formato), menu de filtros com calendário (seleção de intervalo por 2 cliques + "Limpar"), ordenação, exclusão em 2 passos, banner "Desfazer".
+- [ ] **Ajustes:** seções roláveis (Buffer, Vídeo, Áudio, Atalhos, Sistema & Sobre); engrenagem na barra de abas abre o **popout** com 4 painéis; captura de hotkey por linha (Alterar → pressionar teclas → emite; Escape cancela); "Restaurar Padrões".
+- [ ] **Banner de erro:** condição de erro do daemon/supervisor aparece e some.
+
+---
+
+## 4. Latência de Show (cold start do filho)
+
+Toda abertura de janela após o modo dorme paga o spawn do processo UI.
+
+- [ ] Cronometre: da ação de mostrar (tray/hotkey) até a janela visível — **alvo ≤ 3 s** (esperado ~1 s).
+- [ ] Repetir 3× e registrar piores/medias abaixo:
+
+| Run | Latência de show |
+|---|---|
+| 1 | ____ |
+| 2 | ____ |
+| 3 | ____ |
+
+---
+
+## 5. Medição de Recursos (metas do roadmap)
+
+Com a janela **fechada** (modo dorme), em outro terminal:
+
+```bash
+# PID do host
+pgrep -a luna-stream
+
+# RSS do host (meta: < 30 MB = < 30720 KB)
+grep VmRSS /proc/<pid-do-host>/status
+
+# Fds de GPU do host (meta: 0)
+ls -l /proc/<pid-do-host>/fd 2>/dev/null | grep -c dri
+```
+
+| Métrica | Meta | Medido na Task 4 (binário real) | Resultado desta passada |
+|---|---|---|---|
+| RAM do host dormindo | < 30 MB | 14,6–14,8 MB RSS | ____ |
+| Fds `/dev/dri` do host | 0 | 0 | ____ |
+| CPU do host ocioso | ~0% | 0% | ____ |
+| Processo `luna-stream-ui` dormindo | morto | morto | ____ |
+
+Com a janela **aberta**, o footprint sobe (esperado ~80 MB + 6 fds `/dev/dri` no filho, release) — isso é o trade-off aceito no ADR-0005; confirme apenas que ao esconder tudo volta ao estado da tabela acima.
+
+---
+
+## 6. Checklist da Passada Visual (pendente)
+
+Itens reais apontados nos reviews das Tasks 6–7 — validação headless não cobre visual em janela real (480×580):
+
+- [ ] **Menu de filtros da galeria:** sobreposto à lista, **com o calendário aberto**, não estoura a viewport 480×580 nem fica inacessível (Task 6).
+- [ ] **Card do popout de ajustes (456×556):** cabe inteiro na janela real 480×580, com header e botão de fechar visíveis (Task 7).
+- [ ] **Captura de hotkey em janela real:** o observer de keystrokes do `RootView` recebe teclas de verdade (o caminho headless não prova entrega de keystrokes fora de teste) (Task 7).
+- [ ] **Labels longos de dispositivo de áudio:** os selects de saída/microfone clipam limpo (`overflow_hidden`) sem expandir a linha além da janela (Task 7).
+- [ ] **Painéis empilhados do popout:** os 4 painéis roláveis empilhados (Geral, Vídeo, Áudio, Atalhos) em ordem/visual aceitáveis vs. as 4 abas do popout Slint (Task 7).
