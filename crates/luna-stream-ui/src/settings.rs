@@ -1,0 +1,781 @@
+//! Ajustes: 5 seções roláveis na aba (Buffer, Vídeo, Áudio, Atalhos, Sistema &
+//! Sobre) + popout overlay com 4 painéis (Geral, Vídeo, Áudio, Atalhos).
+//! Espelha `ui/Settings*.slint` (referência até a Task 8).
+//!
+//! Toda mudança em um controle monta o `UiPreferences` completo a partir de
+//! `snapshot.prefs` e emite `UpdatePreferences` — a ligação com a HUD overlay
+//! já existe no host; a UI não toca o overlay diretamente.
+
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, Context, Div, ElementId, FontWeight, IntoElement, ParentElement, Role,
+    SharedString, div, px,
+};
+use luna_stream_overlay::{OverlayAnimationStyle, OverlaySpeed, OverlayTextSize};
+use luna_stream_proto::{
+    AudioDeviceEntry, ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE,
+    HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW, NoiseSuppression,
+};
+
+use crate::app::RootView;
+use crate::config::{
+    AUDIO_DEVICE_DEFAULT, AUDIO_DEVICE_OFF, AudioCaptureProfile, ResolutionPreset, UiPreferences,
+};
+use crate::supervisor::UiCommand;
+use crate::theme;
+use crate::widgets::{HotkeyCapture, Select, SelectOption, Stepper, Switch};
+
+const GITHUB_URL: &str = "https://github.com/guigumi/luna-stream";
+
+pub fn render_settings(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+    div()
+        .id("settings-scroll")
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .p(px(16.))
+        .flex_1()
+        .overflow_y_scroll()
+        .child(section_card(
+            Some("Buffer"),
+            buffer_rows(view, cx, "settings"),
+        ))
+        .child(section_card(
+            Some("Vídeo e Codificação"),
+            video_rows(view, cx, "settings"),
+        ))
+        .child(section_card(
+            Some("Captura de Áudio"),
+            audio_rows(view, cx, "settings"),
+        ))
+        .child(section_card(None, hotkeys_rows(view, cx, "settings")))
+        .child(section_card(
+            Some("Sistema & Sobre"),
+            system_rows(view, cx, "settings"),
+        ))
+        .into_any_element()
+}
+
+/// Overlay do popout: backdrop clicável + card central com os 4 painéis
+/// empilhados em área rolável (header fixo, sem footer).
+pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+    let video_content = div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(buffer_rows(view, cx, "popout"))
+        .child(video_rows(view, cx, "popout"));
+
+    div()
+        .absolute()
+        .size_full()
+        .child(
+            div()
+                .id("settings-popout-backdrop")
+                .absolute()
+                .size_full()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.popout_open = false;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(12.))
+                .left(px(12.))
+                .w(px(456.))
+                .h(px(556.))
+                .flex()
+                .flex_col()
+                .bg(theme::SURFACE)
+                .border_1()
+                .border_color(theme::BORDER)
+                .rounded(px(2.))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .px(px(16.))
+                        .h(px(48.))
+                        .bg(theme::SURFACE_ELEVATED)
+                        .border_b_1()
+                        .border_color(theme::BORDER)
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .child("Configurações"),
+                        )
+                        .child(
+                            div()
+                                .id("settings-popout-close")
+                                .debug_selector(|| "settings-popout-close".to_string())
+                                .role(Role::Button)
+                                .aria_label("Fechar configurações")
+                                .size(px(32.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme::TEXT_SECONDARY)
+                                .child("X")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.popout_open = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("settings-popout-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .p(px(12.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .child(popout_panel(
+                            "settings-panel-geral",
+                            "Geral",
+                            system_rows(view, cx, "popout"),
+                        ))
+                        .child(popout_panel("settings-panel-video", "Vídeo", video_content))
+                        .child(popout_panel(
+                            "settings-panel-audio",
+                            "Áudio",
+                            audio_rows(view, cx, "popout"),
+                        ))
+                        .child(popout_panel(
+                            "settings-panel-hotkeys",
+                            "Atalhos",
+                            hotkeys_rows(view, cx, "popout"),
+                        )),
+                ),
+        )
+        .into_any_element()
+}
+
+fn section_card(title: Option<&'static str>, content: Div) -> Div {
+    let mut card = div().flex().flex_col().gap(px(16.)).p(px(16.));
+    if let Some(title) = title {
+        card = card.child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        );
+    }
+    theme::luna_card(card.child(content))
+}
+
+fn popout_panel(selector: &'static str, title: &'static str, content: Div) -> Div {
+    div()
+        .debug_selector(move || selector.to_string())
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .p(px(12.))
+        .bg(theme::SURFACE_ELEVATED)
+        .border_1()
+        .border_color(theme::BORDER)
+        .rounded(px(2.))
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        )
+        .child(content)
+}
+
+fn setting_row(title: &'static str, description: &'static str, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .flex_1()
+                // min_w 0 deixa a coluna encolher abaixo do min-content do
+                // texto; sem isso a linha estoura a largura da janela.
+                .min_w(px(0.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .when(!description.is_empty(), |this| {
+                    this.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::TEXT_SECONDARY)
+                            .child(description),
+                    )
+                }),
+        )
+        .child(control)
+}
+
+fn buffer_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
+    let prefs = &view.snapshot.prefs;
+    let max_secs = cap_or(view.snapshot.caps.max_replay_secs, 600);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(setting_row(
+            "Duração do Buffer de Replay",
+            "Janela contínua de memória para gravação retroativa.",
+            Stepper {
+                id: format!("{prefix}-replay-duration"),
+                value: prefs.replay_duration_secs,
+                min: 5,
+                max: max_secs,
+                step: 5,
+                unit: "s",
+            }
+            .render(cx, |p, value| p.replay_duration_secs = value),
+        ))
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(theme::TEXT_SECONDARY)
+                .child(format!(
+                    "Consumo estimado: {} MB de RAM.",
+                    prefs.estimated_buffer_ram_mb()
+                )),
+        )
+}
+
+fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
+    let prefs = &view.snapshot.prefs;
+    let caps = &view.snapshot.caps;
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(setting_row(
+            "Taxa de Bits (Bitrate)",
+            "Qualidade da imagem em Kbps.",
+            Stepper {
+                id: format!("{prefix}-bitrate"),
+                value: prefs.bitrate_kbps,
+                min: cap_or(caps.min_bitrate_kbps, 1_000),
+                max: cap_or(caps.max_bitrate_kbps, 100_000),
+                step: 1_000,
+                unit: "Kbps",
+            }
+            .render(cx, |p, value| p.bitrate_kbps = value),
+        ))
+        .child(setting_row(
+            "Taxa de Quadros (FPS)",
+            "Quadros por segundo da captura.",
+            Stepper {
+                id: format!("{prefix}-fps"),
+                value: prefs.fps,
+                min: cap_or(caps.min_fps, 15),
+                max: cap_or(caps.max_fps, 240),
+                step: 15,
+                unit: "fps",
+            }
+            .render(cx, |p, value| p.fps = value),
+        ))
+        .child(setting_row(
+            "Resolução",
+            "Dimensão de renderização do codificador.",
+            Select {
+                id: format!("{prefix}-resolution"),
+                aria: "Resolução",
+                selected: resolution_index(prefs.resolution),
+                options: resolution_options(),
+            }
+            .render(view, cx, |p, value| {
+                p.resolution = match value.as_str() {
+                    "p1440" => ResolutionPreset::P1440,
+                    "p1080" => ResolutionPreset::P1080,
+                    "p720" => ResolutionPreset::P720,
+                    _ => ResolutionPreset::Native,
+                };
+            }),
+        ))
+        .child(setting_row(
+            "Formato de Arquivo",
+            "MP4 (máxima compatibilidade) ou MKV (tolerante a quedas).",
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(6.))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-format-mp4"),
+                    "MP4",
+                    prefs.format == ContainerFormat::Mp4,
+                    |p| p.format = ContainerFormat::Mp4,
+                ))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-format-mkv"),
+                    "MKV",
+                    prefs.format == ContainerFormat::Mkv,
+                    |p| p.format = ContainerFormat::Mkv,
+                )),
+        ))
+}
+
+fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
+    let prefs = &view.snapshot.prefs;
+    let game_only = prefs.audio_profile == AudioCaptureProfile::GameOnly;
+    let output_options = output_options(&view.snapshot.audio_outputs);
+    let mic_options = mic_options(&view.snapshot.audio_inputs);
+
+    let mut rows = div().flex().flex_col().gap(px(12.)).child(setting_row(
+        "Modo de Gravação de Áudio",
+        if game_only {
+            "Somente jogo: áudio do jogo isolado via PipeWire (sem mic, sem voz)."
+        } else {
+            "Áudio do sistema: mistura jogo, voz, saída geral e microfone."
+        },
+        div()
+            .flex()
+            .flex_row()
+            .gap(px(6.))
+            .child(pref_chip(
+                cx,
+                format!("{prefix}-audio-profile-game"),
+                "Somente jogo",
+                game_only,
+                |p| p.audio_profile = AudioCaptureProfile::GameOnly,
+            ))
+            .child(pref_chip(
+                cx,
+                format!("{prefix}-audio-profile-system"),
+                "Áudio do sistema",
+                !game_only,
+                |p| p.audio_profile = AudioCaptureProfile::SystemAndMic,
+            )),
+    ));
+
+    if !game_only {
+        rows = rows
+            .child(setting_row(
+                "Supressão de Ruído (microfone)",
+                noise_description(prefs.noise_suppression),
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(6.))
+                    .child(pref_chip(
+                        cx,
+                        format!("{prefix}-noise-off"),
+                        "Desligada",
+                        prefs.noise_suppression == NoiseSuppression::Off,
+                        |p| p.noise_suppression = NoiseSuppression::Off,
+                    ))
+                    .child(pref_chip(
+                        cx,
+                        format!("{prefix}-noise-light"),
+                        "Leve",
+                        prefs.noise_suppression == NoiseSuppression::Light,
+                        |p| p.noise_suppression = NoiseSuppression::Light,
+                    ))
+                    .child(pref_chip(
+                        cx,
+                        format!("{prefix}-noise-good"),
+                        "Boa",
+                        prefs.noise_suppression == NoiseSuppression::Good,
+                        |p| p.noise_suppression = NoiseSuppression::Good,
+                    )),
+            ))
+            .child(setting_row(
+                "Dispositivo de Saída (Fone / Alto-falante)",
+                "",
+                Select {
+                    id: format!("{prefix}-output-device"),
+                    aria: "Dispositivo de saída",
+                    selected: device_index(&output_options, &prefs.output_device),
+                    options: output_options,
+                }
+                .render(view, cx, |p, value| p.output_device = value),
+            ))
+            .child(setting_row(
+                "Dispositivo de Microfone",
+                "Incluir voz do microfone nas capturas e replays.",
+                Select {
+                    id: format!("{prefix}-mic-device"),
+                    aria: "Dispositivo de microfone",
+                    selected: device_index(&mic_options, &prefs.mic_device),
+                    options: mic_options,
+                }
+                .render(view, cx, |p, value| p.mic_device = value),
+            ));
+    }
+    rows
+}
+
+fn hotkeys_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
+    let prefs = &view.snapshot.prefs;
+    let reset_id = format!("{prefix}-reset-hotkeys");
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::BOLD)
+                        .child("Atalhos Globais (Binds)"),
+                )
+                .child(
+                    theme::flat_button("Restaurar Padrões")
+                        .id(ElementId::Name(SharedString::from(reset_id.clone())))
+                        .debug_selector(move || reset_id)
+                        .role(Role::Button)
+                        .aria_label("Restaurar atalhos padrão")
+                        .h(px(28.))
+                        .text_size(px(11.))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let _ = this.cmd_tx.send(UiCommand::ResetDefaultHotkeys);
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(HotkeyCapture::row(
+            view,
+            cx,
+            prefix,
+            HOTKEY_TOGGLE_CAPTURE,
+            "Iniciar / Parar Captura (Replay)",
+            "Liga ou desliga o buffer de replay.",
+        ))
+        .child(HotkeyCapture::row(
+            view,
+            cx,
+            prefix,
+            HOTKEY_SAVE_CLIP,
+            "Salvar Clipe",
+            "Grava os últimos segundos do buffer em arquivo de vídeo.",
+        ))
+        .child(HotkeyCapture::row(
+            view,
+            cx,
+            prefix,
+            HOTKEY_TOGGLE_RECORD,
+            "Iniciar / Parar Gravação",
+            "Alterna a gravação contínua do vídeo e áudio.",
+        ))
+        .child(HotkeyCapture::row(
+            view,
+            cx,
+            prefix,
+            HOTKEY_TOGGLE_PAUSE_RECORD,
+            "Pausar / Retomar Gravação",
+            "Congela e destrava o tempo da gravação contínua.",
+        ))
+        .child(HotkeyCapture::row(
+            view,
+            cx,
+            prefix,
+            HOTKEY_TOGGLE_WINDOW,
+            "Mostrar / Ocultar Janela",
+            "Alterna entre exibir a janela e escondê-la na bandeja.",
+        ))
+        .child(setting_row(
+            "Duração do Clipe (segundos)",
+            "Tempo salvo pela bind de clipe; limitado ao que o buffer tiver.",
+            Stepper {
+                id: format!("{prefix}-clip-duration"),
+                value: prefs.clip_duration_secs,
+                min: 5,
+                max: 1_800,
+                step: 5,
+                unit: "s",
+            }
+            .render(cx, |p, value| p.clip_duration_secs = value),
+        ))
+}
+
+fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
+    let prefs = &view.snapshot.prefs;
+    let appearance = prefs.overlay_appearance;
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(setting_row(
+            "Limpar buffer após salvar clipe",
+            "Reinicia a janela de gravação para não duplicar cenas.",
+            Switch {
+                id: format!("{prefix}-clear-after-save"),
+                aria: "Limpar buffer após salvar clipe",
+                on: prefs.clear_after_save,
+                on_text: "Ativado",
+                off_text: "Desativado",
+            }
+            .render(cx, |p| p.clear_after_save = !p.clear_after_save),
+        ))
+        .child(setting_row(
+            "Iniciar minimizado na bandeja",
+            "Oculta a interface gráfica na inicialização mantendo o serviço ativo.",
+            Switch {
+                id: format!("{prefix}-start-minimized"),
+                aria: "Iniciar minimizado na bandeja",
+                on: prefs.start_minimized,
+                on_text: "Ativado",
+                off_text: "Desativado",
+            }
+            .render(cx, |p| p.start_minimized = !p.start_minimized),
+        ))
+        .child(setting_row(
+            "Exibir HUD in-game",
+            "Avisos rápidos sobre jogos ao salvar clipes ou gravar.",
+            Switch {
+                id: format!("{prefix}-overlay-enabled"),
+                aria: "Exibir HUD in-game",
+                on: prefs.overlay_enabled,
+                on_text: "Ativada",
+                off_text: "Desativada",
+            }
+            .render(cx, |p| p.overlay_enabled = !p.overlay_enabled),
+        ))
+        .child(setting_row(
+            "Duração",
+            "Tempo que o cartão permanece visível.",
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(6.))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-speed-fast"),
+                    "Rápida 1,5s",
+                    appearance.speed == OverlaySpeed::Fast,
+                    |p| p.overlay_appearance.speed = OverlaySpeed::Fast,
+                ))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-speed-normal"),
+                    "Normal 2,5s",
+                    appearance.speed == OverlaySpeed::Normal,
+                    |p| p.overlay_appearance.speed = OverlaySpeed::Normal,
+                ))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-speed-slow"),
+                    "Lenta 4s",
+                    appearance.speed == OverlaySpeed::Slow,
+                    |p| p.overlay_appearance.speed = OverlaySpeed::Slow,
+                )),
+        ))
+        .child(setting_row(
+            "Tamanho do texto",
+            "Título e subtítulo da HUD.",
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(6.))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-text-small"),
+                    "Pequeno",
+                    appearance.text_size == OverlayTextSize::Small,
+                    |p| p.overlay_appearance.text_size = OverlayTextSize::Small,
+                ))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-text-normal"),
+                    "Normal",
+                    appearance.text_size == OverlayTextSize::Normal,
+                    |p| p.overlay_appearance.text_size = OverlayTextSize::Normal,
+                ))
+                .child(pref_chip(
+                    cx,
+                    format!("{prefix}-overlay-text-large"),
+                    "Grande",
+                    appearance.text_size == OverlayTextSize::Large,
+                    |p| p.overlay_appearance.text_size = OverlayTextSize::Large,
+                )),
+        ))
+        .child(setting_row(
+            "Animação",
+            "Entrada e saída suave do cartão (0,18s).",
+            Switch {
+                id: format!("{prefix}-overlay-animation"),
+                aria: "Animação da HUD",
+                on: appearance.animation_enabled,
+                on_text: "Ativada",
+                off_text: "Desativada",
+            }
+            .render(cx, |p| {
+                p.overlay_appearance.animation_enabled = !p.overlay_appearance.animation_enabled
+            }),
+        ))
+        .when(appearance.animation_enabled, |this| {
+            this.child(setting_row(
+                "Estilo da animação",
+                "Como o cartão aparece e desaparece.",
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(6.))
+                    .child(pref_chip(
+                        cx,
+                        format!("{prefix}-overlay-anim-slide"),
+                        "Deslizar",
+                        appearance.animation_style == OverlayAnimationStyle::Slide,
+                        |p| p.overlay_appearance.animation_style = OverlayAnimationStyle::Slide,
+                    ))
+                    .child(pref_chip(
+                        cx,
+                        format!("{prefix}-overlay-anim-fade"),
+                        "Fade",
+                        appearance.animation_style == OverlayAnimationStyle::Fade,
+                        |p| p.overlay_appearance.animation_style = OverlayAnimationStyle::Fade,
+                    )),
+            ))
+        })
+        .child(about_row(prefix))
+}
+
+fn about_row(prefix: &str) -> Div {
+    let github_id = format!("{prefix}-github-link");
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(12.))
+        .pt(px(4.))
+        .child(
+            div()
+                .id(ElementId::Name(SharedString::from(github_id.clone())))
+                .debug_selector(move || github_id)
+                .role(Role::Button)
+                .aria_label("Abrir GitHub do projeto")
+                .text_size(px(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::TEXT_SECONDARY)
+                .child("GitHub")
+                .on_click(|_event, _window, _cx| {
+                    let _ = std::process::Command::new("xdg-open")
+                        .arg(GITHUB_URL)
+                        .spawn();
+                }),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(theme::TEXT_MUTED)
+                .child(format!("Luna Stream v{}", env!("CARGO_PKG_VERSION"))),
+        )
+}
+
+fn pref_chip(
+    cx: &mut Context<RootView>,
+    id: String,
+    label: &'static str,
+    active: bool,
+    apply: impl Fn(&mut UiPreferences) + 'static,
+) -> AnyElement {
+    theme::flat_filter_chip(label, active)
+        .id(ElementId::Name(SharedString::from(id.clone())))
+        .debug_selector(move || id)
+        .role(Role::Button)
+        .aria_label(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let mut prefs = this.snapshot.prefs.clone();
+            apply(&mut prefs);
+            let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
+// Capacidades chegam zero até o daemon conectar; usa os padrões do Slint.
+fn cap_or(value: u32, fallback: u32) -> u32 {
+    if value == 0 { fallback } else { value }
+}
+
+fn noise_description(suppression: NoiseSuppression) -> &'static str {
+    match suppression {
+        NoiseSuppression::Good => {
+            "RNNoise: melhor qualidade; sem o plugin de sistema usa webrtcdsp forte."
+        }
+        NoiseSuppression::Light => "webrtcdsp: toque leve, sem dependências extras.",
+        NoiseSuppression::Off => "Sem supressão de ruído.",
+    }
+}
+
+fn resolution_options() -> Vec<SelectOption> {
+    [
+        ResolutionPreset::Native,
+        ResolutionPreset::P1440,
+        ResolutionPreset::P1080,
+        ResolutionPreset::P720,
+    ]
+    .into_iter()
+    .map(|preset| SelectOption {
+        label: preset.label().to_string(),
+        value: match preset {
+            ResolutionPreset::Native => "native",
+            ResolutionPreset::P1440 => "p1440",
+            ResolutionPreset::P1080 => "p1080",
+            ResolutionPreset::P720 => "p720",
+        }
+        .to_string(),
+    })
+    .collect()
+}
+
+fn resolution_index(preset: ResolutionPreset) -> usize {
+    match preset {
+        ResolutionPreset::Native => 0,
+        ResolutionPreset::P1440 => 1,
+        ResolutionPreset::P1080 => 2,
+        ResolutionPreset::P720 => 3,
+    }
+}
+
+fn output_options(devices: &[AudioDeviceEntry]) -> Vec<SelectOption> {
+    let mut options = vec![SelectOption {
+        label: "Padrão do Sistema".to_string(),
+        value: AUDIO_DEVICE_DEFAULT.to_string(),
+    }];
+    options.extend(devices.iter().map(|device| SelectOption {
+        label: device.label.clone(),
+        value: device.id.clone(),
+    }));
+    options
+}
+
+fn mic_options(devices: &[AudioDeviceEntry]) -> Vec<SelectOption> {
+    let mut options = output_options(devices);
+    options.push(SelectOption {
+        label: "Desativar microfone".to_string(),
+        value: AUDIO_DEVICE_OFF.to_string(),
+    });
+    options
+}
+
+fn device_index(options: &[SelectOption], current: &str) -> usize {
+    options
+        .iter()
+        .position(|option| option.value == current)
+        .unwrap_or(0)
+}

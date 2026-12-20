@@ -1,19 +1,22 @@
 //! RootView: janela principal (abas + conteúdo das abas + overlays condicionais).
-//! Home vem de `home::render_home` e a Galeria de `gallery_view::render_gallery`;
-//! Ajustes segue placeholder até a Task 7.
+//! Home vem de `home::render_home`, a Galeria de `gallery_view::render_gallery`
+//! e os Ajustes de `settings::render_settings` (+ popout `settings::render_popout`).
 
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Point, Render,
-    Role, Size, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, px,
+    Role, Size, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowHandle,
+    WindowOptions, div, px,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::gallery::MediaKind;
 use crate::gallery_view;
 use crate::home;
+use crate::settings;
 use crate::supervisor::{UiCommand, UiSnapshot};
 use crate::theme;
+use crate::widgets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -44,6 +47,10 @@ pub struct RootView {
     pub filter_kind: Option<MediaKind>,
     pub filter_format: Option<String>,
     pub calendar: CalendarState,
+    /// Id do `Select` com a lista de opções expandida (aba Ajustes/popout).
+    pub open_select: Option<String>,
+    /// Observer de teclado registrado uma vez; alimenta a captura de atalhos.
+    key_sub: Option<Subscription>,
 }
 
 impl RootView {
@@ -59,6 +66,8 @@ impl RootView {
             filter_kind: None,
             filter_format: None,
             calendar: CalendarState::default(),
+            open_select: None,
+            key_sub: None,
         }
     }
 
@@ -78,6 +87,20 @@ impl RootView {
             .child(self.tab_button(cx, Tab::Home, "tab-home", "Home"))
             .child(self.tab_button(cx, Tab::Gallery, "tab-gallery", "Galeria"))
             .child(self.tab_button(cx, Tab::Settings, "tab-settings", "Ajustes"))
+            .child(div().flex_1())
+            .child(
+                theme::icon_button("Configurações")
+                    .id("settings-gear")
+                    .debug_selector(|| "settings-gear".to_string())
+                    .role(Role::Button)
+                    .aria_label("Abrir configurações")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.popout_open = true;
+                        // Paridade com o Slint: abrir os ajustes recarrega os dispositivos.
+                        let _ = this.cmd_tx.send(UiCommand::RefreshAudioDevices);
+                        cx.notify();
+                    })),
+            )
     }
 
     fn tab_button(
@@ -118,30 +141,10 @@ impl RootView {
     }
 
     fn content(&self, cx: &mut Context<Self>) -> AnyElement {
-        let placeholder = |title: &'static str| {
-            div()
-                .flex_1()
-                .p(px(12.))
-                .child(theme::luna_card(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .p(px(12.))
-                        .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(title),
-                        )
-                        .child(div().text_color(theme::TEXT_SECONDARY).child("Em breve")),
-                ))
-                .into_any_element()
-        };
         match self.active_tab {
             Tab::Home => home::render_home(self, cx),
             Tab::Gallery => gallery_view::render_gallery(self, cx),
-            Tab::Settings => placeholder("Ajustes"),
+            Tab::Settings => settings::render_settings(self, cx),
         }
     }
 
@@ -172,41 +175,17 @@ impl RootView {
                     })),
             )
     }
-
-    fn settings_popout(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .absolute()
-            .top(px(48.))
-            .right(px(12.))
-            .w(px(360.))
-            .child(theme::luna_card(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .p(px(12.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Ajustes"))
-                    .child(
-                        div()
-                            .text_color(theme::TEXT_SECONDARY)
-                            .child("Conteúdo real nas próximas tasks."),
-                    )
-                    .child(
-                        theme::flat_button("Fechar")
-                            .id("settings-popout-close")
-                            .role(Role::Button)
-                            .aria_label("Fechar ajustes")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.popout_open = false;
-                                cx.notify();
-                            })),
-                    ),
-            ))
-    }
 }
 
 impl Render for RootView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.key_sub.is_none() {
+            // Observer único da app: com `capturing_bind_id` preenchido, cada
+            // tecla da janela passa pela captura de atalhos (widgets.rs).
+            self.key_sub = Some(cx.observe_keystrokes(|this, event, _window, cx| {
+                widgets::HotkeyCapture::handle_key(this, &event.keystroke, cx);
+            }));
+        }
         div()
             .flex()
             .flex_col()
@@ -219,7 +198,7 @@ impl Render for RootView {
             })
             .child(self.content(cx))
             .when(self.popout_open, |this| {
-                this.child(self.settings_popout(cx))
+                this.child(settings::render_popout(self, cx))
             })
     }
 }
