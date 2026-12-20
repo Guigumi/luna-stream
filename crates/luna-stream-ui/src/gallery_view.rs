@@ -151,10 +151,16 @@ fn bar_button(
         .into_any_element()
 }
 
-fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> Div {
+fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> impl IntoElement {
     div()
         .absolute()
+        .debug_selector(|| "gallery-filter-menu".into())
         .top(px(84.))
+        // top+bottom prendem o menu à janela; o conteúdo (calendário em mês
+        // de 6 linhas) rola dentro dele em vez de cortar fora da janela.
+        .bottom(px(16.))
+        .id("gallery-filter-menu-scroll")
+        .overflow_y_scroll()
         .left(px(16.))
         .w(px(280.))
         .child(theme::luna_card(
@@ -646,6 +652,9 @@ fn sort_row(view: &RootView, cx: &mut Context<RootView>) -> Div {
     div()
         .flex()
         .flex_row()
+        // Wraps em janelas estreitas: chips que não cabem caem para a linha
+        // de baixo em vez de estourar a janela.
+        .flex_wrap()
         .items_center()
         .gap(px(8.))
         .p(px(12.))

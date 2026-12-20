@@ -23,6 +23,9 @@ pub fn render_home(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
         .gap(px(16.))
         .p(px(16.))
         .flex_1()
+        // Conteúdo rola em janelas baixas (cards de status + recentes + rodapé).
+        .id("home-content-scroll")
+        .overflow_y_scroll()
         .child(status_cards(view, cx))
         .child(recent_captures(view, cx))
         .child(encoder_footer(view))
@@ -52,7 +55,9 @@ fn card_header(title: &'static str, right: Option<Div>) -> Div {
                 .child(title),
         );
     if let Some(right) = right {
-        header = header.child(right);
+        // Wrapper com min_w(0): em janelas estreitas o texto encolhe em vez
+        // de empurrar o header para fora da janela.
+        header = header.child(div().min_w(px(0.)).overflow_hidden().child(right));
     }
     header
 }
@@ -122,6 +127,11 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
     )
     .flex()
     .flex_col()
+    // flex_1 + min_w(0) no ROOT do card: sem flex_1 o card dimensiona pelo
+    // conteúdo; sem min_w(0) o taffy recusa encolher abaixo do min-content
+    // (min-width: auto) e a linha de cards estoura a janela em 400px.
+    .flex_1()
+    .min_w(px(0.))
 }
 
 fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
@@ -138,6 +148,10 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                 snap.recording.then(|| {
                     div()
                         .debug_selector(|| "home-record-status".into())
+                        // min_w(0): em janela estreita o label encolhe dentro
+                        // do card em vez de estourar a janela.
+                        .min_w(px(0.))
+                        .overflow_hidden()
                         .text_size(px(11.))
                         .text_color(theme::TEXT_MUTED)
                         .child(snap.record_status_label.clone())
@@ -203,6 +217,11 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
     )
     .flex()
     .flex_col()
+    // flex_1 + min_w(0) no ROOT do card: sem flex_1 o card dimensiona pelo
+    // conteúdo; sem min_w(0) o taffy recusa encolher abaixo do min-content
+    // (min-width: auto) e a linha de cards estoura a janela em 400px.
+    .flex_1()
+    .min_w(px(0.))
 }
 
 fn action_button(

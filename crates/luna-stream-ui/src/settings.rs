@@ -82,10 +82,15 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
         .child(
             div()
                 .absolute()
+                .debug_selector(|| "settings-popout-card".into())
                 .top(px(12.))
                 .left(px(12.))
-                .w(px(456.))
-                .h(px(556.))
+                .right(px(12.))
+                .bottom(px(12.))
+                // Encolhe até caber na janela; em janelas grandes mantém o
+                // tamanho do card original 456×556.
+                .max_w(px(456.))
+                .max_h(px(556.))
                 .flex()
                 .flex_col()
                 .bg(theme::SURFACE)
