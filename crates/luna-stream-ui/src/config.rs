@@ -166,7 +166,7 @@ pub struct UiPreferences {
     #[serde(default)]
     pub overlay_appearance: OverlayAppearance,
 
-    // Campos legados para retrocompatibilidade Slint v1 antes de Task 8
+    // Campos legados da era Slint: mantidos só para carregar configs antigas
     #[serde(default = "default_ram_mb", skip_serializing)]
     pub replay_max_ram_mb: u32,
     #[serde(default, skip_serializing)]

@@ -22,7 +22,7 @@ pub const TEXT_PRIMARY: Hsla = hsla(0.0, 0.0, 0xFF as f32 / 255.0);
 pub const TEXT_SECONDARY: Hsla = hsla(0.0, 0.0, 0x9E as f32 / 255.0);
 pub const TEXT_MUTED: Hsla = hsla(0.0, 0.0, 0x6E as f32 / 255.0);
 pub const ON_ACCENT: Hsla = BACKGROUND;
-// theme.slint define danger == accent (sem vermelho na paleta flat)
+// O tema antigo definia danger == accent (sem vermelho na paleta flat)
 pub const DANGER: Hsla = ACCENT;
 
 pub fn luna_card(child: impl IntoElement) -> Div {

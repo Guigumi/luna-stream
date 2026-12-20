@@ -1,6 +1,5 @@
 //! Ajustes: 5 seções roláveis na aba (Buffer, Vídeo, Áudio, Atalhos, Sistema &
 //! Sobre) + popout overlay com 4 painéis (Geral, Vídeo, Áudio, Atalhos).
-//! Espelha `ui/Settings*.slint` (referência até a Task 8).
 //!
 //! Toda mudança em um controle monta o `UiPreferences` completo a partir de
 //! `snapshot.prefs` e emite `UpdatePreferences` — a ligação com a HUD overlay

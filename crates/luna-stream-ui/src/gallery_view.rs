@@ -1,6 +1,6 @@
 //! Aba Galeria: barra de filtros (chips tipo/formato + menu de data com
 //! calendário), lista de clipes, empty state, banner de desfazer e confirmação
-//! dupla de exclusão. Espelha `ui/gallery_tab.slint` (referência até a Task 8).
+//! dupla de exclusão.
 
 use chrono::{Datelike, NaiveDate};
 use gpui::prelude::*;

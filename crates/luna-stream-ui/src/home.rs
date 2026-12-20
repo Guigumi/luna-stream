@@ -1,5 +1,5 @@
 //! Aba Home: cards de Replay/Gravação, ações, rodapé do encoder e capturas
-//! recentes. Espelha `ui/home_tab.slint` (referência até a Task 8).
+//! recentes.
 
 use gpui::prelude::*;
 use gpui::{
