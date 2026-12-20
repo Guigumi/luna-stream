@@ -1,6 +1,6 @@
 //! RootView: janela principal (abas + conteúdo das abas + overlays condicionais).
-//! Home vem de `home::render_home`; Galeria/Ajustes e overlays seguem placeholder
-//! até as Tasks 6–7.
+//! Home vem de `home::render_home` e a Galeria de `gallery_view::render_gallery`;
+//! Ajustes segue placeholder até a Task 7.
 
 use gpui::prelude::*;
 use gpui::{
@@ -9,6 +9,8 @@ use gpui::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::gallery::MediaKind;
+use crate::gallery_view;
 use crate::home;
 use crate::supervisor::{UiCommand, UiSnapshot};
 use crate::theme;
@@ -21,6 +23,16 @@ pub enum Tab {
     Settings,
 }
 
+/// Estado interativo do popup de calendário: mês exibido + seleção de data.
+#[derive(Debug, Clone, Default)]
+pub struct CalendarState {
+    pub view_year: i32,
+    pub view_month: u32,
+    pub start: String,
+    pub end: String,
+    pub pending: bool,
+}
+
 pub struct RootView {
     pub snapshot: UiSnapshot,
     pub active_tab: Tab,
@@ -28,6 +40,10 @@ pub struct RootView {
     pub calendar_open: bool,
     pub capturing_bind_id: String,
     pub cmd_tx: UnboundedSender<UiCommand>,
+    pub filter_menu_open: bool,
+    pub filter_kind: Option<MediaKind>,
+    pub filter_format: Option<String>,
+    pub calendar: CalendarState,
 }
 
 impl RootView {
@@ -39,6 +55,10 @@ impl RootView {
             calendar_open: false,
             capturing_bind_id: String::new(),
             cmd_tx,
+            filter_menu_open: false,
+            filter_kind: None,
+            filter_format: None,
+            calendar: CalendarState::default(),
         }
     }
 
@@ -120,7 +140,7 @@ impl RootView {
         };
         match self.active_tab {
             Tab::Home => home::render_home(self, cx),
-            Tab::Gallery => placeholder("Galeria"),
+            Tab::Gallery => gallery_view::render_gallery(self, cx),
             Tab::Settings => placeholder("Ajustes"),
         }
     }
@@ -183,37 +203,6 @@ impl RootView {
                     ),
             ))
     }
-
-    fn calendar_popup(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .absolute()
-            .top(px(48.))
-            .right(px(12.))
-            .w(px(320.))
-            .child(theme::luna_card(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .p(px(12.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Calendário"))
-                    .child(
-                        div()
-                            .text_color(theme::TEXT_SECONDARY)
-                            .child("Conteúdo real nas próximas tasks."),
-                    )
-                    .child(
-                        theme::flat_button("Fechar")
-                            .id("calendar-popup-close")
-                            .role(Role::Button)
-                            .aria_label("Fechar calendário")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.calendar_open = false;
-                                cx.notify();
-                            })),
-                    ),
-            ))
-    }
 }
 
 impl Render for RootView {
@@ -231,9 +220,6 @@ impl Render for RootView {
             .child(self.content(cx))
             .when(self.popout_open, |this| {
                 this.child(self.settings_popout(cx))
-            })
-            .when(self.calendar_open, |this| {
-                this.child(self.calendar_popup(cx))
             })
     }
 }
