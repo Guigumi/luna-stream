@@ -4,9 +4,9 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Point, Render,
-    Role, Size, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowHandle,
-    WindowOptions, div, px,
+    AnyElement, App, Bounds, Context, Div, FontWeight, IntoElement, ParentElement, Render, Role,
+    Size, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
+    div, px,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -164,9 +164,9 @@ impl RootView {
             .child(label)
     }
 
-    fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn content(&self, cx: &mut Context<Self>, window_width: f32) -> AnyElement {
         match self.active_tab {
-            Tab::Home => home::render_home(self, cx),
+            Tab::Home => home::render_home(self, cx, window_width),
             Tab::Gallery => gallery_view::render_gallery(self, cx),
         }
     }
@@ -229,7 +229,7 @@ impl Render for RootView {
             .when(!self.snapshot.error_banner.is_empty(), |this| {
                 this.child(self.error_banner(cx))
             })
-            .child(self.content(cx))
+            .child(self.content(cx, window_width))
             .when(self.popout_open, |this| {
                 this.child(settings::render_popout(self, cx, window_width))
             })
@@ -248,9 +248,12 @@ pub fn open_app_window(
                 title: Some("Luna Stream".into()),
                 ..Default::default()
             }),
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                Point::new(px(80.), px(80.)),
+            // Centralizada no monitor primário (decisão de revisão visual
+            // 2026-12-20; persistência de tamanho fica para depois).
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
                 Size::new(px(480.), px(580.)),
+                cx,
             ))),
             ..Default::default()
         },

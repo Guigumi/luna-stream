@@ -16,7 +16,7 @@ use crate::keybind::format_hotkey_label;
 use crate::supervisor::{UiCommand, UiSnapshot};
 use crate::theme;
 
-pub fn render_home(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+pub fn render_home(view: &RootView, cx: &mut Context<RootView>, window_width: f32) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -27,9 +27,15 @@ pub fn render_home(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
         .id("home-content-scroll")
         .overflow_y_scroll()
         .child(status_cards(view, cx))
-        .child(recent_captures(view, cx))
-        .child(encoder_footer(view))
+        .child(recent_captures(view, cx, window_width))
         .into_any_element()
+}
+
+/// Regra do Slint `min((w-92)/3, 220)`: 3 cards visíveis quando cabem,
+/// teto 220 e piso 120 (abaixo disso o scroll assume).
+pub(crate) fn recent_card_width(window_width: f32) -> f32 {
+    let available = window_width - 66.0 - 28.0;
+    (available / 3.0).clamp(120.0, 220.0)
 }
 
 fn status_cards(view: &RootView, cx: &mut Context<RootView>) -> Div {
@@ -284,7 +290,10 @@ fn save_clip_button(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
     btn.into_any_element()
 }
 
-fn recent_captures(view: &RootView, cx: &mut Context<RootView>) -> Div {
+fn recent_captures(view: &RootView, cx: &mut Context<RootView>, window_width: f32) -> Div {
+    let card_w = recent_card_width(window_width);
+    let row_width = window_width - 66.0;
+    let overflow = view.snapshot.recent_items.len() as f32 * (card_w + 14.0) - 14.0 > row_width;
     theme::luna_card(
         div()
             .flex()
@@ -335,18 +344,30 @@ fn recent_captures(view: &RootView, cx: &mut Context<RootView>) -> Div {
             .when(!view.snapshot.recent_items.is_empty(), |this| {
                 this.child(
                     div()
-                        .id("home-recent-scroll")
-                        .flex()
-                        .flex_row()
-                        .gap(px(14.))
-                        .overflow_x_scroll()
-                        .children(
-                            view.snapshot
-                                .recent_items
-                                .iter()
-                                .enumerate()
-                                .map(|(index, item)| recent_item_card(cx, index, item)),
-                        ),
+                        .relative()
+                        .child(
+                            div()
+                                .id("home-recent-scroll")
+                                .flex()
+                                .flex_row()
+                                .gap(px(14.))
+                                .overflow_x_scroll()
+                                .children(view.snapshot.recent_items.iter().enumerate().map(
+                                    |(index, item)| recent_item_card(cx, index, item, card_w),
+                                )),
+                        )
+                        // Fade à direita sinaliza mais itens que cabem; gradiente
+                        // real via SVG (resvg) — gpui 0.3 não tem gradient em Div.
+                        .when(overflow, |this| {
+                            this.child(
+                                gpui::img("icons/fade-right")
+                                    .absolute()
+                                    .right(px(0.))
+                                    .top(px(0.))
+                                    .bottom(px(0.))
+                                    .w(px(28.)),
+                            )
+                        }),
                 )
             }),
     )
@@ -355,7 +376,12 @@ fn recent_captures(view: &RootView, cx: &mut Context<RootView>) -> Div {
     .flex_1()
 }
 
-fn recent_item_card(cx: &mut Context<RootView>, index: usize, item: &GalleryItem) -> AnyElement {
+fn recent_item_card(
+    cx: &mut Context<RootView>,
+    index: usize,
+    item: &GalleryItem,
+    card_w: f32,
+) -> AnyElement {
     let is_clip = item.kind == MediaKind::Clip;
     let title = item.title.clone();
     div()
@@ -363,7 +389,7 @@ fn recent_item_card(cx: &mut Context<RootView>, index: usize, item: &GalleryItem
         .debug_selector(move || format!("home-recent-item-{index}"))
         .role(Role::Button)
         .aria_label(title.clone())
-        .w(px(220.))
+        .w(px(card_w))
         .h(px(185.))
         .flex()
         .flex_col()
@@ -460,18 +486,6 @@ fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
         )
 }
 
-fn encoder_footer(view: &RootView) -> Div {
-    let label = if view.snapshot.daemon_connected {
-        format!("Motor conectado · {}", view.snapshot.encoder_label)
-    } else {
-        "Motor desconectado".to_string()
-    };
-    div()
-        .flex()
-        .justify_center()
-        .child(theme::pill_badge(label))
-}
-
 /// Rótulo do chip de atalho: trigger real do daemon quando bound; senão, o preferido.
 pub(crate) fn hotkey_label(snap: &UiSnapshot, bind_id: &str, requested: &str) -> String {
     let trigger = snap
@@ -493,8 +507,17 @@ pub(crate) fn hotkey_label(snap: &UiSnapshot, bind_id: &str, requested: &str) ->
 mod tests {
     use luna_stream_proto::{HOTKEY_SAVE_CLIP, HotkeyStatus};
 
-    use super::hotkey_label;
+    use super::{hotkey_label, recent_card_width};
     use crate::supervisor::UiSnapshot;
+
+    #[test]
+    fn recent_card_width_follows_slint_rule() {
+        // 3 cards visíveis: (w−94)/3, teto 220, piso 120.
+        assert!((recent_card_width(480.0) - 128.67).abs() < 0.01);
+        assert!((recent_card_width(720.0) - 208.67).abs() < 0.01);
+        assert_eq!(recent_card_width(900.0), 220.0);
+        assert_eq!(recent_card_width(400.0), 120.0);
+    }
 
     fn snap_with(bind: Option<HotkeyStatus>) -> UiSnapshot {
         let mut snap = UiSnapshot::default();

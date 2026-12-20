@@ -36,6 +36,10 @@ const ICONS: &[(&str, &str)] = &[
     ),
     ("gear", include_str!("../assets/lucide/gear.svg")),
     ("close", include_str!("../assets/lucide/close.svg")),
+    (
+        "fade-right",
+        include_str!("../assets/lucide/fade-right.svg"),
+    ),
 ];
 
 pub struct LucideAssets;
@@ -45,15 +49,19 @@ impl AssetSource for LucideAssets {
         let Some(rest) = path.strip_prefix("icons/") else {
             return Ok(None);
         };
-        let Some((name, color)) = rest.rsplit_once('@') else {
-            return Ok(None);
+        // `icons/{nome}@{#hex}` tinge; `icons/{nome}` vem cru (ex.: fade com cor própria).
+        let (name, color) = match rest.rsplit_once('@') {
+            Some((name, color)) => (name, Some(color)),
+            None => (rest, None),
         };
         let Some((_, svg)) = ICONS.iter().find(|(icon, _)| *icon == name) else {
             return Ok(None);
         };
-        Ok(Some(Cow::Owned(
-            svg.replace("currentColor", color).into_bytes(),
-        )))
+        let bytes = match color {
+            Some(color) => svg.replace("currentColor", color),
+            None => svg.to_string(),
+        };
+        Ok(Some(Cow::Owned(bytes.into_bytes())))
     }
 
     fn list(&self, _path: &str) -> Result<Vec<SharedString>> {

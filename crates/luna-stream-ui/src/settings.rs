@@ -546,10 +546,61 @@ fn hotkeys_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Di
 fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
     let appearance = prefs.overlay_appearance;
+    // Status do motor vive aqui (Geral); a home não mostra rodapé de conexão —
+    // desconexão chega à UI pelo banner overlay de erro do supervisor.
+    let encoder = view.snapshot.encoder_label.trim();
+    let (status_text, status_color) = if view.snapshot.daemon_connected {
+        (
+            if encoder.is_empty() {
+                "Conectado".to_string()
+            } else {
+                format!("Conectado · {encoder}")
+            },
+            theme::TEXT_MUTED,
+        )
+    } else {
+        ("Desconectado".to_string(), theme::ACCENT)
+    };
     div()
         .flex()
         .flex_col()
         .gap(px(12.))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Status do sistema"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::TEXT_MUTED)
+                                .child("Estado atual do motor de gravação."),
+                        ),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "settings-system-status".to_string())
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(status_color)
+                        .child(status_text),
+                ),
+        )
         .child(setting_row(
             "Limpar buffer após salvar clipe",
             "Reinicia a janela de gravação para não duplicar cenas.",
