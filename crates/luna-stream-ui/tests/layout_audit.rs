@@ -147,7 +147,6 @@ async fn critical_elements_stay_within_window_at_every_size(cx: &mut TestAppCont
             &[
                 "tab-home",
                 "tab-gallery",
-                "tab-settings",
                 "home-save-clip",
                 "home-record-status",
             ],
@@ -212,23 +211,8 @@ async fn critical_elements_stay_within_window_at_every_size(cx: &mut TestAppCont
             );
         }
 
-        // Aba Ajustes (conteúdo rola dentro de container — só o chrome importa).
-        window
-            .update(&mut vcx, |view, _, cx| {
-                view.active_tab = Tab::Settings;
-                cx.notify();
-            })
-            .unwrap();
-        vcx.run_until_parked();
-        check(
-            &window,
-            &mut vcx,
-            &format!("{label}/settings"),
-            &["tab-home", "tab-gallery", "tab-settings", "settings-gear"],
-            &mut violations,
-        );
-
-        // Popout aberto (card fixo 456×556 — suspeito em janelas menores).
+        // Dropdown de Ajustes aberto pela engrenagem (ancorado, deve caber
+        // em qualquer tamanho).
         click(&mut vcx, "settings-gear");
         check(
             &window,

@@ -1,5 +1,5 @@
-//! Ajustes: 5 seções roláveis na aba (Buffer, Vídeo, Áudio, Atalhos, Sistema &
-//! Sobre) + popout overlay com 4 painéis (Geral, Vídeo, Áudio, Atalhos).
+//! Ajustes: dropdown ancorado na engrenagem com abas internas (Geral, Vídeo,
+//! Áudio, Atalhos); "Sistema & Sobre" vive na aba Geral.
 //!
 //! Toda mudança em um controle monta o `UiPreferences` completo a partir de
 //! `snapshot.prefs` e emite `UpdatePreferences` — a ligação com a HUD overlay
@@ -16,7 +16,7 @@ use luna_stream_proto::{
     HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW, NoiseSuppression,
 };
 
-use crate::app::RootView;
+use crate::app::{PopoutTab, RootView};
 use crate::config::{
     AUDIO_DEVICE_DEFAULT, AUDIO_DEVICE_OFF, AudioCaptureProfile, ResolutionPreset, UiPreferences,
 };
@@ -26,38 +26,10 @@ use crate::widgets::{HotkeyCapture, Select, SelectOption, Stepper, Switch};
 
 const GITHUB_URL: &str = "https://github.com/guigumi/luna-stream";
 
-pub fn render_settings(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
-    div()
-        .id("settings-scroll")
-        .flex()
-        .flex_col()
-        .gap(px(16.))
-        .p(px(16.))
-        .flex_1()
-        .overflow_y_scroll()
-        .child(section_card(
-            Some("Buffer"),
-            buffer_rows(view, cx, "settings"),
-        ))
-        .child(section_card(
-            Some("Vídeo e Codificação"),
-            video_rows(view, cx, "settings"),
-        ))
-        .child(section_card(
-            Some("Captura de Áudio"),
-            audio_rows(view, cx, "settings"),
-        ))
-        .child(section_card(None, hotkeys_rows(view, cx, "settings")))
-        .child(section_card(
-            Some("Sistema & Sobre"),
-            system_rows(view, cx, "settings"),
-        ))
-        .into_any_element()
-}
-
-/// Overlay do popout: backdrop clicável + card central com os 4 painéis
-/// empilhados em área rolável (header fixo, sem footer).
-pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
+/// Dropdown de Ajustes: popover ancorado abaixo da engrenagem, com abas
+/// internas Geral/Vídeo/Áudio/Atalhos. Fecha com clique-fora, no X ou Escape.
+pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: f32) -> AnyElement {
+    let card_w = (window_width - 24.0).clamp(200.0, 400.0);
     let video_content = div()
         .flex()
         .flex_col()
@@ -69,10 +41,17 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
         .absolute()
         .size_full()
         .child(
+            // Backdrop só na área FORA do card: o gpui 0.3 não tem z-index e
+            // sobreposições plenas recebem o clique junto com o card por cima
+            // (clique dentro fecharia o dropdown — bug latente do popout antigo).
             div()
                 .id("settings-popout-backdrop")
+                .debug_selector(|| "settings-popout-backdrop".into())
                 .absolute()
-                .size_full()
+                .top(px(48.))
+                .bottom(px(0.))
+                .left(px(0.))
+                .right(px(12. + card_w))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.popout_open = false;
                     this.capturing_bind_id.clear();
@@ -83,20 +62,18 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
             div()
                 .absolute()
                 .debug_selector(|| "settings-popout-card".into())
-                .top(px(12.))
-                .left(px(12.))
+                .top(px(56.))
                 .right(px(12.))
                 .bottom(px(12.))
-                // Encolhe até caber na janela; em janelas grandes mantém o
-                // tamanho do card original 456×556.
-                .max_w(px(456.))
-                .max_h(px(556.))
+                // Dropdown ancorado sob a engrenagem; encolhe até a borda
+                // esquerda da janela em janelas estreitas.
+                .w(px(card_w))
                 .flex()
                 .flex_col()
                 .bg(theme::SURFACE)
                 .border_1()
                 .border_color(theme::BORDER)
-                .rounded(px(2.))
+                .rounded(px(6.))
                 .overflow_hidden()
                 .child(
                     div()
@@ -105,7 +82,7 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
                         .items_center()
                         .justify_between()
                         .px(px(16.))
-                        .h(px(48.))
+                        .h(px(44.))
                         .bg(theme::SURFACE_ELEVATED)
                         .border_b_1()
                         .border_color(theme::BORDER)
@@ -121,15 +98,12 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
                                 .debug_selector(|| "settings-popout-close".to_string())
                                 .role(Role::Button)
                                 .aria_label("Fechar configurações")
-                                .size(px(32.))
+                                .size(px(28.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .rounded(px(6.))
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme::TEXT_SECONDARY)
-                                .child("X")
+                                .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.popout_open = false;
                                     this.capturing_bind_id.clear();
@@ -137,67 +111,118 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>) -> AnyElement 
                                 })),
                         ),
                 )
+                .child(popout_tab_bar(view.popout_tab, cx))
                 .child(
                     div()
                         .id("settings-popout-scroll")
                         .flex_1()
                         .overflow_y_scroll()
                         .p(px(12.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(12.))
-                        .child(popout_panel(
-                            "settings-panel-geral",
-                            "Geral",
-                            system_rows(view, cx, "popout"),
-                        ))
-                        .child(popout_panel("settings-panel-video", "Vídeo", video_content))
-                        .child(popout_panel(
-                            "settings-panel-audio",
-                            "Áudio",
-                            audio_rows(view, cx, "popout"),
-                        ))
-                        .child(popout_panel(
-                            "settings-panel-hotkeys",
-                            "Atalhos",
-                            hotkeys_rows(view, cx, "popout"),
-                        )),
+                        .child(match view.popout_tab {
+                            PopoutTab::Geral => popout_panel(
+                                "settings-panel-geral",
+                                system_rows(view, cx, "popout"),
+                            ),
+                            PopoutTab::Video => popout_panel("settings-panel-video", video_content),
+                            PopoutTab::Audio => {
+                                popout_panel("settings-panel-audio", audio_rows(view, cx, "popout"))
+                            }
+                            PopoutTab::Atalhos => popout_panel(
+                                "settings-panel-hotkeys",
+                                hotkeys_rows(view, cx, "popout"),
+                            ),
+                        }),
                 ),
         )
         .into_any_element()
 }
 
-fn section_card(title: Option<&'static str>, content: Div) -> Div {
-    let mut card = div().flex().flex_col().gap(px(16.)).p(px(16.));
-    if let Some(title) = title {
-        card = card.child(
-            div()
-                .text_size(px(14.))
-                .font_weight(FontWeight::BOLD)
-                .child(title),
-        );
-    }
-    theme::luna_card(card.child(content))
-}
-
-fn popout_panel(selector: &'static str, title: &'static str, content: Div) -> Div {
+fn popout_panel(selector: &'static str, content: Div) -> Div {
     div()
         .debug_selector(move || selector.to_string())
         .flex()
         .flex_col()
-        .gap(px(10.))
-        .p(px(12.))
-        .bg(theme::SURFACE_ELEVATED)
-        .border_1()
-        .border_color(theme::BORDER)
-        .rounded(px(2.))
-        .child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::BOLD)
-                .child(title),
-        )
+        .gap(px(12.))
         .child(content)
+}
+
+fn popout_tab_bar(active: PopoutTab, cx: &mut Context<RootView>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(4.))
+        .px(px(12.))
+        .py(px(8.))
+        .border_b_1()
+        .border_color(theme::BORDER)
+        .child(popout_tab_button(
+            cx,
+            PopoutTab::Geral,
+            "geral",
+            "Geral",
+            active == PopoutTab::Geral,
+        ))
+        .child(popout_tab_button(
+            cx,
+            PopoutTab::Video,
+            "video",
+            "Vídeo",
+            active == PopoutTab::Video,
+        ))
+        .child(popout_tab_button(
+            cx,
+            PopoutTab::Audio,
+            "audio",
+            "Áudio",
+            active == PopoutTab::Audio,
+        ))
+        .child(popout_tab_button(
+            cx,
+            PopoutTab::Atalhos,
+            "atalhos",
+            "Atalhos",
+            active == PopoutTab::Atalhos,
+        ))
+}
+
+fn popout_tab_button(
+    cx: &mut Context<RootView>,
+    tab: PopoutTab,
+    suffix: &'static str,
+    label: &'static str,
+    active: bool,
+) -> impl IntoElement {
+    div()
+        .id(ElementId::Name(SharedString::from(format!(
+            "popout-tab-{suffix}"
+        ))))
+        .debug_selector(move || format!("popout-tab-{suffix}"))
+        .role(Role::Tab)
+        .aria_label(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.popout_tab = tab;
+            cx.notify();
+        }))
+        .px(px(10.))
+        .py(px(5.))
+        .rounded(px(4.))
+        .text_size(px(12.))
+        .font_weight(if active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .bg(if active {
+            theme::ACTIVE_MUTED
+        } else {
+            theme::SURFACE
+        })
+        .text_color(if active {
+            theme::ACTIVE
+        } else {
+            theme::TEXT_SECONDARY
+        })
+        .child(label)
 }
 
 fn setting_row(title: &'static str, description: &'static str, control: impl IntoElement) -> Div {

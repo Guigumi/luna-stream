@@ -1,6 +1,6 @@
 use gpui::{Point, Size, TestAppContext, VisualTestContext, prelude::*, px};
 use luna_stream_proto::AudioDeviceEntry;
-use luna_stream_ui::app::{RootView, Tab};
+use luna_stream_ui::app::RootView;
 use luna_stream_ui::supervisor::{UiCommand, UiSnapshot};
 use tokio::sync::mpsc;
 
@@ -22,26 +22,39 @@ async fn open_root(
     (window, cmd_rx)
 }
 
-/// Abre a raiz na aba Ajustes com janela alta o bastante para todas as seções
-/// ficarem visíveis sem rolagem (cliques exigem hit test real).
-async fn open_settings(
+/// Abre o dropdown de Ajustes pela engrenagem com janela alta o bastante para
+/// todo o conteúdo ficar visível sem rolagem (cliques exigem hit test real).
+async fn open_popout(
     cx: &mut TestAppContext,
 ) -> (
     gpui::WindowHandle<RootView>,
     mpsc::UnboundedReceiver<UiCommand>,
     VisualTestContext,
 ) {
-    let (window, cmd_rx) = open_root(cx).await;
+    let (window, mut cmd_rx) = open_root(cx).await;
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.simulate_window_resize(*window, Size::new(px(480.), px(3000.)));
-    window
-        .update(&mut vcx, |view, _, cx| {
-            view.active_tab = Tab::Settings;
-            cx.notify();
-        })
-        .unwrap();
     vcx.run_until_parked();
+    click(&mut vcx, "settings-gear");
+    vcx.run_until_parked();
+    // Abrir o dropdown emite RefreshAudioDevices; consome para os testes
+    // enxergarem só os comandos dos controles.
+    let _ = cmd_rx.try_recv();
     (window, cmd_rx, vcx)
+}
+
+/// Troca a aba interna do dropdown (geral|video|audio|atalhos).
+fn switch_tab(vcx: &mut VisualTestContext, suffix: &'static str) {
+    click(
+        vcx,
+        match suffix {
+            "geral" => "popout-tab-geral",
+            "video" => "popout-tab-video",
+            "audio" => "popout-tab-audio",
+            _ => "popout-tab-atalhos",
+        },
+    );
+    vcx.run_until_parked();
 }
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
@@ -82,13 +95,13 @@ fn apply(window: &gpui::WindowHandle<RootView>, vcx: &mut VisualTestContext, sna
     vcx.run_until_parked();
 }
 
-// 1. Toggle de switch emite UpdatePreferences com o valor trocado.
+// 1. Toggle de switch emite UpdatePreferences com o valor trocado (aba Geral).
 #[gpui::test]
 async fn switch_toggle_emits_update_preferences_with_flipped_value(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
-    assert!(vcx.debug_bounds("settings-clear-after-save").is_some());
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    assert!(vcx.debug_bounds("popout-clear-after-save").is_some());
 
-    click(&mut vcx, "settings-clear-after-save");
+    click(&mut vcx, "popout-clear-after-save");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => assert!(prefs.clear_after_save),
         other => panic!("comando inesperado: {other:?}"),
@@ -106,45 +119,45 @@ async fn switch_toggle_emits_update_preferences_with_flipped_value(cx: &mut Test
             ..Default::default()
         },
     );
-    click(&mut vcx, "settings-clear-after-save");
+    click(&mut vcx, "popout-clear-after-save");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => assert!(!prefs.clear_after_save),
         other => panic!("comando inesperado: {other:?}"),
     }
 }
 
-// 2. Seleção de dispositivo de áudio emite preferência com o device escolhido.
-//    Porta do `audio_device_selectors_populate_labels_and_mic_off_option` removido
-//    na Task 4: rótulos reais, opção "Desativar microfone" e índice restaurado.
+// 2. Seleção de dispositivo de áudio emite preferência com o device escolhido
+//    (aba Áudio). Porta do antigo `audio_device_selectors_populate_labels_and_mic_off_option`.
 #[gpui::test]
 async fn audio_device_select_emits_chosen_device(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
     apply(&window, &mut vcx, audio_snapshot());
+    switch_tab(&mut vcx, "audio");
 
     // Mic: Padrão + 2 dispositivos + Desativar.
-    click(&mut vcx, "settings-mic-device");
-    assert!(vcx.debug_bounds("settings-mic-device-opt-0").is_some());
-    assert!(vcx.debug_bounds("settings-mic-device-opt-1").is_some());
-    assert!(vcx.debug_bounds("settings-mic-device-opt-2").is_some());
-    assert!(vcx.debug_bounds("settings-mic-device-opt-3").is_some());
+    click(&mut vcx, "popout-mic-device");
+    assert!(vcx.debug_bounds("popout-mic-device-opt-0").is_some());
+    assert!(vcx.debug_bounds("popout-mic-device-opt-1").is_some());
+    assert!(vcx.debug_bounds("popout-mic-device-opt-2").is_some());
+    assert!(vcx.debug_bounds("popout-mic-device-opt-3").is_some());
 
-    click(&mut vcx, "settings-mic-device-opt-2");
+    click(&mut vcx, "popout-mic-device-opt-2");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => assert_eq!(prefs.mic_device, "mic-b"),
         other => panic!("comando inesperado: {other:?}"),
     }
 
     // Selecionar fecha a lista; reabrir para escolher "Desativar microfone".
-    click(&mut vcx, "settings-mic-device");
-    click(&mut vcx, "settings-mic-device-opt-3");
+    click(&mut vcx, "popout-mic-device");
+    click(&mut vcx, "popout-mic-device-opt-3");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => assert_eq!(prefs.mic_device, "off"),
         other => panic!("comando inesperado: {other:?}"),
     }
 
     // Saída: rótulo do dispositivo presente e seleção envia o id.
-    click(&mut vcx, "settings-output-device");
-    click(&mut vcx, "settings-output-device-opt-1");
+    click(&mut vcx, "popout-output-device");
+    click(&mut vcx, "popout-output-device-opt-1");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => assert_eq!(prefs.output_device, "out-1"),
         other => panic!("comando inesperado: {other:?}"),
@@ -152,12 +165,13 @@ async fn audio_device_select_emits_chosen_device(cx: &mut TestAppContext) {
 }
 
 // 3. Captura: tecla capturada emite CaptureHotkey{bind_id, trigger} e limpa
-//    capturing_bind_id.
+//    capturing_bind_id (aba Atalhos).
 #[gpui::test]
 async fn captured_key_emits_capture_hotkey_and_clears(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "atalhos");
 
-    click(&mut vcx, "settings-hotkey-alter-save_clip");
+    click(&mut vcx, "popout-hotkey-alter-save_clip");
     window
         .read_with(&vcx, |view, _| {
             assert_eq!(view.capturing_bind_id, "save_clip")
@@ -177,11 +191,12 @@ async fn captured_key_emits_capture_hotkey_and_clears(cx: &mut TestAppContext) {
         .unwrap();
 }
 
-// 4. Escape limpa a captura sem emitir comando.
+// 4. Escape limpa a captura sem emitir comando (captura tem precedência).
 #[gpui::test]
 async fn escape_clears_capture_without_command(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
-    click(&mut vcx, "settings-hotkey-alter-toggle_capture");
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "atalhos");
+    click(&mut vcx, "popout-hotkey-alter-toggle_capture");
     window
         .read_with(&vcx, |view, _| {
             assert_eq!(view.capturing_bind_id, "toggle_capture")
@@ -191,15 +206,20 @@ async fn escape_clears_capture_without_command(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("escape");
     assert!(cmd_rx.try_recv().is_err());
     window
-        .read_with(&vcx, |view, _| assert!(view.capturing_bind_id.is_empty()))
+        .read_with(&vcx, |view, _| {
+            assert!(view.capturing_bind_id.is_empty());
+            // Sem captura pendente, Escape não fecha o dropdown no mesmo evento.
+            assert!(view.popout_open);
+        })
         .unwrap();
 }
 
 // 5. Modificador sozinho não emite nada e mantém a captura aberta.
 #[gpui::test]
 async fn modifier_only_keeps_capture_and_emits_nothing(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
-    click(&mut vcx, "settings-hotkey-alter-toggle_record");
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "atalhos");
+    click(&mut vcx, "popout-hotkey-alter-toggle_record");
     window
         .read_with(&vcx, |view, _| {
             assert_eq!(view.capturing_bind_id, "toggle_record")
@@ -215,15 +235,16 @@ async fn modifier_only_keeps_capture_and_emits_nothing(cx: &mut TestAppContext) 
         .unwrap();
 }
 
-// 6. Popout abre com a engrenagem (refresh de dispositivos), mostra os 4 painéis
-//    e fecha pelo botão. Porta do `open_settings_popout_and_refreshes_audio_devices`.
+// 6. Dropdown abre com a engrenagem (refresh de dispositivos), mostra a aba
+//    Geral por padrão, troca de painel pelas abas internas e fecha pelo X.
 #[gpui::test]
-async fn popout_opens_with_gear_and_shows_four_panels(cx: &mut TestAppContext) {
+async fn popout_opens_with_gear_tabs_and_closes(cx: &mut TestAppContext) {
     let (window, mut cmd_rx) = open_root(cx).await;
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.run_until_parked();
 
     click(&mut vcx, "settings-gear");
+    vcx.run_until_parked();
     assert!(matches!(
         cmd_rx.try_recv(),
         Ok(UiCommand::RefreshAudioDevices)
@@ -232,20 +253,24 @@ async fn popout_opens_with_gear_and_shows_four_panels(cx: &mut TestAppContext) {
         .read_with(&vcx, |view, _| assert!(view.popout_open))
         .unwrap();
 
-    for panel in [
-        "settings-panel-geral",
-        "settings-panel-video",
-        "settings-panel-audio",
-        "settings-panel-hotkeys",
+    // Geral visível por padrão; as outras abas trocam o painel.
+    assert!(vcx.debug_bounds("settings-panel-geral").is_some());
+    assert!(vcx.debug_bounds("settings-panel-video").is_none());
+    for (tab, panel) in [
+        ("popout-tab-video", "settings-panel-video"),
+        ("popout-tab-audio", "settings-panel-audio"),
+        ("popout-tab-atalhos", "settings-panel-hotkeys"),
+        ("popout-tab-geral", "settings-panel-geral"),
     ] {
+        click(&mut vcx, tab);
+        vcx.run_until_parked();
+        assert!(vcx.debug_bounds(panel).is_some(), "aba {tab} sem {panel}");
         assert!(
-            vcx.debug_bounds(panel).is_some(),
-            "painel '{panel}' não renderizado no popout"
+            vcx.debug_bounds("settings-panel-geral").is_some() == (panel == "settings-panel-geral")
         );
     }
 
-    // Captura de atalho iniciada via "Alterar" não pode sobreviver ao
-    // fechamento do popout (o painel Atalhos fica abaixo da rolagem).
+    // Captura iniciada não sobrevive ao fechamento do dropdown.
     window
         .update(&mut vcx, |view, _, _| {
             view.capturing_bind_id = "save_clip".to_string();
@@ -266,21 +291,23 @@ async fn popout_opens_with_gear_and_shows_four_panels(cx: &mut TestAppContext) {
     assert!(cmd_rx.try_recv().is_err());
 }
 
-// 7. "Restaurar Padrões" emite ResetDefaultHotkeys.
+// 7. "Restaurar Padrões" emite ResetDefaultHotkeys (aba Atalhos).
 #[gpui::test]
 async fn reset_hotkeys_button_emits_command(cx: &mut TestAppContext) {
-    let (_window, mut cmd_rx, mut vcx) = open_settings(cx).await;
-    click(&mut vcx, "settings-reset-hotkeys");
+    let (_window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "atalhos");
+    click(&mut vcx, "popout-reset-hotkeys");
     assert!(matches!(
         cmd_rx.try_recv(),
         Ok(UiCommand::ResetDefaultHotkeys)
     ));
 }
 
-// 8. Stepper respeita os limites das capacidades do daemon.
+// 8. Stepper respeita os limites das capacidades do daemon (aba Vídeo).
 #[gpui::test]
 async fn stepper_clamps_to_caps(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_settings(cx).await;
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "video");
     apply(
         &window,
         &mut vcx,
@@ -298,7 +325,7 @@ async fn stepper_clamps_to_caps(cx: &mut TestAppContext) {
     );
 
     // 58 + 5 > 60 → trava em 60.
-    click(&mut vcx, "settings-replay-duration-inc");
+    click(&mut vcx, "popout-replay-duration-inc");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => {
             assert_eq!(prefs.replay_duration_secs, 60)
@@ -322,11 +349,48 @@ async fn stepper_clamps_to_caps(cx: &mut TestAppContext) {
             ..Default::default()
         },
     );
-    click(&mut vcx, "settings-replay-duration-dec");
+    click(&mut vcx, "popout-replay-duration-dec");
     match cmd_rx.try_recv() {
         Ok(UiCommand::UpdatePreferences(prefs)) => {
             assert_eq!(prefs.replay_duration_secs, 5)
         }
         other => panic!("comando inesperado: {other:?}"),
     }
+}
+
+// 9. Escape fecha o dropdown quando não há captura em curso.
+#[gpui::test]
+async fn escape_closes_popout_without_capture(cx: &mut TestAppContext) {
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    let _ = cmd_rx.try_recv(); // consome o RefreshAudioDevices do clique na engrenagem
+    vcx.simulate_keystrokes("escape");
+    window
+        .read_with(&vcx, |view, _| assert!(!view.popout_open))
+        .unwrap();
+}
+
+// 10. Clique fora do card (backdrop à esquerda) fecha o dropdown sem afetar
+//     os controles internos (o gpui 0.3 não tem z-index; o backdrop cobre só
+//     a área externa ao card para não capturar cliques internos).
+#[gpui::test]
+async fn backdrop_click_closes_popout(cx: &mut TestAppContext) {
+    let (window, _cmd_rx) = open_root(cx).await;
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    vcx.simulate_window_resize(*window, Size::new(px(480.), px(3000.)));
+    vcx.run_until_parked();
+    click(&mut vcx, "settings-gear");
+    vcx.run_until_parked();
+    assert!(vcx.debug_bounds("settings-popout-backdrop").is_some());
+
+    // Um controle interno do card continua clicável sem fechar o dropdown.
+    click(&mut vcx, "popout-clear-after-save");
+    window
+        .read_with(&vcx, |view, _| assert!(view.popout_open))
+        .unwrap();
+
+    // Clique no backdrop (área à esquerda do card) fecha.
+    click(&mut vcx, "settings-popout-backdrop");
+    window
+        .read_with(&vcx, |view, _| assert!(!view.popout_open))
+        .unwrap();
 }
