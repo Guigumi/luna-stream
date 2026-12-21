@@ -67,7 +67,6 @@ pub enum UiCommand {
     OpenClipsDir,
     RefreshClips,
     DeleteClip(PathBuf),
-    UndoDeleteClip,
 }
 
 /// Limite de itens recentes exibidos na aba Home.
@@ -114,7 +113,6 @@ pub struct UiSnapshot {
     pub restart_hint: String,
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
-    pub undo_banner_visible: bool,
     pub prefs: UiPreferences,
 
     // v2
@@ -262,7 +260,7 @@ pub async fn run_supervisor(
         restart_hint: String::new(),
         error_banner: String::new(),
         hotkey_conflict_bind_id: String::new(),
-        undo_banner_visible: false,
+
         prefs: prefs.clone(),
         caps: SystemCapabilitiesResult::default(),
         audio_inputs: Vec::new(),
@@ -504,18 +502,19 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
-                        let session_active = snapshot.recording || snapshot.replay_active;
-                        if session_active && prefs.requires_session_restart(&new_prefs) {
-                            // Bloqueia: configs que exigem nova sessão não mudam durante captura
-                            snapshot.error_banner = "Pare a gravação ou o replay antes de alterar estas configurações.".to_string();
+                        // Gravação bloqueia configs de sessão; no replay a mudança
+                        // é aplicada e o hint avisa que o buffer vigente não muda.
+                        let requires_restart = prefs.requires_session_restart(&new_prefs);
+                        if snapshot.recording && requires_restart {
+                            snapshot.error_banner = "Pare a gravação antes de alterar estas configurações.".to_string();
                             (callbacks.on_snapshot)(snapshot.clone());
                             continue;
                         }
-                        if snapshot.replay_active && prefs.requires_session_restart(&new_prefs) {
-                            snapshot.restart_hint = "Reinicie o Replay para aplicar na sessão atual".to_string();
+                        snapshot.restart_hint = if snapshot.replay_active && requires_restart {
+                            "Reinicie o Replay para aplicar na sessão atual".to_string()
                         } else {
-                            snapshot.restart_hint.clear();
-                        }
+                            String::new()
+                        };
                         // Preserva os atalhos vigentes para não sobrescrever customizações feitas via CaptureHotkey
                         new_prefs.replay_hotkey = prefs.replay_hotkey.clone();
                         new_prefs.record_hotkey = prefs.record_hotkey.clone();
@@ -528,8 +527,9 @@ pub async fn run_supervisor(
                         snapshot.prefs = prefs.clone();
                         snapshot.profile_summary_label = format_profile_summary(&prefs);
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            apply_hotkeys_result(&mut snapshot, res);
+                        match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                            Ok(res) => apply_hotkeys_result(&mut snapshot, res),
+                            Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
                         }
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -571,8 +571,9 @@ pub async fn run_supervisor(
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            apply_hotkeys_result(&mut snapshot, res);
+                        match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                            Ok(res) => apply_hotkeys_result(&mut snapshot, res),
+                            Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
                         }
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -621,19 +622,25 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::ConfirmDeleteMedia(path) => {
-                        if let Ok(deleted) = gallery_mgr.confirm_delete(&path)
-                            && deleted
-                        {
-                            snapshot.confirming_delete_path.clear();
-                            snapshot.gallery_items = gallery_mgr.visible_items();
-                            snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
+                        match gallery_mgr.confirm_delete(&path) {
+                            Ok(true) => {
+                                snapshot.gallery_items = gallery_mgr.visible_items();
+                                snapshot.recent_items =
+                                    gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
+                                snapshot.facets = gallery_mgr.facets();
+                            }
+                            // Falha ao apagar: sai da confirmação e explica o
+                            // motivo, senão o item fica travado em "Excluir?".
+                            Err(e) => {
+                                snapshot.error_banner =
+                                    format!("Não foi possível excluir o arquivo: {e}");
+                            }
+                            Ok(false) => {}
                         }
+                        snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::UndoDeleteClip => {
-                        // Não utilizado no modo confirmação dupla inline
-                    }
+
                     UiCommand::OpenMedia(path) | UiCommand::OpenClip(path) => {
                         #[cfg(unix)]
                         {
@@ -731,8 +738,9 @@ pub async fn run_supervisor(
                             }
 
                             let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                            if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                                apply_hotkeys_result(&mut snapshot, res);
+                            match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
+                                Ok(res) => apply_hotkeys_result(&mut snapshot, res),
+                                Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
                             }
                         }
                         Err(ClientError::NotRunning) => {
