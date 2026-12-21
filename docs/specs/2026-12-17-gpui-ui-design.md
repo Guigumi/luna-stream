@@ -70,8 +70,8 @@ RootView (Render)
 │   ├── HomeView — LunaCard ×2 (Replay, Gravação) + ações + chips de atalho;
 │   │             recentes com fade à direita (status do motor fica em Ajustes → Geral)
 │   ├── GalleryView — barra de filtros (chips tipo/formato + menu de data) +
-│   │                lista de clipes + estado vazio + banner "Desfazer";
-│   │                atualiza ao abrir a aba e ao salvar clipe (sem botão "Atualizar")
+│   │                lista de clipes + estado vazio; atualiza ao abrir a aba e
+│   │                ao salvar clipe (sem botão "Atualizar")
 │   └── (Ajustes não é mais aba — vive no dropdown)
 ├── SettingsPopout — dropdown absoluto ancorado na engrenagem, com abas
 │                   internas (Geral, Vídeo, Áudio, Atalhos) e backdrop `occlude`
@@ -79,7 +79,7 @@ RootView (Render)
 └── ErrorBanner — condicional
 ```
 
-Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs/2026-11-08-slint-ui-v2-design.md` como referência de comportamento): calendário com seleção única por data, menu de filtros com "Limpar", banner de desfazer, ajustes com popout. Sem toasts: o design v1 fixa "canal único de feedback, sem modal nem toast concorrente" (confirmação de save fica no subtexto do card).
+Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs/2026-11-08-slint-ui-v2-design.md` como referência de comportamento): calendário com seleção de período, menu de filtros com "Limpar", exclusão com dupla confirmação, ajustes em popout. Sem toasts: o design v1 fixa "canal único de feedback, sem modal nem toast concorrente" (confirmação de save fica no subtexto do card). O "Desfazer" de exclusão do design v1 não foi portado — a exclusão já exige dupla confirmação e o arquivo sai do disco de vez.
 
 > Revisão visual 2026-12-20/21: Ajustes saiu da tab bar (virou dropdown da engrenagem com abas internas), rodapé encoder saiu da home (status em Ajustes → Geral), galeria perdeu o botão "Atualizar" (auto-refresh), recentes ganharam largura responsiva + fade, janela abre centrada.
 
@@ -87,8 +87,8 @@ Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs
 
 - Módulo `theme.rs` substitui `theme.slint`: paleta Luna Obsidian (accent `#99C2F9`, fundo `#141414`, neutros) + funções para os visuais **sem estado** (LunaCard, PillBadge, FlatButton, IconButton, chips, Icon) retornando `impl IntoElement`.
 - Controles **com estado** (switch, FlatSelect, calendário, NumericStepper, captura de hotkey): structs `Render` pequenos com entity state, ou `use_state` nos casos simples. Captura de hotkey (escuta de teclado) vira um `Render` dedicado.
-- Ícones: manter os SVGs Lucide existentes em `assets/` (regra global do repo).
-- Acessibilidade via **AccessKit**: `role()` + `aria_label()` + `tab_stop()` nos controles (o ADR-0003 exigia acessibilidade; GPUI cobre nativamente).
+- Ícones: SVGs Lucide em `assets/lucide/`, embutidos por `src/icons.rs` (AssetSource em memória) com tint por substituição de `currentColor` — o resvg do gpui 0.3 não resolve `currentColor` (regra global do repo: Lucide, nunca ícone próprio).
+- Acessibilidade via **AccessKit**: `role()` + `aria_label()` + `aria_selected()`/`aria_expanded()` nos controles (o ADR-0003 exigia acessibilidade; GPUI cobre nativamente).
 
 ### 2.5 Fluxo de estado (contrato inalterado)
 
@@ -102,14 +102,14 @@ Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs
 ### 2.6 Estrutura de arquivos do crate
 
 - `crates/luna-stream-ui/ui/*.slint` + `build.rs`: removidos.
-- Novos em `crates/luna-stream-ui/src/`: `app.rs` (RootView + abas + overlays), `home.rs`, `gallery_view.rs`, `settings.rs`, `theme.rs`, `widgets.rs` (componentes com estado), `ui_ipc.rs` (tipos de mensagem NDJSON + manager no host + loop stdio no filho). `lib.rs` perde `slint::include_modules!()` e a cola Slint; mantém os módulos de lógica.
+- Novos em `crates/luna-stream-ui/src/`: `app.rs` (RootView + abas + overlays), `home.rs`, `gallery_view.rs`, `settings.rs`, `theme.rs`, `widgets.rs` (componentes com estado), `icons.rs` (AssetSource dos SVGs Lucide), `ui_ipc.rs` (tipos de mensagem NDJSON + manager no host + loop stdio no filho). `lib.rs` perde `slint::include_modules!()` e a cola Slint; mantém os módulos de lógica.
 - `main.rs` (host): mesmo esqueleto (clap, tokio, single-instance, supervisor, tray) com o manager do processo UI no lugar da inicialização Slint.
 - `ui.rs` (novo binário `luna-stream-ui`, registrado no `Cargo.toml` do crate): loop stdio + app GPUI.
 
 ## 3. Testes
 
-- **Sobrevivem intactos** (lógica toolkit-free): `tests/config.rs`, `tests/supervisor_ipc.rs`, `tests/tray.rs`, `tests/single_instance.rs`, `tests/keybind.rs`, `tests/gallery.rs` (se algum teste montar UI Slint, adaptar ao mínimo).
-- **Portados para `#[gpui::test]`**: `tests/ui_headless.rs` (967 linhas) e `tests/calendar_popup.rs` (245 linhas):
+- **Sobrevivem intactos** (lógica toolkit-free): `tests/supervisor_ipc.rs`, `tests/tray.rs`, `tests/single_instance.rs`, `tests/keybind.rs`, `tests/gallery.rs`.
+- **Portados para `#[gpui::test]`**: `tests/ui_headless.rs` (967 linhas, removido no cutover) e `tests/calendar_popup.rs` (245 linhas):
   - estado/lógica de views → `TestAppContext`;
   - comportamento de janela (trocar de aba, menu de filtros, calendário, callbacks) → `VisualTestContext` + `simulate_click`/`simulate_keystrokes`;
   - tudo headless (verificado sem display na Fase 0).

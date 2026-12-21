@@ -1,5 +1,4 @@
-//! Aba Home: cards de Replay/Gravação, ações, rodapé do encoder e capturas
-//! recentes.
+//! Aba Home: cards de Replay/Gravação, ações e capturas recentes.
 
 use gpui::prelude::*;
 use gpui::{
@@ -24,7 +23,7 @@ pub fn render_home(view: &RootView, cx: &mut Context<RootView>, window_width: f3
         .gap(px(16.))
         .p(px(16.))
         .flex_1()
-        // Conteúdo rola em janelas baixas (cards de status + recentes + rodapé).
+        // Conteúdo rola em janelas baixas (cards de status + recentes).
         .id("home-content-scroll")
         .overflow_y_scroll()
         .child(status_cards(view, cx))

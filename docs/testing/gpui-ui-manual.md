@@ -113,7 +113,7 @@ Com a janela **aberta**, o footprint sobe (esperado ~80 MB + 6 fds `/dev/dri` no
 Itens reais apontados nos reviews das Tasks 6–7 — validação headless não cobre visual em janela real (480×580):
 
 - [ ] **Menu de filtros da galeria:** sobreposto à lista, **com o calendário aberto**, não estoura a viewport 480×580 nem fica inacessível (Task 6).
-- [ ] **Card do popout de ajustes (456×556):** cabe inteiro na janela real 480×580, com header e botão de fechar visíveis (Task 7).
+- [ ] **Card do dropdown de ajustes:** cabe inteiro na janela real 480×580 (largura clampada em 200–400), com header e botão de fechar visíveis (Task 7).
 - [ ] **Captura de hotkey em janela real:** o observer de keystrokes do `RootView` recebe teclas de verdade (o caminho headless não prova entrega de keystrokes fora de teste) (Task 7).
 - [ ] **Labels longos de dispositivo de áudio:** os selects de saída/microfone clipam limpo (`overflow_hidden`) sem expandir a linha além da janela (Task 7).
 - [ ] **Abas internas do dropdown:** Geral/Vídeo/Áudio/Atalhos alternam o painel rolável com separação visual clara (revisão 2026-12-21).

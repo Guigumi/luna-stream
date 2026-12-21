@@ -1,8 +1,11 @@
 # Plano de implementação: troca da UI nativa de Slint para GPUI
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Registro histórico:** entregue na v0.7.0 (2026-12-21). As caixas abaixo são o
+> escopo original do plano, não o estado atual — a entrega está registrada no
+> [ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md) e no
+> [guia manual](../testing/gpui-ui-manual.md).
 
-**Goal:** Substituir todo o toolkit da UI nativa (`luna-stream-ui`) de Slint para GPUI 0.3, com paridade funcional completa e modo dorme de zero-GPU via respawn in-process.
+**Goal:** Substituir todo o toolkit da UI nativa (`luna-stream-ui`) de Slint para GPUI 0.3, com paridade funcional completa e modo dorme de zero-GPU.
 
 **Architecture:** Host + filho UI (o gate de 2026-12-17 reprovou o respawn in-process: ~69 MB retidos pelo allocator após a primeira janela — ver spec §2.2). O host (`luna-stream`: tray + supervisor + tokio, sem GPUI) spawn o filho (`luna-stream-ui`: app GPUI) quando precisa mostrar; fechar a janela mata o filho (GPU e RAM devolvidas 100%); IPC NDJSON em stdin/stdout leva `UiSnapshot`/`UiCommand`, contratos inalterados.
 
@@ -16,7 +19,7 @@
 - **Intactos (não editar):** `config.rs`, `tray.rs`, `single_instance.rs`, `keybind.rs`, `overlay.rs`, binário `luna-stream-overlay`, crates daemon/ctl/proto. **Exceção mínima:** `supervisor.rs`/`gallery.rs` aceitam apenas derives `Serialize`/`Deserialize` additionais em `UiSnapshot`/`UiCommand` e tipos de payload (o IPC exige serialização; nenhuma mudança de comportamento). **Exceção 2 (ruling T4):** a variante aditiva `UiCommand::UiError(String)` + handler correspondente no supervisor é permitida — o IPC exige um caminho de erro de spawn que nenhum variante existente carrega; nenhuma variante existente muda de comportamento.
 - Contrato `UiSnapshot`/`UiCommand` é imutável — a UI nova consome/produz exatamente os mesmos tipos.
 - Invariantes visuais do tema (herdadas de `ui/theme.slint`): paleta flat sólida Luna Obsidian (accent `#99C2F9`, fundo `#141414`), zero degradês, zero animações pulsantes, zero emojis; strings da UI em pt-BR.
-- Ícones: shapes desenhados em código (como o `Icon` atual) ou SVGs Lucide já em `crates/luna-stream-ui/assets/`; não desenhar ícones próprios.
+- Ícones: SVGs Lucide em `crates/luna-stream-ui/assets/lucide/`, embutidos via `include_str!`; não desenhar ícones próprios.
 - Acessibilidade: `role()` + `aria_label()` nos controles interativos. Em gpui 0.3 isso só existe em `Stateful<E>` (exige `.id()`) — os builders de `theme.rs` retornam `Div` puro e não aplicam aria; os **call sites** (views, Tasks 4–7) aplicam `.id()` + `.role()` + `.aria_label()` junto do `.on_click()`.
 - Máquina de dev é low-end: **nunca** rodar `cargo test` completo; sempre `cargo check`/`cargo build` e testes escopados (`cargo test -p luna-stream-ui --test <alvo>`).
 - Builds fora do repo usam `CARGO_TARGET_DIR` em disco (o tmpfs da máquina de dev é pequeno).

@@ -11,8 +11,8 @@ Instale os pré-requisitos listados em [docs/dev-setup.md](docs/dev-setup.md), d
 ### 1. Aplicativo Desktop Nativo (GPUI + System Tray)
 
 ```bash
-# A HUD usa um binário separado; compile-o antes de rodar a UI
-cargo build -p luna-stream-overlay
+# A HUD e o filho da UI são binários separados; compile-os antes de rodar o app
+cargo build -p luna-stream-overlay -p luna-stream-ui
 
 # Compilar e iniciar o app nativo (sobe o daemon automaticamente se necessário)
 cargo run --bin luna-stream
@@ -21,9 +21,9 @@ cargo run --bin luna-stream
 cargo run --bin luna-stream -- --minimized
 ```
 
-- **Home:** Controle visual do Replay Instantâneo (`Alt+F5` padrão) e Gravação Manual (`Alt+F6` padrão), status em tempo real e carrossel das últimas 3 capturas.
-- **Galeria:** Visão unificada de clipes e gravações completas com miniaturas geradas sob demanda, filtros (Tipo, Formato, Ano, Mês, Dia), ordenação e confirmação dupla na exclusão.
-- **Ajustes:** Configuração completa com bitrate em Kbps, taxas de quadros de 15 a 240 fps, resoluções predefinidas, rebinds globais via XDG Portal e alternador de perfil de áudio (`Somente jogo` isolado via PipeWire ou `Áudio do sistema`).
+- **Home:** Controle visual do Replay Instantâneo (`Alt+F5` padrão) e Gravação Manual (`Alt+F6` padrão) e carrossel das últimas 6 capturas; o status do motor fica em Ajustes → Geral.
+- **Galeria:** Visão unificada de clipes e gravações completas com miniaturas geradas sob demanda, filtros (Tipo, Formato e período), ordenação e confirmação dupla na exclusão.
+- **Ajustes:** Dropdown com abas (Geral, Vídeo, Áudio, Atalhos) — bitrate em Kbps, taxas de quadros de 15 a 240 fps, resoluções predefinidas, rebinds globais via XDG Portal e alternador de perfil de áudio (`Somente jogo` isolado via PipeWire ou `Áudio do sistema`).
 - **Bandeja:** O ícone reflete o status em tempo real (cinza ocioso, esmeralda replay, carmesim gravação); fechar no `X` esconde a janela e recolhe para a bandeja.
 - **Zero VRAM escondida:** com a janela fechada, o processo da UI é encerrado — 0 contexto GPU e ~15 MB de RAM só no host (tray + supervisor).
 

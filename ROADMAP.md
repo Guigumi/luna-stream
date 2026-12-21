@@ -46,7 +46,8 @@ flowchart LR
 - **M2 — Áudio Linux** (v0.2.0): jogo, voz e mic em trilhas separadas e sincronizadas. [Gate M2](docs/testing/m2-manual.md) · [plano arquivado](docs/archive/plans/2026-11-06-m2-audio-linux.md).
 - **M3 — Gravação longa anti-crash** (v0.3.0): MP4 fragmentado/MKV clusterizado, layout OBS, presets e naming automático. [Gate M3](docs/testing/m3-manual.md) · [spec](docs/archive/specs/2026-11-06-m3-recording-design.md) · [plano](docs/archive/plans/2026-11-06-m3-recording-plan.md).
 - **M4 — Replay buffer / clipes** (v0.4.0): buffer circular em RAM de pacotes já codificados, clipe em < 1 s e sessão compartilhada. [Gate M4](docs/testing/m4-manual.md) · [spec](docs/archive/specs/2026-11-06-m4-replay-buffer-design.md) · [plano](docs/archive/plans/2026-11-06-m4-replay-buffer-plan.md).
-- **M5 — UI nativa** (v0.6.0): app Slint + ksni com Home, Galeria e Ajustes, responsividade, calendário e toast interno. [Guia manual](docs/testing/slint-ui-manual.md) · [spec](docs/archive/specs/2026-11-08-slint-ui-v2-design.md) · [plano](docs/archive/plans/2026-11-08-slint-ui-v2-plan.md).
+- **M5 — UI nativa** (v0.6.0): app Slint + ksni com Home, Galeria e Ajustes, responsividade, calendário e toast interno. Toolkit substituído por GPUI na v0.7.0 (ADR-0005). [Guia manual](docs/testing/slint-ui-manual.md) · [spec](docs/archive/specs/2026-11-08-slint-ui-v2-design.md) · [plano](docs/archive/plans/2026-11-08-slint-ui-v2-plan.md).
+- **UI em GPUI** (v0.7.0): host + filho UI (zero GPU dormindo), ícones Lucide embutidos, dropdown de Ajustes com abas. [Guia manual](docs/testing/gpui-ui-manual.md) · [ADR-0005](docs/adr/0005-toolkit-ui-gpui-ksni.md) · [spec](docs/specs/2026-12-17-gpui-ui-design.md).
 
 ## Marcos do ciclo atual
 
@@ -73,6 +74,6 @@ Detalhamento, critérios e decisões em aberto: [plano ativo](docs/plans/2026-12
 | ADR-1 | Licença do repo — MIT (aceita) | M0 |
 | ADR-3 | Toolkit da UI nativa — Slint Royalty-Free 2.0 + ksni (superseded by ADR-0005) | M5 |
 | ADR-4 | Contrato IPC (JSON-RPC sobre unix socket) (aceita) | M0 |
-| ADR-5 | Toolkit da UI nativa — GPUI + ksni, host + filho UI (aceita) | M7 |
+| ADR-5 | Toolkit da UI nativa — GPUI + ksni, host + filho UI (aceita) | v0.7.0 |
 
 Novas decisões de UI/overlay, áudio e recursos entram no [plano ativo](docs/plans/2026-12-06-novo-roadmap-luna-stream.md).
