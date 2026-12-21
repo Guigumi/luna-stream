@@ -62,6 +62,27 @@ fn should_start_hidden_respects_tray() {
     assert!(!should_start_hidden(true, true, false));
 }
 
+/// O stdout do filho É o protocolo: qualquer linha que não seja NDJSON (ex.:
+/// log gravado em stdout) é descartada pelo host e quebra a conversa.
+#[test]
+fn child_stdout_carries_only_protocol() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_luna-stream-ui"))
+        .env("LUNA_STREAM_LOG", "debug")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .expect("falha ao executar o filho da UI");
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        assert!(
+            serde_json::from_str::<ChildMessage>(line).is_ok(),
+            "linha fora do protocolo no stdout do filho: {line}"
+        );
+    }
+}
+
 /// Filho descartável: emite um comando válido e sai (EOF ⇒ `ChildEvent::Dead`).
 #[test]
 fn host_ui_spawns_child_routes_command_and_reports_death() {

@@ -18,7 +18,10 @@ pub mod widgets;
 pub fn init_logging() {
     use tracing_subscriber::EnvFilter;
 
+    // O filho da UI fala o protocolo NDJSON pelo stdout: log em stdout corromperia
+    // cada mensagem.
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(
             EnvFilter::try_from_env("LUNA_STREAM_LOG").unwrap_or_else(|_| EnvFilter::new("info")),
         )
