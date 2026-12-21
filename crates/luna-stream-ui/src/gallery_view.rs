@@ -111,17 +111,6 @@ fn filter_bar(cx: &mut Context<RootView>) -> Div {
                                 .send(UiCommand::UpdateGalleryFilter(GalleryFilter::default()));
                             cx.notify();
                         },
-                    ))
-                    .child(bar_button(
-                        cx,
-                        "gallery-refresh",
-                        "Atualizar",
-                        "Atualizar galeria",
-                        None,
-                        |this, _, _, cx| {
-                            let _ = this.cmd_tx.send(UiCommand::RefreshGallery);
-                            cx.notify();
-                        },
                     )),
             )
             .child(bar_button(
@@ -163,6 +152,9 @@ fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> impl IntoElement 
     div()
         .absolute()
         .debug_selector(|| "gallery-filter-menu".into())
+        // Bloqueia cliques na galeria atrás do menu (gpui 0.3 só para de
+        // disparar nos hitboxes de trás com BlockMouse).
+        .occlude()
         .top(px(84.))
         // top+bottom prendem o menu à janela; o conteúdo (calendário em mês
         // de 6 linhas) rola dentro dele em vez de cortar fora da janela.

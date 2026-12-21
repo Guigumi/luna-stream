@@ -8,6 +8,7 @@ use gpui::{
 };
 use luna_stream_proto::{
     HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW,
 };
 
 use crate::app::{RootView, Tab};
@@ -60,7 +61,7 @@ fn card_header(title: &'static str, icon_name: &'static str, right: Option<Div>)
                 .flex_row()
                 .items_center()
                 .gap(px(8.))
-                .child(theme::lucide(icon_name, theme::TEXT_PRIMARY, 18.))
+                .child(theme::lucide(icon_name, theme::ACCENT, 18.))
                 .child(
                     div()
                         .text_size(px(15.))
@@ -129,16 +130,14 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .flex()
                     .flex_row()
                     .gap(px(8.))
-                    .child(theme::hotkey_chip(hotkey_label(
-                        snap,
-                        HOTKEY_TOGGLE_CAPTURE,
-                        &snap.prefs.capture_hotkey,
-                    )))
-                    .child(theme::hotkey_chip(hotkey_label(
-                        snap,
-                        HOTKEY_SAVE_CLIP,
-                        &snap.prefs.replay_hotkey,
-                    ))),
+                    .child(theme::hotkey_chip(
+                        hotkey_icon(HOTKEY_TOGGLE_CAPTURE),
+                        hotkey_label(snap, HOTKEY_TOGGLE_CAPTURE, &snap.prefs.capture_hotkey),
+                    ))
+                    .child(theme::hotkey_chip(
+                        hotkey_icon(HOTKEY_SAVE_CLIP),
+                        hotkey_label(snap, HOTKEY_SAVE_CLIP, &snap.prefs.replay_hotkey),
+                    )),
             ),
     )
     .flex()
@@ -220,17 +219,19 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .flex()
                     .flex_row()
                     .gap(px(8.))
-                    .child(theme::hotkey_chip(hotkey_label(
-                        snap,
-                        HOTKEY_TOGGLE_RECORD,
-                        &snap.prefs.record_hotkey,
-                    )))
+                    .child(theme::hotkey_chip(
+                        hotkey_icon(HOTKEY_TOGGLE_RECORD),
+                        hotkey_label(snap, HOTKEY_TOGGLE_RECORD, &snap.prefs.record_hotkey),
+                    ))
                     .when(snap.recording, |this| {
-                        this.child(theme::hotkey_chip(hotkey_label(
-                            snap,
-                            HOTKEY_TOGGLE_PAUSE_RECORD,
-                            &snap.prefs.pause_hotkey,
-                        )))
+                        this.child(theme::hotkey_chip(
+                            hotkey_icon(HOTKEY_TOGGLE_PAUSE_RECORD),
+                            hotkey_label(
+                                snap,
+                                HOTKEY_TOGGLE_PAUSE_RECORD,
+                                &snap.prefs.pause_hotkey,
+                            ),
+                        ))
                     }),
             ),
     )
@@ -484,6 +485,18 @@ fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
                 .bottom(px(6.))
                 .child(theme::pill_badge(item.duration_label.clone())),
         )
+}
+
+/// Ícone da ação de cada hotkey (chips da home e da aba Atalhos dos ajustes).
+pub(crate) fn hotkey_icon(bind_id: &str) -> &'static str {
+    match bind_id {
+        HOTKEY_SAVE_CLIP => "save",
+        HOTKEY_TOGGLE_RECORD => "circle",
+        HOTKEY_TOGGLE_PAUSE_RECORD => "pause",
+        HOTKEY_TOGGLE_WINDOW => "eye",
+        // HOTKEY_TOGGLE_CAPTURE e binds futuros: ícone de captura.
+        _ => "video",
+    }
 }
 
 /// Rótulo do chip de atalho: trigger real do daemon quando bound; senão, o preferido.

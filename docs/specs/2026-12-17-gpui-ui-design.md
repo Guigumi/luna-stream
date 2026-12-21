@@ -65,18 +65,23 @@ Uma única janela real (`AppWindow`, 480×580); popups são overlays in-window d
 
 ```
 RootView (Render)
-├── TabBar (Home | Galeria | Ajustes) — enum de estado + estilo de aba ativa
+├── TabBar (Home | Galeria) + engrenagem — enum de estado + estilo de aba ativa
 ├── Conteúdo (troca conforme a aba)
-│   ├── HomeView — LunaCard ×2 (Replay Buffer, Gravação) + ações + rodapé encoder
+│   ├── HomeView — LunaCard ×2 (Replay, Gravação) + ações + chips de atalho;
+│   │             recentes com fade à direita (status do motor fica em Ajustes → Geral)
 │   ├── GalleryView — barra de filtros (chips tipo/formato + menu de data) +
-│   │                lista de clipes + estado vazio + banner "Desfazer"
-│   └── SettingsView — seções roláveis (Buffer, Vídeo, Áudio, Atalhos, Sistema & Sobre)
-├── SettingsPopout — overlay absoluto (4 painéis: Geral, Vídeo, Áudio, Atalhos)
+│   │                lista de clipes + estado vazio + banner "Desfazer";
+│   │                atualiza ao abrir a aba e ao salvar clipe (sem botão "Atualizar")
+│   └── (Ajustes não é mais aba — vive no dropdown)
+├── SettingsPopout — dropdown absoluto ancorado na engrenagem, com abas
+│                   internas (Geral, Vídeo, Áudio, Atalhos) e backdrop `occlude`
 ├── CalendarPopup — overlay absoluto (dentro dos filtros da galeria)
 └── ErrorBanner — condicional
 ```
 
-Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs/2026-11-08-slint-ui-v2-design.md` como referência de comportamento): as 3 abas, calendário com seleção única por data, menu de filtros com "Limpar", banner de desfazer, painel de ajustes com popout. Sem toasts: o design v1 fixa "canal único de feedback, sem modal nem toast concorrente" (confirmação de save fica no subtexto do card).
+Paridade funcional com as telas atuais (spec de design v1 em `docs/archive/specs/2026-11-08-slint-ui-v2-design.md` como referência de comportamento): calendário com seleção única por data, menu de filtros com "Limpar", banner de desfazer, ajustes com popout. Sem toasts: o design v1 fixa "canal único de feedback, sem modal nem toast concorrente" (confirmação de save fica no subtexto do card).
+
+> Revisão visual 2026-12-20/21: Ajustes saiu da tab bar (virou dropdown da engrenagem com abas internas), rodapé encoder saiu da home (status em Ajustes → Geral), galeria perdeu o botão "Atualizar" (auto-refresh), recentes ganharam largura responsiva + fade, janela abre centrada.
 
 ### 2.4 Componentes e tema
 

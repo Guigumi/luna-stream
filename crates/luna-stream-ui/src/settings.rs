@@ -44,9 +44,12 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
             // Backdrop só na área FORA do card: o gpui 0.3 não tem z-index e
             // sobreposições plenas recebem o clique junto com o card por cima
             // (clique dentro fecharia o dropdown — bug latente do popout antigo).
+            // `occlude()` bloqueia o hitbox dos elementos atrás (senão o clique
+            // atravessa o dropdown e dispara nos controles da home/galeria).
             div()
                 .id("settings-popout-backdrop")
                 .debug_selector(|| "settings-popout-backdrop".into())
+                .occlude()
                 .absolute()
                 .top(px(48.))
                 .bottom(px(0.))
@@ -62,6 +65,7 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
             div()
                 .absolute()
                 .debug_selector(|| "settings-popout-card".into())
+                .occlude()
                 .top(px(56.))
                 .right(px(12.))
                 .bottom(px(12.))
@@ -152,7 +156,9 @@ fn popout_tab_bar(active: PopoutTab, cx: &mut Context<RootView>) -> Div {
         .flex_row()
         .gap(px(4.))
         .px(px(12.))
-        .py(px(8.))
+        .pt(px(8.))
+        // Faixa elevada + divisor: separa as abas do conteúdo rolado.
+        .bg(theme::SURFACE_ELEVATED)
         .border_b_1()
         .border_color(theme::BORDER)
         .child(popout_tab_button(
@@ -204,23 +210,25 @@ fn popout_tab_button(
             cx.notify();
         }))
         .px(px(10.))
-        .py(px(5.))
-        .rounded(px(4.))
+        .py(px(6.))
         .text_size(px(12.))
         .font_weight(if active {
-            FontWeight::SEMIBOLD
+            FontWeight::BOLD
         } else {
             FontWeight::MEDIUM
         })
-        .bg(if active {
-            theme::ACTIVE_MUTED
-        } else {
-            theme::SURFACE
-        })
         .text_color(if active {
-            theme::ACTIVE
+            theme::ACCENT
         } else {
             theme::TEXT_SECONDARY
+        })
+        // Indicador: subrayado accent na aba ativa (borda transparente nas
+        // inativas mantém a altura estável).
+        .border_b_2()
+        .border_color(if active {
+            theme::ACCENT
+        } else {
+            gpui::transparent_black()
         })
         .child(label)
 }

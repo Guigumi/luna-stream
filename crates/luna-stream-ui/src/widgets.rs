@@ -424,7 +424,7 @@ impl HotkeyCapture {
                 .flex_row()
                 .items_center()
                 .gap(px(8.))
-                .child(theme::hotkey_chip(label));
+                .child(theme::hotkey_chip(crate::home::hotkey_icon(bind_id), label));
             if !bound {
                 row = row.child(
                     div()

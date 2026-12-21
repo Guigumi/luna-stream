@@ -27,7 +27,7 @@ Em desenvolvimento: `cargo run --bin luna-stream` (e `-- --minimized` para inici
 
 - [ ] O ícone do Luna Stream aparece na bandeja do sistema (*StatusNotifierItem*).
 - [ ] Com `--minimized`, nenhuma janela abre e **nenhum processo `luna-stream-ui` existe** (o host não spawn o filho).
-- [ ] A janela (480×580) abre com o tema Luna Obsidian (fundo `#141414`, accent `#99C2F9`), 3 abas (Home, Galeria, Ajustes) e status do motor conectado.
+- [ ] A janela (480×580, centrada no monitor) abre com o tema Luna Obsidian (fundo `#141414`, accent `#99C2F9`), 2 abas (Home, Galeria) + engrenagem de Ajustes na barra superior.
 
 ---
 
@@ -60,9 +60,9 @@ Em desenvolvimento: `cargo run --bin luna-stream` (e `-- --minimized` para inici
 
 ## 3. Funcionalidade (paridade com a UI anterior)
 
-- [ ] **Home:** cards de Replay Buffer e Gravação; iniciar/salvar/finalizar; carrossel de capturas recentes; rodapé com encoder.
-- [ ] **Galeria:** chips de filtro (tipo/formato), menu de filtros com calendário (seleção de intervalo por 2 cliques + "Limpar"), ordenação, exclusão em 2 passos, banner "Desfazer".
-- [ ] **Ajustes:** seções roláveis (Buffer, Vídeo, Áudio, Atalhos, Sistema & Sobre); engrenagem na barra de abas abre o **popout** com 4 painéis; captura de hotkey por linha (Alterar → pressionar teclas → emite; Escape cancela); "Restaurar Padrões".
+- [ ] **Home:** cards de Replay e Gravação (ícone do título no accent, chips de atalho com ícone); iniciar/salvar/finalizar; carrossel de capturas recentes com fade à direita quando há mais itens que cabem; status do motor em Ajustes → Geral (não há rodapé na home).
+- [ ] **Galeria:** chips de filtro (tipo/formato), menu de filtros com calendário (seleção de intervalo por 2 cliques + "Limpar"), ordenação, exclusão em 2 passos, banner "Desfazer"; a lista atualiza sozinha ao abrir a aba e ao salvar clipe por atalho (sem botão "Atualizar").
+- [ ] **Ajustes:** a engrenagem abre um **dropdown** ancorado nela, com abas internas Geral/Vídeo/Áudio/Atalhos (sublinhado accent na aba ativa); Geral traz o status do sistema + Sistema & Sobre; captura de hotkey por linha (Alterar → pressionar teclas → emite; Escape cancela); "Restaurar Padrões"; cliques dentro do dropdown **não** atravessam para a UI atrás.
 - [ ] **Banner de erro:** condição de erro do daemon/supervisor aparece e some.
 
 ---
@@ -116,4 +116,6 @@ Itens reais apontados nos reviews das Tasks 6–7 — validação headless não 
 - [ ] **Card do popout de ajustes (456×556):** cabe inteiro na janela real 480×580, com header e botão de fechar visíveis (Task 7).
 - [ ] **Captura de hotkey em janela real:** o observer de keystrokes do `RootView` recebe teclas de verdade (o caminho headless não prova entrega de keystrokes fora de teste) (Task 7).
 - [ ] **Labels longos de dispositivo de áudio:** os selects de saída/microfone clipam limpo (`overflow_hidden`) sem expandir a linha além da janela (Task 7).
-- [ ] **Painéis empilhados do popout:** os 4 painéis roláveis empilhados (Geral, Vídeo, Áudio, Atalhos) em ordem/visual aceitáveis vs. as 4 abas do popout Slint (Task 7).
+- [ ] **Abas internas do dropdown:** Geral/Vídeo/Áudio/Atalhos alternam o painel rolável com separação visual clara (revisão 2026-12-21).
+- [ ] **Fade dos recentes:** sem quadrado preto; dissolve suave à direita quando há mais capturas que cabem (revisão 2026-12-21).
+- [ ] **Cliques no dropdown:** nada atrás (abas, cards, botões) reage a cliques dentro do card de Ajustes ou no backdrop (revisão 2026-12-21).

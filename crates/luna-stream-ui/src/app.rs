@@ -136,6 +136,11 @@ impl RootView {
             .aria_label(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.active_tab = tab;
+                // A galeria abre sempre com dados frescos (arquivos podem ter
+                // mudado fora do app desde a última atualização).
+                if tab == Tab::Gallery {
+                    let _ = this.cmd_tx.send(UiCommand::RefreshGallery);
+                }
                 cx.notify();
             }))
             .flex()

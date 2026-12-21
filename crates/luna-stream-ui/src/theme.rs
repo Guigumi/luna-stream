@@ -88,13 +88,22 @@ pub fn lucide(name: &'static str, color: Hsla, size: f32) -> Img {
         .h(px(size))
 }
 
-pub fn hotkey_chip(text: impl Into<SharedString>) -> Div {
+/// Ícone de traço fino (1.25 em vez de 2) para tamanhos pequenos, onde o
+/// traço padrão de Lucide fica pesado.
+pub fn lucide_thin(name: &'static str, color: Hsla, size: f32) -> Img {
+    img(format!("icons/{name}@{}!1.25", crate::icons::hex(color)))
+        .w(px(size))
+        .h(px(size))
+}
+
+pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Div {
     div()
         .h(px(20.))
         .px(px(8.))
         .flex()
         .items_center()
         .justify_center()
+        .gap(px(5.))
         .bg(SURFACE_ELEVATED)
         .border_1()
         .border_color(BORDER_ACTIVE)
@@ -102,6 +111,7 @@ pub fn hotkey_chip(text: impl Into<SharedString>) -> Div {
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(TEXT_PRIMARY)
+        .child(lucide_thin(icon_name, TEXT_SECONDARY, 12.))
         .child(text.into())
 }
 

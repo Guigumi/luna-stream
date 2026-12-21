@@ -36,6 +36,9 @@ const ICONS: &[(&str, &str)] = &[
     ),
     ("gear", include_str!("../assets/lucide/gear.svg")),
     ("close", include_str!("../assets/lucide/close.svg")),
+    ("video", include_str!("../assets/lucide/video.svg")),
+    ("circle", include_str!("../assets/lucide/circle.svg")),
+    ("eye", include_str!("../assets/lucide/eye.svg")),
     (
         "fade-right",
         include_str!("../assets/lucide/fade-right.svg"),
@@ -49,18 +52,26 @@ impl AssetSource for LucideAssets {
         let Some(rest) = path.strip_prefix("icons/") else {
             return Ok(None);
         };
-        // `icons/{nome}@{#hex}` tinge; `icons/{nome}` vem cru (ex.: fade com cor própria).
+        // `icons/{nome}@{#hex}` tinge; `icons/{nome}` vem cru (ex.: fade com cor
+        // própria); `@{#hex}!{largura}` ainda afina o traço para ícones pequenos.
         let (name, color) = match rest.rsplit_once('@') {
             Some((name, color)) => (name, Some(color)),
             None => (rest, None),
         };
+        let (color, stroke_width) = match color.and_then(|c| c.split_once('!')) {
+            Some((color, width)) => (Some(color), Some(width)),
+            None => (color, None),
+        };
         let Some((_, svg)) = ICONS.iter().find(|(icon, _)| *icon == name) else {
             return Ok(None);
         };
-        let bytes = match color {
+        let mut bytes = match color {
             Some(color) => svg.replace("currentColor", color),
             None => svg.to_string(),
         };
+        if let Some(width) = stroke_width {
+            bytes = bytes.replace("stroke-width=\"2\"", &format!("stroke-width=\"{width}\""));
+        }
         Ok(Some(Cow::Owned(bytes.into_bytes())))
     }
 
