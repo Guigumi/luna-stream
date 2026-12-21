@@ -388,8 +388,11 @@ async fn backdrop_click_closes_popout(cx: &mut TestAppContext) {
         .read_with(&vcx, |view, _| assert!(view.popout_open))
         .unwrap();
 
-    // Clique no backdrop (área à esquerda do card) fecha.
-    click(&mut vcx, "settings-popout-backdrop");
+    // Clique no backdrop fecha. O backdrop cobre a janela inteira, então o
+    // ponto de clique precisa ficar fora do card (que começa em x=68 nesta
+    // janela de 480px).
+    vcx.simulate_click(Point::new(px(10.), px(400.)), gpui::Modifiers::none());
+    vcx.run_until_parked();
     window
         .read_with(&vcx, |view, _| assert!(!view.popout_open))
         .unwrap();

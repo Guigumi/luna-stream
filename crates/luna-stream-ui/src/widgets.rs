@@ -166,7 +166,7 @@ impl Select {
                     .overflow_hidden()
                     .child(current),
             )
-            .child(div().text_color(theme::ACCENT).child("⌄"))
+            .child(theme::lucide("chevron-down", theme::ACCENT, 14.))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_select = if this.open_select.as_deref() == Some(click_id.as_str()) {
                     None

@@ -86,6 +86,35 @@ impl RootView {
         self.snapshot = snap;
     }
 
+    /// Abre a aba Galeria e pede dados frescos (arquivos podem ter mudado fora
+    /// do app desde a última atualização).
+    pub fn open_gallery(&mut self) {
+        self.active_tab = Tab::Gallery;
+        let _ = self.cmd_tx.send(UiCommand::RefreshGallery);
+    }
+
+    /// Fecha o dropdown de Ajustes e limpa o estado ligado a ele.
+    pub fn close_popout(&mut self) {
+        self.popout_open = false;
+        self.open_select = None;
+        self.capturing_bind_id.clear();
+    }
+
+    /// Fecha o overlay de topo (calendário, menu de filtros ou Ajustes);
+    /// devolve `true` quando fechou algum.
+    fn close_top_overlay(&mut self) -> bool {
+        if self.calendar_open {
+            self.calendar_open = false;
+        } else if self.filter_menu_open {
+            self.filter_menu_open = false;
+        } else if self.popout_open {
+            self.close_popout();
+        } else {
+            return false;
+        }
+        true
+    }
+
     fn tab_bar(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -109,6 +138,8 @@ impl RootView {
                         // Paridade com o Slint: abrir os ajustes recarrega os dispositivos.
                         if this.popout_open {
                             let _ = this.cmd_tx.send(UiCommand::RefreshAudioDevices);
+                        } else {
+                            this.close_popout();
                         }
                         cx.notify();
                     })),
@@ -135,11 +166,10 @@ impl RootView {
             .role(Role::Tab)
             .aria_label(label)
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.active_tab = tab;
-                // A galeria abre sempre com dados frescos (arquivos podem ter
-                // mudado fora do app desde a última atualização).
                 if tab == Tab::Gallery {
-                    let _ = this.cmd_tx.send(UiCommand::RefreshGallery);
+                    this.open_gallery();
+                } else {
+                    this.active_tab = tab;
                 }
                 cx.notify();
             }))
@@ -210,13 +240,12 @@ impl Render for RootView {
         if self.key_sub.is_none() {
             // Observer único da app: com `capturing_bind_id` preenchido, cada
             // tecla da janela passa pela captura de atalhos (widgets.rs);
-            // Escape sem captura em curso fecha o dropdown de Ajustes.
+            // Escape sem captura em curso fecha um overlay por vez.
             self.key_sub = Some(cx.observe_keystrokes(|this, event, _window, cx| {
                 if event.keystroke.key == "escape"
                     && this.capturing_bind_id.is_empty()
-                    && this.popout_open
+                    && (this.open_select.take().is_some() || this.close_top_overlay())
                 {
-                    this.popout_open = false;
                     cx.notify();
                     return;
                 }

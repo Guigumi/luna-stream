@@ -41,23 +41,20 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
         .absolute()
         .size_full()
         .child(
-            // Backdrop só na área FORA do card: o gpui 0.3 não tem z-index e
-            // sobreposições plenas recebem o clique junto com o card por cima
-            // (clique dentro fecharia o dropdown — bug latente do popout antigo).
-            // `occlude()` bloqueia o hitbox dos elementos atrás (senão o clique
-            // atravessa o dropdown e dispara nos controles da home/galeria).
+            // Backdrop da janela inteira: `occlude()` no card (inserido depois,
+            // logo na frente) faz o hit test do gpui parar nele, então o clique
+            // interno não vaza para cá; sem o backdrop os bordos da janela
+            // deixariam o clique atravessar para a home/galeria atrás.
             div()
                 .id("settings-popout-backdrop")
                 .debug_selector(|| "settings-popout-backdrop".into())
                 .occlude()
                 .absolute()
-                .top(px(48.))
-                .bottom(px(0.))
-                .left(px(0.))
-                .right(px(12. + card_w))
+                .top_0()
+                .left_0()
+                .size_full()
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.popout_open = false;
-                    this.capturing_bind_id.clear();
+                    this.close_popout();
                     cx.notify();
                 })),
         )
@@ -109,8 +106,7 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
                                 .rounded(px(6.))
                                 .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.popout_open = false;
-                                    this.capturing_bind_id.clear();
+                                    this.close_popout();
                                     cx.notify();
                                 })),
                         ),
@@ -376,8 +372,12 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
 fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
     let game_only = prefs.audio_profile == AudioCaptureProfile::GameOnly;
-    let output_options = output_options(&view.snapshot.audio_outputs);
-    let mic_options = mic_options(&view.snapshot.audio_inputs);
+    let output_options = with_missing_device(
+        output_options(&view.snapshot.audio_outputs),
+        &prefs.output_device,
+    );
+    let mic_options =
+        with_missing_device(mic_options(&view.snapshot.audio_inputs), &prefs.mic_device);
 
     let mut rows = div().flex().flex_col().gap(px(12.)).child(setting_row(
         "Modo de Gravação de Áudio",
@@ -859,6 +859,20 @@ fn mic_options(devices: &[AudioDeviceEntry]) -> Vec<SelectOption> {
     options.push(SelectOption {
         label: "Desativar microfone".to_string(),
         value: AUDIO_DEVICE_OFF.to_string(),
+    });
+    options
+}
+
+/// Quando o dispositivo salvo não está mais na lista, oferece a opção real em
+/// vez de cair no primeiro item (que pareceria a escolha atual do usuário).
+fn with_missing_device(options: Vec<SelectOption>, current: &str) -> Vec<SelectOption> {
+    if current.is_empty() || options.iter().any(|option| option.value == current) {
+        return options;
+    }
+    let mut options = options;
+    options.push(SelectOption {
+        label: "Dispositivo não encontrado".to_string(),
+        value: current.to_string(),
     });
     options
 }

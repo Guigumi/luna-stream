@@ -11,7 +11,7 @@ use luna_stream_proto::{
     HOTKEY_TOGGLE_WINDOW,
 };
 
-use crate::app::{RootView, Tab};
+use crate::app::RootView;
 use crate::gallery::{GalleryItem, MediaKind};
 use crate::keybind::format_hotkey_label;
 use crate::supervisor::{UiCommand, UiSnapshot};
@@ -320,7 +320,7 @@ fn recent_captures(view: &RootView, cx: &mut Context<RootView>, window_width: f3
                             .role(Role::Button)
                             .aria_label("Ver todas as capturas")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_tab = Tab::Gallery;
+                                this.open_gallery();
                                 cx.notify();
                             })),
                     ),
