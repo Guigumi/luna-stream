@@ -67,7 +67,11 @@ fn should_start_hidden_respects_tray() {
 fn host_ui_spawns_child_routes_command_and_reports_death() {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("fake-child");
-    std::fs::write(&script, "#!/bin/sh\necho '{\"Command\":\"DismissError\"}'\n").unwrap();
+    std::fs::write(
+        &script,
+        "#!/bin/sh\necho '{\"Command\":\"DismissError\"}'\n",
+    )
+    .unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -102,12 +106,15 @@ fn host_ui_spawns_child_routes_command_and_reports_death() {
     while let Ok(cmd) = cmd_rx.try_recv() {
         commands.push(cmd);
     }
-    assert!(commands
-        .iter()
-        .any(|cmd| matches!(cmd, UiCommand::DismissError)));
-    assert!(commands.iter().any(|cmd| matches!(
-        cmd,
-        UiCommand::WindowVisibilityChanged(false)
-    )));
+    assert!(
+        commands
+            .iter()
+            .any(|cmd| matches!(cmd, UiCommand::DismissError))
+    );
+    assert!(
+        commands
+            .iter()
+            .any(|cmd| matches!(cmd, UiCommand::WindowVisibilityChanged(false)))
+    );
     assert!(matches!(commands.last(), Some(UiCommand::Quit)));
 }

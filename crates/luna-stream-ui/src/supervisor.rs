@@ -21,9 +21,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
 use crate::config::{HOTKEY_IDS, UiPreferences};
-use crate::gallery::{
-    GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder,
-};
+use crate::gallery::{GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder};
 use crate::keybind::{format_hotkey_label, validate_hotkey};
 use crate::overlay::{OverlayEvent, OverlayKind};
 use crate::tray::{TrayController, TrayState};
@@ -62,11 +60,8 @@ pub enum UiCommand {
     // Evento de overlay recebido do socket IPC (atalho global, etc.)
     OverlayEvent(crate::overlay::OverlayEvent),
 
-    // Retrocompatibilidade
-    OpenClip(PathBuf),
+    // Retrocompatibilidade (enviado pela bandeja)
     OpenClipsDir,
-    RefreshClips,
-    DeleteClip(PathBuf),
 }
 
 /// Limite de itens recentes exibidos na aba Home.
@@ -109,7 +104,6 @@ pub struct UiSnapshot {
     pub recording: bool,
     pub record_paused: bool,
     pub record_status_label: String,
-    pub shared_session: bool,
     pub restart_hint: String,
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
@@ -121,7 +115,6 @@ pub struct UiSnapshot {
     pub audio_outputs: Vec<AudioDeviceEntry>,
     pub gallery_items: Vec<GalleryItem>,
     pub recent_items: Vec<GalleryItem>,
-    pub facets: GalleryFacets,
     pub filter_date: String,
     pub filter_end_date: String,
     pub sort_field: GallerySortField,
@@ -241,7 +234,7 @@ pub async fn run_supervisor(
         .unwrap_or_else(|| cfg.clips_dir.clone());
     let cache_dir = paths::default_cache_dir().join("gallery");
     let mut gallery_mgr = GalleryManager::new(recordings_dir, cfg.clips_dir.clone(), cache_dir);
-    let _ = gallery_mgr.refresh();
+    gallery_mgr.refresh();
 
     let now = chrono::Local::now();
     let mut snapshot = UiSnapshot {
@@ -256,7 +249,6 @@ pub async fn run_supervisor(
         recording: false,
         record_paused: false,
         record_status_label: String::new(),
-        shared_session: false,
         restart_hint: String::new(),
         error_banner: String::new(),
         hotkey_conflict_bind_id: String::new(),
@@ -267,7 +259,6 @@ pub async fn run_supervisor(
         audio_outputs: Vec::new(),
         gallery_items: gallery_mgr.visible_items(),
         recent_items: gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY),
-        facets: gallery_mgr.facets(),
         filter_date: String::new(),
         filter_end_date: String::new(),
         sort_field: GallerySortField::Recent,
@@ -300,10 +291,9 @@ pub async fn run_supervisor(
                         window_visible = true;
                         poll_timer = tokio::time::interval(Duration::from_millis(1000));
                         poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                        let _ = gallery_mgr.refresh();
+                        gallery_mgr.refresh();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_show_window)();
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -314,10 +304,9 @@ pub async fn run_supervisor(
                         poll_timer = tokio::time::interval(Duration::from_millis(interval_ms));
                         poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                         if window_visible {
-                            let _ = gallery_mgr.refresh();
+                            gallery_mgr.refresh();
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
                             snapshot.confirming_delete_path.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                         }
@@ -394,10 +383,9 @@ pub async fn run_supervisor(
                                             subtitle: file_name.into(),
                                         });
                                     }
-                                    let _ = gallery_mgr.refresh();
+                                    gallery_mgr.refresh();
                                     snapshot.gallery_items = gallery_mgr.visible_items();
                                     snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                                    snapshot.facets = gallery_mgr.facets();
                                     snapshot.error_banner.clear();
                                     snapshot.hotkey_conflict_bind_id.clear();
                                 }
@@ -431,12 +419,11 @@ pub async fn run_supervisor(
                         (callbacks.on_overlay)(event.clone());
                         // Se for clipe salvo, refresca galeria para o usuário ver o novo arquivo
                         if event.kind == OverlayKind::ClipSaved {
-                            let _ = gallery_mgr.refresh();
+                            gallery_mgr.refresh();
                             let file_name = event.subtitle.clone();
                             snapshot.last_saved_label = format!("Salvo: {file_name}");
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
                             snapshot.error_banner.clear();
                                     snapshot.hotkey_conflict_bind_id.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
@@ -587,11 +574,10 @@ pub async fn run_supervisor(
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::RefreshGallery | UiCommand::RefreshClips => {
-                        let _ = gallery_mgr.refresh();
+                    UiCommand::RefreshGallery => {
+                        gallery_mgr.refresh();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -611,7 +597,7 @@ pub async fn run_supervisor(
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::RequestDeleteMedia(path) | UiCommand::DeleteClip(path) => {
+                    UiCommand::RequestDeleteMedia(path) => {
                         gallery_mgr.request_delete(&path);
                         snapshot.confirming_delete_path = path.to_string_lossy().to_string();
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -627,7 +613,6 @@ pub async fn run_supervisor(
                                 snapshot.gallery_items = gallery_mgr.visible_items();
                                 snapshot.recent_items =
                                     gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                                snapshot.facets = gallery_mgr.facets();
                             }
                             // Falha ao apagar: sai da confirmação e explica o
                             // motivo, senão o item fica travado em "Excluir?".
@@ -641,17 +626,21 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
 
-                    UiCommand::OpenMedia(path) | UiCommand::OpenClip(path) => {
+                    UiCommand::OpenMedia(path) => {
                         #[cfg(unix)]
                         {
-                            let _ = Command::new("xdg-open").arg(path).spawn();
+                            if let Err(e) = Command::new("xdg-open").arg(path).spawn() {
+                                tracing::warn!("falha ao abrir a mídia: {e}");
+                            }
                         }
                     }
                     UiCommand::OpenCapturesDir | UiCommand::OpenClipsDir => {
                         let target = cfg.clips_dir.parent().unwrap_or(&cfg.clips_dir);
                         #[cfg(unix)]
                         {
-                            let _ = Command::new("xdg-open").arg(target).spawn();
+                            if let Err(e) = Command::new("xdg-open").arg(target).spawn() {
+                                tracing::warn!("falha ao abrir a pasta de capturas: {e}");
+                            }
                         }
                     }
                     UiCommand::DismissError => {
@@ -841,7 +830,6 @@ pub async fn run_supervisor(
                         Err(_) => {}
                     }
 
-                    snapshot.shared_session = snapshot.replay_active && snapshot.recording;
 
                     // Fila de extração sequencial de thumbnails e duração (1 por tick)
                     if window_visible
@@ -865,7 +853,6 @@ pub async fn run_supervisor(
                         }
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                     }
 
                     sync_tray(&tray, &snapshot, &prefs).await;

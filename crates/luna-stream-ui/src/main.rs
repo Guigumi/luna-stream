@@ -30,6 +30,8 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
+    luna_stream_ui::init_logging();
+
     let cli = Cli::parse();
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
