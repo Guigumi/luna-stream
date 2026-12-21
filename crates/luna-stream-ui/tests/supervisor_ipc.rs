@@ -314,7 +314,8 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             );
         }
 
-        // Tenta mudar bitrate durante replay ativo → deve ser BLOQUEADO com banner de erro
+        // Bitrate durante replay ativo: a mudança é aplicada, mas o hint avisa
+        // que a sessão vigente continua com o valor antigo.
         let mut prefs_update2 = last_snapshot.lock().unwrap().prefs.clone();
         prefs_update2.bitrate_kbps = 28000;
         prefs_update2.record_hotkey = "ALT+F9".into();
@@ -325,12 +326,15 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
 
         {
             let snap = last_snapshot.lock().unwrap().clone();
-            // bitrate deve permanecer no valor original (bloqueado por replay ativo)
-            assert_eq!(snap.prefs.bitrate_kbps, 15000, "bitrate_kbps não deve mudar durante replay ativo");
-            // banner de erro deve ter sido exibido
+            assert_eq!(snap.prefs.bitrate_kbps, 28000, "bitrate_kbps deve ser aplicado durante replay ativo");
+            assert_eq!(
+                snap.restart_hint, "Reinicie o Replay para aplicar na sessão atual",
+                "deve avisar que a sessão vigente não muda: {}",
+                snap.restart_hint
+            );
             assert!(
-                snap.error_banner.contains("Pare a gravação ou o replay"),
-                "deve exibir banner de erro ao tentar mudar config que exige restart: {}",
+                snap.error_banner.is_empty(),
+                "replay ativo não deve gerar banner de erro: {}",
                 snap.error_banner
             );
         }
