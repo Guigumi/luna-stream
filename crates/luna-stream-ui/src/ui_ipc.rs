@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use gpui::{AsyncApp, WindowHandle};
 use serde::{Deserialize, Serialize};
@@ -35,9 +36,27 @@ pub enum ChildMessage {
     Visibility(bool),
 }
 
+/// Tempo que o filho tem para sair sozinho após `Hide` antes do kill de fallback.
+const HIDE_KILL_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Guarda de spawn: nunca subir um segundo filho com um vivo.
 pub fn should_spawn(alive: bool) -> bool {
     !alive
+}
+
+/// Mata o filho quando ele não morre sozinho dentro do prazo.
+fn kill_after_timeout(mut child: Child, timeout: Duration) {
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            match child.try_wait() {
+                Ok(Some(_)) | Err(_) => return,
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    });
 }
 
 /// Sem tray não há como reexibir a janela; fechar a janela encerra o app.
@@ -95,6 +114,13 @@ struct UiState {
     latest: LatestSnapshot<UiSnapshot>,
 }
 
+/// Caminho do binário irmão do executável atual.
+fn sibling_binary(name: &str) -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    let dir = exe.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    Some(dir.join(name))
+}
+
 /// Manager do processo filho da UI no host: spawn sob demanda, encaminha snapshots
 /// e roteia comandos do filho para o supervisor e a HUD overlay.
 pub struct HostUi {
@@ -106,6 +132,8 @@ pub struct HostUi {
     tray_available: bool,
     exit_tx: std::sync::mpsc::Sender<()>,
     exit_rx: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// Binário do filho; `None` cai no irmão do executável atual.
+    child_bin: Option<PathBuf>,
 }
 
 impl HostUi {
@@ -113,6 +141,16 @@ impl HostUi {
         cmd_tx: UnboundedSender<UiCommand>,
         overlay_tx: std::sync::mpsc::Sender<OverlayCommand>,
         tray_available: bool,
+    ) -> Self {
+        Self::with_child_bin(cmd_tx, overlay_tx, tray_available, None)
+    }
+
+    /// Igual a [`HostUi::new`], com o binário do filho explícito (testes de lifecycle).
+    pub fn with_child_bin(
+        cmd_tx: UnboundedSender<UiCommand>,
+        overlay_tx: std::sync::mpsc::Sender<OverlayCommand>,
+        tray_available: bool,
+        child_bin: Option<PathBuf>,
     ) -> Self {
         let (events_tx, events_rx) = mpsc::unbounded_channel();
         let (exit_tx, exit_rx) = std::sync::mpsc::channel();
@@ -131,6 +169,7 @@ impl HostUi {
             tray_available,
             exit_tx,
             exit_rx: Mutex::new(Some(exit_rx)),
+            child_bin,
         }
     }
 
@@ -172,8 +211,9 @@ impl HostUi {
         self.write_msg(&state, &HostMessage::Show);
     }
 
-    /// Esconde a janela: o filho fecha a janela e sai (quit default do GPUI);
-    /// a morte é confirmada pelo EOF no stdout.
+    /// Esconde a janela: o filho fecha a janela e sai (quit default do GPUI).
+    /// O kill de fallback cobre o filho que não morre sozinho, senão a janela
+    /// escondida continua segurando GPU e RAM.
     pub fn hide(&self) {
         let mut state = self.state.lock().unwrap();
         if !state.alive {
@@ -181,6 +221,10 @@ impl HostUi {
         }
         state.alive = false;
         self.write_msg(&state, &HostMessage::Hide);
+        state.stdin = None;
+        if let Some(child) = state.child.take() {
+            kill_after_timeout(child, HIDE_KILL_TIMEOUT);
+        }
     }
 
     /// Hotkey `WindowToggle`: vivo ⇒ esconde, morto ⇒ exibe.
@@ -196,7 +240,6 @@ impl HostUi {
     pub fn quit(&self) {
         let mut state = self.state.lock().unwrap();
         state.alive = false;
-        self.write_msg(&state, &HostMessage::Quit);
         if let Some(mut child) = state.child.take() {
             let _ = child.kill();
             std::thread::spawn(move || {
@@ -296,11 +339,10 @@ impl HostUi {
         state.stdin = None;
 
         // O filho é um binário irmão no diretório do executável atual.
-        let dir = env::current_exe()
-            .map_err(|e| e.to_string())?
-            .parent()
-            .map_or_else(PathBuf::new, Path::to_path_buf);
-        let bin = dir.join("luna-stream-ui");
+        let bin = match &self.child_bin {
+            Some(bin) => bin.clone(),
+            None => sibling_binary("luna-stream-ui").ok_or("executável atual indisponível")?,
+        };
         let mut child = Command::new(&bin)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -397,8 +439,14 @@ pub fn run_child() {
                             Some(handle) => apply_snapshot(handle, &mut *cx, snap),
                             None => pending = Some(snap),
                         },
-                        HostMessage::Show => {
-                            if window.is_none() {
+                        HostMessage::Show => match window {
+                            // Janela já aberta (segundo clique no tray ou no
+                            // atalho): só traz para a frente.
+                            Some(handle) => {
+                                let _ = handle
+                                    .update(&mut *cx, |_, window, _| window.activate_window());
+                            }
+                            None => {
                                 let task = cx.update(|app| open_app_window(app, cmd_tx.clone()));
                                 match task.await {
                                     Ok(handle) => {
@@ -414,7 +462,7 @@ pub fn run_child() {
                                     }
                                 }
                             }
-                        }
+                        },
                         HostMessage::Hide => {
                             send_child_message(ChildMessage::Visibility(false));
                             if let Some(handle) = window.take() {

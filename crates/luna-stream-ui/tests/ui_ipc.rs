@@ -1,8 +1,12 @@
+use std::time::{Duration, Instant};
+
 use luna_stream_ui::gallery::{GalleryFilter, MediaKind};
 use luna_stream_ui::supervisor::{UiCommand, UiSnapshot};
 use luna_stream_ui::ui_ipc::{
-    ChildMessage, HostMessage, LatestSnapshot, loop_should_exit, should_spawn, should_start_hidden,
+    ChildEvent, ChildMessage, HostMessage, HostUi, LatestSnapshot, loop_should_exit, should_spawn,
+    should_start_hidden,
 };
+use tokio::sync::mpsc;
 
 #[test]
 fn latest_snapshot_latest_wins() {
@@ -56,4 +60,54 @@ fn should_start_hidden_respects_tray() {
     assert!(should_start_hidden(true, false, true));
     assert!(should_start_hidden(false, true, true));
     assert!(!should_start_hidden(true, true, false));
+}
+
+/// Filho descartável: emite um comando válido e sai (EOF ⇒ `ChildEvent::Dead`).
+#[test]
+fn host_ui_spawns_child_routes_command_and_reports_death() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("fake-child");
+    std::fs::write(&script, "#!/bin/sh\necho '{\"Command\":\"DismissError\"}'\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel();
+    let (overlay_tx, _overlay_rx) = std::sync::mpsc::channel();
+    // Sem tray: a morte da janela deve derrubar o host.
+    let mut ui = HostUi::with_child_bin(cmd_tx, overlay_tx, false, Some(script));
+    let mut events = ui.take_events_rx().unwrap();
+
+    ui.show();
+    assert!(ui.is_alive());
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < deadline, "filho da UI não respondeu");
+        let Ok(event) = events.try_recv() else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        let dead = matches!(event, ChildEvent::Dead(_));
+        ui.handle_event(event);
+        if dead {
+            break;
+        }
+    }
+
+    assert!(!ui.is_alive());
+    let mut commands = Vec::new();
+    while let Ok(cmd) = cmd_rx.try_recv() {
+        commands.push(cmd);
+    }
+    assert!(commands
+        .iter()
+        .any(|cmd| matches!(cmd, UiCommand::DismissError)));
+    assert!(commands.iter().any(|cmd| matches!(
+        cmd,
+        UiCommand::WindowVisibilityChanged(false)
+    )));
+    assert!(matches!(commands.last(), Some(UiCommand::Quit)));
 }
