@@ -389,8 +389,8 @@ pub async fn bind_global_hotkeys(
         }
     };
 
-    if !sandboxed {
-        if let Err(e) = conn
+    if !sandboxed
+        && let Err(e) = conn
             .call_method(
                 Some(PORTAL_DEST),
                 PORTAL_PATH,
@@ -399,9 +399,8 @@ pub async fn bind_global_hotkeys(
                 &(APP_ID, HashMap::<String, Value>::new()),
             )
             .await
-        {
-            warn!("Falha ao registrar app ID {APP_ID} no portal: {e}");
-        }
+    {
+        warn!("Falha ao registrar app ID {APP_ID} no portal: {e}");
     }
 
     // Tentar configurar via KGlobalAccel (KDE) antes de CreateSession

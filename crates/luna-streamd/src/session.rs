@@ -348,19 +348,19 @@ impl SessionManager {
             appsink.set_callbacks(
                 gstreamer_app::AppSinkCallbacks::builder()
                     .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                if let Some(ref mut rb) = *sync::lock(&rb_clone) {
-                                    rb.push(pkt.clone());
-                                }
-                                if let Some(ref rm) = *sync::lock(&rm_clone) {
-                                    rm.push(&pkt);
-                                }
+                        if let Ok(sample) = sink.pull_sample()
+                            && let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps())
+                        {
+                            let pkt = EncodedPacket {
+                                track: trk,
+                                buffer: buffer.to_owned(),
+                                caps: caps.to_owned(),
+                            };
+                            if let Some(ref mut rb) = *sync::lock(&rb_clone) {
+                                rb.push(pkt.clone());
+                            }
+                            if let Some(ref rm) = *sync::lock(&rm_clone) {
+                                rm.push(&pkt);
                             }
                         }
                         Ok(gst::FlowSuccess::Ok)
@@ -522,21 +522,21 @@ impl SessionManager {
 
     pub async fn record_status(&self) -> RecordStatusResult {
         let lock = self.session.lock().await;
-        if let Some(ref session) = *lock {
-            if let Some(ref muxer) = *sync::lock(&session.record_muxer) {
-                let (duration_ms, bytes_written, path, encoder, format, last_err, paused) =
-                    muxer.status();
-                return RecordStatusResult {
-                    recording: true,
-                    paused,
-                    path: Some(path),
-                    duration_ms,
-                    bytes_written,
-                    encoder: Some(encoder),
-                    format: Some(format),
-                    last_error: last_err.or_else(|| sync::lock(&session.last_error).clone()),
-                };
-            }
+        if let Some(ref session) = *lock
+            && let Some(ref muxer) = *sync::lock(&session.record_muxer)
+        {
+            let (duration_ms, bytes_written, path, encoder, format, last_err, paused) =
+                muxer.status();
+            return RecordStatusResult {
+                recording: true,
+                paused,
+                path: Some(path),
+                duration_ms,
+                bytes_written,
+                encoder: Some(encoder),
+                format: Some(format),
+                last_error: last_err.or_else(|| sync::lock(&session.last_error).clone()),
+            };
         }
 
         RecordStatusResult {
@@ -553,10 +553,10 @@ impl SessionManager {
 
     pub async fn record_toggle_pause(&self) -> Result<bool, RpcError> {
         let lock = self.session.lock().await;
-        if let Some(ref session) = *lock {
-            if let Some(ref muxer) = *sync::lock(&session.record_muxer) {
-                return Ok(muxer.toggle_pause());
-            }
+        if let Some(ref session) = *lock
+            && let Some(ref muxer) = *sync::lock(&session.record_muxer)
+        {
+            return Ok(muxer.toggle_pause());
         }
         Err(ErrorCode::NotRecording.into())
     }
@@ -576,10 +576,8 @@ impl SessionManager {
         // Se replay não estiver ativo, encerra a sessão de captura — inclusive quando o
         // stop falhou, para não deixar a sessão morta ocupando o manager
         let replay_active = sync::lock(&session.replay_buffer).is_some();
-        if !replay_active {
-            if let Some(s) = lock.take() {
-                teardown_session(s).await;
-            }
+        if !replay_active && let Some(s) = lock.take() {
+            teardown_session(s).await;
         }
 
         res
@@ -705,10 +703,10 @@ impl SessionManager {
 
         if params.clear_after_save {
             let lock = self.session.lock().await;
-            if let Some(ref session) = *lock {
-                if let Some(ref mut rb) = *sync::lock(&session.replay_buffer) {
-                    rb.clear_through(end_gop_seq);
-                }
+            if let Some(ref session) = *lock
+                && let Some(ref mut rb) = *sync::lock(&session.replay_buffer)
+            {
+                rb.clear_through(end_gop_seq);
             }
         }
 
@@ -728,20 +726,20 @@ impl SessionManager {
     pub async fn replay_status(&self) -> ReplayStatusResult {
         let lock = self.session.lock().await;
         let cfg = self.hotkey_config.lock().await;
-        if let Some(ref session) = *lock {
-            if let Some(ref rb) = *sync::lock(&session.replay_buffer) {
-                let (buffered_ms, ram_bytes) = rb.status();
-                return ReplayStatusResult {
-                    active: true,
-                    buffered_ms,
-                    ram_bytes,
-                    duration_secs: session.replay_duration_secs,
-                    max_ram_mb: session.replay_max_ram_mb,
-                    encoder: Some(session.encoder_name.clone()),
-                    hotkey_bound: cfg.get(HOTKEY_SAVE_CLIP).map(|c| c.bound).unwrap_or(false),
-                    last_error: sync::lock(&session.last_error).clone(),
-                };
-            }
+        if let Some(ref session) = *lock
+            && let Some(ref rb) = *sync::lock(&session.replay_buffer)
+        {
+            let (buffered_ms, ram_bytes) = rb.status();
+            return ReplayStatusResult {
+                active: true,
+                buffered_ms,
+                ram_bytes,
+                duration_secs: session.replay_duration_secs,
+                max_ram_mb: session.replay_max_ram_mb,
+                encoder: Some(session.encoder_name.clone()),
+                hotkey_bound: cfg.get(HOTKEY_SAVE_CLIP).map(|c| c.bound).unwrap_or(false),
+                last_error: sync::lock(&session.last_error).clone(),
+            };
         }
 
         ReplayStatusResult {
@@ -765,10 +763,8 @@ impl SessionManager {
         let (buffered_ms, _) = rb.status();
 
         let rec_active = sync::lock(&session.record_muxer).is_some();
-        if !rec_active {
-            if let Some(s) = lock.take() {
-                teardown_session(s).await;
-            }
+        if !rec_active && let Some(s) = lock.take() {
+            teardown_session(s).await;
         }
 
         Ok(ReplayStopResult {

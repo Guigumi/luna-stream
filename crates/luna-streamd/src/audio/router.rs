@@ -378,16 +378,16 @@ fn match_ports(out_ports: &[&PortInfo], in_ports: &[&PortInfo]) -> Vec<(u32, u32
             .as_deref()
             .or_else(|| port_name_channel(out.port_name.as_deref()));
 
-        if let Some(ch) = channel {
-            if let Some(inp) = in_ports.iter().find(|i| {
+        if let Some(ch) = channel
+            && let Some(inp) = in_ports.iter().find(|i| {
                 !matched_in.contains(&i.id)
                     && (i.channel.as_deref() == Some(ch)
                         || port_name_channel(i.port_name.as_deref()) == Some(ch))
-            }) {
-                pairs.push((out.id, inp.id));
-                matched_in.insert(inp.id);
-                continue;
-            }
+            })
+        {
+            pairs.push((out.id, inp.id));
+            matched_in.insert(inp.id);
+            continue;
         }
     }
 
@@ -534,10 +534,10 @@ impl AudioRouter {
             let res = Command::new("pw-link")
                 .args(["-d", &link_id.to_string()])
                 .status();
-            if let Ok(st) = res {
-                if st.success() {
-                    stats.unlinked += 1;
-                }
+            if let Ok(st) = res
+                && st.success()
+            {
+                stats.unlinked += 1;
             }
         }
 
@@ -548,12 +548,12 @@ impl AudioRouter {
                 .args([&out_p.to_string(), &in_p.to_string()])
                 .status();
 
-            if let Ok(st) = res {
-                if st.success() {
-                    stats.linked += 1;
-                    if let Ok(mut links) = self.created_links.lock() {
-                        links.insert((out_p, in_p));
-                    }
+            if let Ok(st) = res
+                && st.success()
+            {
+                stats.linked += 1;
+                if let Ok(mut links) = self.created_links.lock() {
+                    links.insert((out_p, in_p));
                 }
             }
         }
@@ -585,10 +585,10 @@ impl AudioRouter {
                         break;
                     }
                     _ = ticker.tick() => {
-                        if let Ok(out) = tokio::process::Command::new("pw-dump").output().await {
-                            if out.status.success() {
-                                if let Ok(json_str) = String::from_utf8(out.stdout) {
-                                    if let Ok(graph) = AudioGraph::from_json(&json_str) {
+                        if let Ok(out) = tokio::process::Command::new("pw-dump").output().await
+                            && out.status.success()
+                                && let Ok(json_str) = String::from_utf8(out.stdout)
+                                    && let Ok(graph) = AudioGraph::from_json(&json_str) {
                                         let plan = plan_routing(
                                             &graph,
                                             game_target.as_deref(),
@@ -608,18 +608,13 @@ impl AudioRouter {
                                                 .args([&out_p.to_string(), &in_p.to_string()])
                                                 .status()
                                                 .await;
-                                            if let Ok(st) = res {
-                                                if st.success() {
-                                                    if let Ok(mut set) = created_links.lock() {
+                                            if let Ok(st) = res
+                                                && st.success()
+                                                    && let Ok(mut set) = created_links.lock() {
                                                         set.insert((out_p, in_p));
                                                     }
-                                                }
-                                            }
                                         }
                                     }
-                                }
-                            }
-                        }
                     }
                 }
             }
