@@ -375,7 +375,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
 // tiny-skia entrega RGBA pré-multiplicado; wl_shm Argb8888 espera [B, G, R, A].
 fn rgba_to_argb(data: &[u8]) -> Vec<u8> {
     let mut argb = Vec::with_capacity(data.len());
-    for chunk in data.chunks_exact(4) {
+    for chunk in data.as_chunks::<4>().0 {
         argb.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
     }
     argb
