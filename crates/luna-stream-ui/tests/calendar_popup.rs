@@ -96,6 +96,41 @@ async fn select_day_sends_filter_with_date_and_end_date(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn inverted_range_swaps_dates(cx: &mut TestAppContext) {
+    let (_window, mut cmd_rx, mut vcx) = open_calendar(cx).await;
+    click(&mut vcx, "calendar-day-2026-11-20");
+    let _ = cmd_rx.try_recv();
+    click(&mut vcx, "calendar-day-2026-11-15");
+    // Segundo clique anterior ao início inverte o período.
+    match cmd_rx.try_recv() {
+        Ok(UiCommand::UpdateGalleryFilter(f)) => {
+            assert_eq!(f.date.as_deref(), Some("2026-11-15"));
+            assert_eq!(f.end_date.as_deref(), Some("2026-11-20"));
+        }
+        other => panic!("comando inesperado: {other:?}"),
+    }
+}
+
+#[gpui::test]
+async fn same_day_second_click_closes_pending_range(cx: &mut TestAppContext) {
+    let (_window, mut cmd_rx, mut vcx) = open_calendar(cx).await;
+    click(&mut vcx, "calendar-day-2026-11-15");
+    click(&mut vcx, "calendar-day-2026-11-15");
+    // Um filtro por clique: consome os dois antes do próximo.
+    let _ = cmd_rx.try_recv();
+    let _ = cmd_rx.try_recv();
+    // Com o período fechado, o próximo clique inicia um novo.
+    click(&mut vcx, "calendar-day-2026-11-20");
+    match cmd_rx.try_recv() {
+        Ok(UiCommand::UpdateGalleryFilter(f)) => {
+            assert_eq!(f.date.as_deref(), Some("2026-11-20"));
+            assert_eq!(f.end_date.as_deref(), Some("2026-11-20"));
+        }
+        other => panic!("comando inesperado: {other:?}"),
+    }
+}
+
+#[gpui::test]
 async fn clear_resets_date_filter_and_closes(cx: &mut TestAppContext) {
     let (_window, mut cmd_rx, mut vcx) = open_calendar(cx).await;
     click(&mut vcx, "calendar-day-2026-11-15");
