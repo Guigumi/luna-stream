@@ -193,20 +193,3 @@ async fn delete_confirmation_flow(cx: &mut TestAppContext) {
         Ok(UiCommand::CancelDeleteMedia)
     ));
 }
-
-#[gpui::test]
-async fn undo_banner_visible_only_with_flag(cx: &mut TestAppContext) {
-    let (window, mut cmd_rx, mut vcx) = open_gallery(cx).await;
-    assert!(vcx.debug_bounds("gallery-undo-banner").is_none());
-    apply(
-        &window,
-        &mut vcx,
-        UiSnapshot {
-            undo_banner_visible: true,
-            ..Default::default()
-        },
-    );
-    assert!(vcx.debug_bounds("gallery-undo-banner").is_some());
-    click(&mut vcx, "gallery-undo");
-    assert!(matches!(cmd_rx.try_recv(), Ok(UiCommand::UndoDeleteClip)));
-}

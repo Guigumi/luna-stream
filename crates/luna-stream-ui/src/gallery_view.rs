@@ -1,6 +1,5 @@
 //! Aba Galeria: barra de filtros (chips tipo/formato + menu de data com
-//! calendário), lista de clipes, empty state, banner de desfazer e confirmação
-//! dupla de exclusão.
+//! calendário), lista de clipes, empty state e confirmação dupla de exclusão.
 
 use chrono::{Datelike, NaiveDate};
 use gpui::prelude::*;
@@ -37,40 +36,30 @@ pub fn render_gallery(view: &RootView, cx: &mut Context<RootView>) -> AnyElement
         .gap(px(16.))
         .p(px(16.))
         .flex_1()
-        .when(view.snapshot.undo_banner_visible, |this| {
-            this.child(undo_banner(cx))
-        })
         .child(filter_bar(cx))
         .child(results_card(view, cx))
         .when(view.filter_menu_open, |this| {
-            this.child(filter_menu(view, cx))
+            this.child(filter_backdrop(cx)).child(filter_menu(view, cx))
         })
         .into_any_element()
 }
 
-fn undo_banner(cx: &mut Context<RootView>) -> Div {
+/// Clique fora do menu de filtros o fecha. O menu é inserido depois (na frente)
+/// e tem `occlude()`, então o clique dentro dele para antes de chegar aqui.
+fn filter_backdrop(cx: &mut Context<RootView>) -> impl IntoElement {
     div()
-        .debug_selector(|| "gallery-undo-banner".into())
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .p(px(10.))
-        .bg(theme::SURFACE_ELEVATED)
-        .border_1()
-        .border_color(theme::BORDER)
-        .rounded(px(2.))
-        .child(div().flex_1().text_size(px(12.)).child("Item excluído"))
-        .child(
-            theme::flat_button("Desfazer")
-                .id("gallery-undo")
-                .debug_selector(|| "gallery-undo".into())
-                .role(Role::Button)
-                .aria_label("Desfazer exclusão")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let _ = this.cmd_tx.send(UiCommand::UndoDeleteClip);
-                    cx.notify();
-                })),
-        )
+        .id("gallery-filter-backdrop")
+        .debug_selector(|| "gallery-filter-backdrop".into())
+        .occlude()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.filter_menu_open = false;
+            this.calendar_open = false;
+            cx.notify();
+        }))
 }
 
 fn filter_bar(cx: &mut Context<RootView>) -> Div {
@@ -187,10 +176,7 @@ fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> impl IntoElement 
                                 .debug_selector(|| "gallery-filter-close".into())
                                 .role(Role::Button)
                                 .aria_label("Fechar filtros")
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme::TEXT_SECONDARY)
-                                .child("X")
+                                .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.filter_menu_open = false;
                                     this.calendar_open = false;
@@ -406,7 +392,13 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .child(nav_button(cx, "calendar-prev", "Mês anterior", "‹", false))
+                .child(nav_button(
+                    cx,
+                    "calendar-prev",
+                    "Mês anterior",
+                    "chevron-left",
+                    false,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -419,7 +411,13 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
                             year
                         )),
                 )
-                .child(nav_button(cx, "calendar-next", "Próximo mês", "›", true)),
+                .child(nav_button(
+                    cx,
+                    "calendar-next",
+                    "Próximo mês",
+                    "chevron-right",
+                    true,
+                )),
         )
         .child(
             div()
@@ -477,7 +475,7 @@ fn nav_button(
     cx: &mut Context<RootView>,
     id: &'static str,
     aria: &'static str,
-    glyph: &'static str,
+    icon: &'static str,
     next: bool,
 ) -> AnyElement {
     div()
@@ -492,8 +490,7 @@ fn nav_button(
         .rounded(px(4.))
         .border_1()
         .border_color(theme::BORDER)
-        .text_size(px(12.))
-        .child(glyph)
+        .child(theme::lucide(icon, theme::TEXT_SECONDARY, 16.))
         .on_click(cx.listener(move |this, _, _, cx| {
             let calendar = &mut this.calendar;
             if next {
