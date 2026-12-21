@@ -201,6 +201,7 @@ fn popout_tab_button(
         .debug_selector(move || format!("popout-tab-{suffix}"))
         .role(Role::Tab)
         .aria_label(label)
+        .aria_selected(active)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.popout_tab = tab;
             cx.notify();

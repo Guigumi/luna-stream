@@ -257,6 +257,7 @@ fn kind_chip(
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(label)
+        .aria_selected(active)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.filter_kind = kind;
             let filter = filter_from_state(this);
@@ -279,6 +280,7 @@ fn format_chip(
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(label)
+        .aria_selected(active)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.filter_format = format.map(str::to_string);
             let filter = filter_from_state(this);
@@ -620,7 +622,7 @@ fn results_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                         .justify_center()
                         .text_size(px(13.))
                         .text_color(theme::TEXT_MUTED)
-                        .child("Nenhuma captura encontrada para os filtros selecionados."),
+                        .child(empty_state_label(view)),
                 )
             })
             .when(!view.snapshot.gallery_items.is_empty(), |this| {
@@ -642,6 +644,20 @@ fn results_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
     .flex()
     .flex_col()
     .flex_1()
+}
+
+/// Sem filtros ativos a lista vazia é só "ainda não há nada"; com filtros,
+/// explica que o filtro é a causa.
+fn empty_state_label(view: &RootView) -> &'static str {
+    let filtered = view.filter_kind.is_some()
+        || view.filter_format.is_some()
+        || !view.snapshot.filter_date.is_empty()
+        || !view.snapshot.filter_end_date.is_empty();
+    if filtered {
+        "Nenhuma captura encontrada para os filtros selecionados."
+    } else {
+        "Nenhuma captura ainda."
+    }
 }
 
 fn sort_row(view: &RootView, cx: &mut Context<RootView>) -> Div {
@@ -700,6 +716,7 @@ fn sort_chip(
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(label)
+        .aria_selected(active)
         .on_click(cx.listener(move |this, _, _, cx| {
             let order = this.snapshot.sort_order;
             let _ = this

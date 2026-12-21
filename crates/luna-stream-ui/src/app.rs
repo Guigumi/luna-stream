@@ -133,6 +133,7 @@ impl RootView {
                     .debug_selector(|| "settings-gear".to_string())
                     .role(Role::Button)
                     .aria_label("Abrir configurações")
+                    .aria_expanded(self.popout_open)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.popout_open = !this.popout_open;
                         // Paridade com o Slint: abrir os ajustes recarrega os dispositivos.
@@ -165,6 +166,7 @@ impl RootView {
             .debug_selector(|| id.to_string())
             .role(Role::Tab)
             .aria_label(label)
+            .aria_selected(active)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if tab == Tab::Gallery {
                     this.open_gallery();

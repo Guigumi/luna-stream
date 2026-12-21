@@ -144,6 +144,7 @@ impl Select {
             .debug_selector(move || selector_id)
             .role(Role::ComboBox)
             .aria_label(self.aria)
+            .aria_expanded(open)
             .h(px(28.))
             .px(px(10.))
             .flex()
@@ -438,7 +439,7 @@ impl HotkeyCapture {
                     .id(ElementId::Name(SharedString::from(alter_id.clone())))
                     .debug_selector(move || alter_id.clone())
                     .role(Role::Button)
-                    .aria_label(title)
+                    .aria_label(format!("Alterar atalho de {title}"))
                     .h(px(28.))
                     .text_size(px(11.))
                     .on_click(cx.listener(move |this, _, _, cx| {

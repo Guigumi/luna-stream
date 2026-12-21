@@ -40,6 +40,14 @@ const ICONS: &[(&str, &str)] = &[
     ("circle", include_str!("../assets/lucide/circle.svg")),
     ("eye", include_str!("../assets/lucide/eye.svg")),
     (
+        "chevron-left",
+        include_str!("../assets/lucide/chevron-left.svg"),
+    ),
+    (
+        "chevron-right",
+        include_str!("../assets/lucide/chevron-right.svg"),
+    ),
+    (
         "fade-right",
         include_str!("../assets/lucide/fade-right.svg"),
     ),
@@ -89,4 +97,53 @@ pub fn hex(color: Hsla) -> String {
         (rgba.g.clamp(0.0, 1.0) * 255.0).round() as u8,
         (rgba.b.clamp(0.0, 1.0) * 255.0).round() as u8,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Todo SVG embutido precisa ser utilizável: o bug do fade (2026-12-21)
+    /// veio de um `url(...)` corrompido que o renderizador pintava de preto.
+    #[test]
+    fn embedded_svgs_are_well_formed() {
+        for (name, svg) in ICONS {
+            assert!(svg.starts_with("<svg"), "{name}: sem raiz <svg>");
+            assert!(svg.trim_end().ends_with("</svg>"), "{name}: sem fechamento");
+            assert!(svg.contains("viewBox="), "{name}: sem viewBox");
+            for reference in svg.match_indices("url(#") {
+                let rest = &svg[reference.0 + 5..];
+                let end = rest
+                    .find(')')
+                    .unwrap_or_else(|| panic!("{name}: url(# sem )"));
+                let id = &rest[..end];
+                assert!(
+                    svg.contains(&format!("id=\"{id}\"")),
+                    "{name}: referência {id} sem id correspondente"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tint_replaces_current_color() {
+        let bytes = LucideAssets
+            .load("icons/gear@#FF0000")
+            .unwrap()
+            .expect("ícone ausente");
+        let svg = String::from_utf8(bytes.into()).unwrap();
+        assert!(svg.contains("#FF0000"));
+        assert!(!svg.contains("currentColor"));
+    }
+
+    /// O fade precisa casar com a cor do card; fora isso aparece borda escura.
+    #[test]
+    fn fade_matches_card_surface() {
+        let bytes = LucideAssets
+            .load("icons/fade-right")
+            .unwrap()
+            .expect("fade ausente");
+        let svg = String::from_utf8(bytes.into()).unwrap();
+        assert!(svg.contains(&hex(crate::theme::SURFACE)));
+    }
 }
