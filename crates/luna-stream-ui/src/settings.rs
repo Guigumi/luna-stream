@@ -264,6 +264,23 @@ fn setting_row(title: &'static str, description: &'static str, control: impl Int
         .child(control)
 }
 
+fn section_separator(title: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .pt(px(10.))
+        .border_t_1()
+        .border_color(theme::BORDER)
+        .child(
+            div()
+                .text_size(px(10.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme::TEXT_MUTED)
+                .child(title),
+        )
+}
+
 fn buffer_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
     let max_secs = cap_or(view.snapshot.caps.max_replay_secs, 600);
@@ -302,6 +319,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
         .flex()
         .flex_col()
         .gap(px(12.))
+        .child(section_separator("CODIFICAÇÃO"))
         .child(setting_row(
             "Taxa de Bits (Bitrate)",
             "Qualidade da imagem em Kbps.",
@@ -346,6 +364,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 };
             }),
         ))
+        .child(section_separator("ARQUIVO"))
         .child(setting_row(
             "Formato de Arquivo",
             "MP4 (máxima compatibilidade) ou MKV (tolerante a quedas).",
@@ -409,6 +428,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
 
     if !game_only {
         rows = rows
+            .child(section_separator("MICROFONE E DISPOSITIVOS"))
             .child(setting_row(
                 "Supressão de Ruído (microfone)",
                 noise_description(prefs.noise_suppression),
@@ -634,6 +654,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
             }
             .render(cx, |p| p.start_minimized = !p.start_minimized),
         ))
+        .child(section_separator("HUD IN-GAME"))
         .child(setting_row(
             "Exibir HUD in-game",
             "Avisos rápidos sobre jogos ao salvar clipes ou gravar.",

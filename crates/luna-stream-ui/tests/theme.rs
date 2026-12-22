@@ -20,7 +20,6 @@ impl Render for ThemeShowcase {
             .child(theme::flat_filter_chip("active", true))
             .child(theme::flat_filter_chip("inactive", false))
             .child(theme::lucide("play", theme::TEXT_PRIMARY, 18.))
-            .child(theme::lucide_thin("circle", theme::TEXT_PRIMARY, 12.))
     }
 }
 

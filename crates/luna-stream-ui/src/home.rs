@@ -139,6 +139,13 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     )),
             ),
     )
+    // 2px sempre nos dois cards: ligar a captura troca só a cor, sem reflow.
+    .border_2()
+    .border_color(if snap.replay_active {
+        theme::ACCENT
+    } else {
+        theme::BORDER
+    })
     .flex()
     .flex_col()
     // flex_1 + min_w(0) no ROOT do card: sem flex_1 o card dimensiona pelo
@@ -234,6 +241,12 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     }),
             ),
     )
+    .border_2()
+    .border_color(if snap.recording {
+        theme::ACCENT
+    } else {
+        theme::BORDER
+    })
     .flex()
     .flex_col()
     // flex_1 + min_w(0) no ROOT do card: sem flex_1 o card dimensiona pelo

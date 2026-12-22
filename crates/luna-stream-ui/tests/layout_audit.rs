@@ -1,5 +1,5 @@
 //! Auditoria de layout multi-tamanho (revisão visual de 2026-12-20, fase 1).
-//! Abre o RootView real em 3 tamanhos de janela e verifica se elementos
+//! Abre o RootView real em 4 tamanhos de janela e verifica se elementos
 //! críticos (abas, ações, overlays) jamais saem dos bounds da janela.
 //! Vira a trava de regressão da fase 4: falhar aqui = quebra de resize.
 
@@ -9,7 +9,12 @@ use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::supervisor::{UiCommand, UiSnapshot};
 use tokio::sync::mpsc;
 
-const SIZES: [(f32, f32); 3] = [(400.0, 520.0), (480.0, 580.0), (720.0, 900.0)];
+const SIZES: [(f32, f32); 4] = [
+    (400.0, 520.0),
+    (480.0, 580.0),
+    (720.0, 900.0),
+    (960.0, 560.0),
+];
 const EPS: f32 = 1.5;
 
 async fn open_root(

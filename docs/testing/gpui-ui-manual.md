@@ -27,7 +27,7 @@ Em desenvolvimento: `cargo run --bin luna-stream` (e `-- --minimized` para inici
 
 - [ ] O ícone do Luna Stream aparece na bandeja do sistema (*StatusNotifierItem*).
 - [ ] Com `--minimized`, nenhuma janela abre e **nenhum processo `luna-stream-ui` existe** (o host não spawn o filho).
-- [ ] A janela (480×580, centrada no monitor) abre com o tema Luna Obsidian (fundo `#141414`, accent `#99C2F9`), 2 abas (Home, Galeria) + engrenagem de Ajustes na barra superior.
+- [ ] A janela (960×560 = 120×35 células de 8×16 px, centrada no monitor) abre com o tema Luna Obsidian (fundo `#141414`, accent `#99C2F9`), 2 abas (Home, Galeria) + engrenagem de Ajustes na barra superior.
 
 ---
 
@@ -110,10 +110,10 @@ Com a janela **aberta**, o footprint sobe (esperado ~80 MB + 6 fds `/dev/dri` no
 
 ## 6. Checklist da Passada Visual (pendente)
 
-Itens reais apontados nos reviews das Tasks 6–7 — validação headless não cobre visual em janela real (480×580):
+Itens reais apontados nos reviews das Tasks 6–7 — validação headless não cobre visual em janela real (960×560):
 
-- [ ] **Menu de filtros da galeria:** sobreposto à lista, **com o calendário aberto**, não estoura a viewport 480×580 nem fica inacessível (Task 6).
-- [ ] **Card do dropdown de ajustes:** cabe inteiro na janela real 480×580 (largura clampada em 200–400), com header e botão de fechar visíveis (Task 7).
+- [ ] **Menu de filtros da galeria:** sobreposto à lista, **com o calendário aberto**, não estoura a viewport 960×560 nem fica inacessível (Task 6).
+- [ ] **Card do dropdown de ajustes:** cabe inteiro na janela real 960×560 (largura clampada em 200–400), com header e botão de fechar visíveis (Task 7).
 - [ ] **Captura de hotkey em janela real:** o observer de keystrokes do `RootView` recebe teclas de verdade (o caminho headless não prova entrega de keystrokes fora de teste) (Task 7).
 - [ ] **Labels longos de dispositivo de áudio:** os selects de saída/microfone clipam limpo (`overflow_hidden`) sem expandir a linha além da janela (Task 7).
 - [ ] **Abas internas do dropdown:** Geral/Vídeo/Áudio/Atalhos alternam o painel rolável com separação visual clara (revisão 2026-12-21).

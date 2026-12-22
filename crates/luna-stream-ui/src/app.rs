@@ -272,7 +272,7 @@ impl Render for RootView {
     }
 }
 
-/// Abre a janela do app (480×580, spec §2.3). O task devolvido precisa ser
+/// Abre a janela do app (960×560 = 120×35 células de 8×16 px). O task devolvido precisa ser
 /// awaitado dentro de um `cx.spawn`.
 pub fn open_app_window(
     cx: &mut App,
@@ -288,7 +288,7 @@ pub fn open_app_window(
             // 2026-12-20; persistência de tamanho fica para depois).
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
-                Size::new(px(480.), px(580.)),
+                Size::new(px(960.), px(560.)),
                 cx,
             ))),
             ..Default::default()
