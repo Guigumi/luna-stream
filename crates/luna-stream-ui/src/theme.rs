@@ -82,10 +82,16 @@ pub fn icon_button(icon_name: &'static str, icon_color: Hsla) -> Div {
 }
 
 /// Ícone Lucide real (SVG embutido em `icons::LucideAssets`, tint pelo `color`).
+/// O traço é compensado para 1,5 px em qualquer tamanho; sem isso o stroke 2
+/// do SVG de 24 px afina nos ícones pequenos e engrossa nos grandes.
 pub fn lucide(name: &'static str, color: Hsla, size: f32) -> Img {
-    img(format!("icons/{name}@{}", crate::icons::hex(color)))
-        .w(px(size))
-        .h(px(size))
+    let stroke = 36.0 / size;
+    img(format!(
+        "icons/{name}@{}!{stroke:.2}",
+        crate::icons::hex(color)
+    ))
+    .w(px(size))
+    .h(px(size))
 }
 
 pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Div {

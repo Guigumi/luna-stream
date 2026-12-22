@@ -60,8 +60,8 @@ impl AssetSource for LucideAssets {
         let Some(rest) = path.strip_prefix("icons/") else {
             return Ok(None);
         };
-        // `icons/{nome}@{#hex}` tinge; `icons/{nome}` vem cru (ex.: fade com cor
-        // própria); `@{#hex}!{largura}` ainda afina o traço para ícones pequenos.
+        // `icons/{nome}@{#hex}` tinge; `@{#hex}!{largura}` fixa o traço;
+        // sem sufixo vem cru (ex.: fade com cor própria).
         let (name, color) = match rest.rsplit_once('@') {
             Some((name, color)) => (name, Some(color)),
             None => (rest, None),
@@ -123,6 +123,16 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stroke_suffix_replaces_default_width() {
+        let bytes = LucideAssets
+            .load("icons/gear@#FF0000!2.25")
+            .unwrap()
+            .expect("ícone ausente");
+        let svg = String::from_utf8(bytes.into()).unwrap();
+        assert!(svg.contains("stroke-width=\"2.25\""));
     }
 
     #[test]
