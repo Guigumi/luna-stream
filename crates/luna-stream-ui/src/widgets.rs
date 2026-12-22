@@ -420,12 +420,16 @@ impl HotkeyCapture {
                         })),
                 )
         } else {
-            let mut row = div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .child(theme::hotkey_chip(crate::home::hotkey_icon(bind_id), label));
+            let mut row =
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(theme::hotkey_chip(
+                        crate::home::hotkey_icon(bind_id, &view.snapshot),
+                        label,
+                    ));
             if !bound {
                 row = row.child(
                     div()

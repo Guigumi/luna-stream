@@ -130,11 +130,11 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .flex_row()
                     .gap(px(8.))
                     .child(theme::hotkey_chip(
-                        hotkey_icon(HOTKEY_TOGGLE_CAPTURE),
+                        hotkey_icon(HOTKEY_TOGGLE_CAPTURE, snap),
                         hotkey_label(snap, HOTKEY_TOGGLE_CAPTURE, &snap.prefs.capture_hotkey),
                     ))
                     .child(theme::hotkey_chip(
-                        hotkey_icon(HOTKEY_SAVE_CLIP),
+                        hotkey_icon(HOTKEY_SAVE_CLIP, snap),
                         hotkey_label(snap, HOTKEY_SAVE_CLIP, &snap.prefs.replay_hotkey),
                     )),
             ),
@@ -200,7 +200,7 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                         this.child(action_button(
                             cx,
                             "home-toggle-pause",
-                            "pause",
+                            if snap.record_paused { "play" } else { "pause" },
                             if snap.record_paused {
                                 "Retomar gravação"
                             } else {
@@ -226,12 +226,12 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .flex_row()
                     .gap(px(8.))
                     .child(theme::hotkey_chip(
-                        hotkey_icon(HOTKEY_TOGGLE_RECORD),
+                        hotkey_icon(HOTKEY_TOGGLE_RECORD, snap),
                         hotkey_label(snap, HOTKEY_TOGGLE_RECORD, &snap.prefs.record_hotkey),
                     ))
                     .when(snap.recording, |this| {
                         this.child(theme::hotkey_chip(
-                            hotkey_icon(HOTKEY_TOGGLE_PAUSE_RECORD),
+                            hotkey_icon(HOTKEY_TOGGLE_PAUSE_RECORD, snap),
                             hotkey_label(
                                 snap,
                                 HOTKEY_TOGGLE_PAUSE_RECORD,
@@ -499,15 +499,34 @@ fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
         )
 }
 
-/// Ícone da ação de cada hotkey (chips da home e da aba Atalhos dos ajustes).
-pub(crate) fn hotkey_icon(bind_id: &str) -> &'static str {
+/// Ícone da ação que a hotkey vai executar AGORA (mesmo ícone do botão
+/// correspondente), não um ícone fixo por bind.
+pub(crate) fn hotkey_icon(bind_id: &str, snap: &UiSnapshot) -> &'static str {
     match bind_id {
         HOTKEY_SAVE_CLIP => "save",
-        HOTKEY_TOGGLE_RECORD => "circle",
-        HOTKEY_TOGGLE_PAUSE_RECORD => "pause",
+        HOTKEY_TOGGLE_RECORD => {
+            if snap.recording {
+                "square"
+            } else {
+                "play"
+            }
+        }
+        HOTKEY_TOGGLE_PAUSE_RECORD => {
+            if snap.record_paused {
+                "play"
+            } else {
+                "pause"
+            }
+        }
         HOTKEY_TOGGLE_WINDOW => "eye",
-        // HOTKEY_TOGGLE_CAPTURE e binds futuros: ícone de captura.
-        _ => "video",
+        // toggle_capture é a mesma ação do botão de replay (daemon: replay_start/stop).
+        _ => {
+            if snap.replay_active {
+                "square"
+            } else {
+                "play"
+            }
+        }
     }
 }
 
@@ -530,9 +549,12 @@ pub(crate) fn hotkey_label(snap: &UiSnapshot, bind_id: &str, requested: &str) ->
 
 #[cfg(test)]
 mod tests {
-    use luna_stream_proto::{HOTKEY_SAVE_CLIP, HotkeyStatus};
+    use luna_stream_proto::{
+        HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_PAUSE_RECORD, HOTKEY_TOGGLE_RECORD,
+        HotkeyStatus,
+    };
 
-    use super::{hotkey_label, recent_card_width};
+    use super::{hotkey_icon, hotkey_label, recent_card_width};
     use crate::supervisor::UiSnapshot;
 
     #[test]
@@ -576,5 +598,22 @@ mod tests {
     fn missing_bind_falls_back_to_requested() {
         let snap = snap_with(None);
         assert_eq!(hotkey_label(&snap, HOTKEY_SAVE_CLIP, "ALT+F5"), "Alt + F5");
+    }
+
+    #[test]
+    fn hotkey_icon_matches_next_action() {
+        let snap = UiSnapshot::default();
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_CAPTURE, &snap), "play");
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_RECORD, &snap), "play");
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_PAUSE_RECORD, &snap), "pause");
+        assert_eq!(hotkey_icon(HOTKEY_SAVE_CLIP, &snap), "save");
+
+        let mut snap = snap;
+        snap.replay_active = true;
+        snap.recording = true;
+        snap.record_paused = true;
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_CAPTURE, &snap), "square");
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_RECORD, &snap), "square");
+        assert_eq!(hotkey_icon(HOTKEY_TOGGLE_PAUSE_RECORD, &snap), "play");
     }
 }
