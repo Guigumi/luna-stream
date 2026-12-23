@@ -358,7 +358,82 @@ async fn stepper_clamps_to_caps(cx: &mut TestAppContext) {
     }
 }
 
-// 9. Escape fecha o dropdown quando não há captura em curso.
+// 9. Vídeo/Áudio ficam sem clique e mostram aviso durante gravação ou replay;
+//    Geral continua funcionando e os controles voltam ao parar.
+#[gpui::test]
+async fn video_and_audio_controls_lock_during_capture(cx: &mut TestAppContext) {
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "video");
+    assert!(vcx.debug_bounds("settings-lock-banner").is_none());
+
+    apply(
+        &window,
+        &mut vcx,
+        UiSnapshot {
+            recording: true,
+            ..audio_snapshot()
+        },
+    );
+    assert!(vcx.debug_bounds("settings-lock-banner").is_some());
+    for selector in [
+        "popout-replay-duration-inc",
+        "popout-bitrate-inc",
+        "popout-fps-inc",
+        "popout-resolution",
+        "popout-format-mkv",
+    ] {
+        click(&mut vcx, selector);
+    }
+    assert!(cmd_rx.try_recv().is_err());
+    assert!(vcx.debug_bounds("popout-resolution-opt-0").is_none());
+
+    switch_tab(&mut vcx, "audio");
+    assert!(vcx.debug_bounds("settings-lock-banner").is_some());
+    for selector in [
+        "popout-audio-profile-game",
+        "popout-noise-off",
+        "popout-output-device",
+        "popout-mic-device",
+    ] {
+        click(&mut vcx, selector);
+    }
+    assert!(cmd_rx.try_recv().is_err());
+    assert!(vcx.debug_bounds("popout-output-device-opt-1").is_none());
+    assert!(vcx.debug_bounds("popout-mic-device-opt-1").is_none());
+
+    apply(
+        &window,
+        &mut vcx,
+        UiSnapshot {
+            replay_active: true,
+            ..audio_snapshot()
+        },
+    );
+    switch_tab(&mut vcx, "video");
+    assert!(vcx.debug_bounds("settings-lock-banner").is_some());
+    click(&mut vcx, "popout-format-mkv");
+    assert!(cmd_rx.try_recv().is_err());
+
+    switch_tab(&mut vcx, "geral");
+    click(&mut vcx, "popout-clear-after-save");
+    assert!(matches!(
+        cmd_rx.try_recv(),
+        Ok(UiCommand::UpdatePreferences(_))
+    ));
+
+    apply(&window, &mut vcx, audio_snapshot());
+    switch_tab(&mut vcx, "video");
+    assert!(vcx.debug_bounds("settings-lock-banner").is_none());
+    click(&mut vcx, "popout-format-mkv");
+    match cmd_rx.try_recv() {
+        Ok(UiCommand::UpdatePreferences(prefs)) => {
+            assert_eq!(prefs.format, luna_stream_proto::ContainerFormat::Mkv)
+        }
+        other => panic!("comando inesperado: {other:?}"),
+    }
+}
+
+// 10. Escape fecha o dropdown quando não há captura em curso.
 #[gpui::test]
 async fn escape_closes_popout_without_capture(cx: &mut TestAppContext) {
     let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
@@ -369,7 +444,7 @@ async fn escape_closes_popout_without_capture(cx: &mut TestAppContext) {
         .unwrap();
 }
 
-// 10. Clique fora do card (backdrop à esquerda) fecha o dropdown sem afetar
+// 11. Clique fora do card (backdrop à esquerda) fecha o dropdown sem afetar
 //     os controles internos (o gpui 0.3 não tem z-index; o backdrop cobre só
 //     a área externa ao card para não capturar cliques internos).
 #[gpui::test]

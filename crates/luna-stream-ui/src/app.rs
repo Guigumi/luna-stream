@@ -291,6 +291,7 @@ pub fn open_app_window(
                 Size::new(px(960.), px(560.)),
                 cx,
             ))),
+            app_id: Some("br.com.lunagg.LunaStream".into()),
             ..Default::default()
         },
         move |_window, cx| cx.new(|_| RootView::new(cmd_tx.clone())),

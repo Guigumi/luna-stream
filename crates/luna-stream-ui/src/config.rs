@@ -513,6 +513,7 @@ impl UiPreferences {
             || self.resolution != other.resolution
             || self.format != other.format
             || self.audio_profile != other.audio_profile
+            || self.noise_suppression != other.noise_suppression
             || self.output_device != other.output_device
             || self.mic_device != other.mic_device
     }
@@ -553,5 +554,23 @@ mod tests {
         let prefs = prefs.sanitize_with_caps(&caps(60_000, 8_000, 240, 15));
         assert_eq!(prefs.bitrate_kbps, 60_000);
         assert_eq!(prefs.fps, 240);
+    }
+
+    #[test]
+    fn session_restart_includes_noise_but_not_general_controls() {
+        let base = UiPreferences::default();
+
+        let mut noise = base.clone();
+        noise.noise_suppression = NoiseSuppression::Good;
+        assert!(base.requires_session_restart(&noise));
+
+        let mut bitrate = base.clone();
+        bitrate.bitrate_kbps = 20_000;
+        assert!(base.requires_session_restart(&bitrate));
+
+        let mut general = base.clone();
+        general.overlay_enabled = !base.overlay_enabled;
+        general.clear_after_save = !base.clear_after_save;
+        assert!(!base.requires_session_restart(&general));
     }
 }

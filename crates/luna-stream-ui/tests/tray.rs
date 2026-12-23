@@ -1,5 +1,5 @@
 use ksni::Tray;
-use luna_stream_ui::tray::{LunaTray, TrayState, TrayVisualState, generate_tray_icon};
+use luna_stream_ui::tray::{LunaTray, TrayState, TrayVisualState, tray_icons};
 use tokio::sync::mpsc;
 
 #[test]
@@ -23,15 +23,17 @@ fn visual_state_precedence_and_distinct_argb32_pixmaps() {
     };
     assert_eq!(both.visual_state(), TrayVisualState::Recording);
 
-    let ic_idle = generate_tray_icon(TrayVisualState::Idle);
-    let ic_rep = generate_tray_icon(TrayVisualState::ReplayActive);
-    let ic_rec = generate_tray_icon(TrayVisualState::Recording);
+    let idle = tray_icons(TrayVisualState::Idle);
+    let replay = tray_icons(TrayVisualState::ReplayActive);
+    let recording = tray_icons(TrayVisualState::Recording);
 
-    assert_eq!(ic_idle.width, 32);
-    assert_eq!(ic_idle.height, 32);
-    assert_eq!(ic_idle.data.len(), 32 * 32 * 4);
-    assert_ne!(ic_idle.data, ic_rep.data);
-    assert_ne!(ic_rep.data, ic_rec.data);
+    assert_eq!(idle.len(), 2);
+    assert_eq!((idle[0].width, idle[0].height), (32, 32));
+    assert_eq!((idle[1].width, idle[1].height), (64, 64));
+    assert_eq!(idle[0].data.len(), 32 * 32 * 4);
+    assert_ne!(idle[0].data, recording[0].data);
+    assert_eq!(replay[0].data, recording[0].data);
+    assert!(idle[0].data.as_chunks::<4>().0.iter().any(|px| px[0] > 0));
 }
 
 #[test]

@@ -89,7 +89,7 @@ impl Switch {
         } else {
             (self.off_text, false)
         };
-        theme::flat_filter_chip(text, active)
+        theme::flat_filter_chip(text, active, false)
             .id(ElementId::Name(SharedString::from(id.clone())))
             .debug_selector(move || id.clone())
             .role(Role::Button)
@@ -119,6 +119,7 @@ pub struct Select {
     pub aria: &'static str,
     pub options: Vec<SelectOption>,
     pub selected: usize,
+    pub disabled: bool,
 }
 
 impl Select {
@@ -128,7 +129,8 @@ impl Select {
         cx: &mut Context<RootView>,
         pick: impl Fn(&mut UiPreferences, String) + 'static,
     ) -> AnyElement {
-        let open = view.open_select.as_deref() == Some(self.id.as_str());
+        let disabled = self.disabled;
+        let open = !disabled && view.open_select.as_deref() == Some(self.id.as_str());
         let id = self.id;
         let current = self
             .options
@@ -139,7 +141,7 @@ impl Select {
         let selector_id = id.clone();
         let trigger_id = id.clone();
         let click_id = id.clone();
-        let trigger = div()
+        let mut trigger = div()
             .id(ElementId::Name(SharedString::from(trigger_id)))
             .debug_selector(move || selector_id)
             .role(Role::ComboBox)
@@ -153,13 +155,20 @@ impl Select {
             .gap(px(8.))
             .bg(theme::SURFACE)
             .border_1()
-            .border_color(if open {
+            .border_color(if disabled {
+                theme::BORDER
+            } else if open {
                 theme::BORDER_ACTIVE
             } else {
                 theme::BORDER
             })
             .rounded(px(6.))
             .text_size(px(12.))
+            .text_color(if disabled {
+                theme::TEXT_MUTED
+            } else {
+                theme::TEXT_PRIMARY
+            })
             .child(
                 div()
                     .flex_1()
@@ -167,8 +176,17 @@ impl Select {
                     .overflow_hidden()
                     .child(current),
             )
-            .child(theme::lucide("chevron-down", theme::ACCENT, 14.))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .child(theme::lucide(
+                "chevron-down",
+                if disabled {
+                    theme::TEXT_MUTED
+                } else {
+                    theme::ACCENT
+                },
+                14.,
+            ));
+        if !disabled {
+            trigger = trigger.on_click(cx.listener(move |this, _, _, cx| {
                 this.open_select = if this.open_select.as_deref() == Some(click_id.as_str()) {
                     None
                 } else {
@@ -176,6 +194,7 @@ impl Select {
                 };
                 cx.notify();
             }));
+        }
 
         let mut column = div()
             .flex()
@@ -260,6 +279,7 @@ pub struct Stepper {
     pub max: u32,
     pub step: u32,
     pub unit: &'static str,
+    pub disabled: bool,
 }
 
 impl Stepper {
@@ -270,6 +290,7 @@ impl Stepper {
     ) -> AnyElement {
         // Dois botões movem o closure para listeners próprios; Rc compartilha.
         let apply: PrefApplier = std::rc::Rc::new(apply);
+        let disabled = self.disabled;
         let decrement = self.value.saturating_sub(self.step).max(self.min);
         let increment = self.value.saturating_add(self.step).min(self.max);
         div()
@@ -277,6 +298,7 @@ impl Stepper {
             .flex_row()
             .items_center()
             .gap(px(6.))
+            .opacity(if disabled { 0.55 } else { 1.0 })
             .child(stepper_button(
                 cx,
                 format!("{}-dec", self.id),
@@ -284,12 +306,18 @@ impl Stepper {
                 "Diminuir valor",
                 decrement,
                 std::rc::Rc::clone(&apply),
+                disabled,
             ))
             .child(
                 div()
                     .w(px(96.))
                     .text_center()
                     .text_size(px(12.))
+                    .text_color(if disabled {
+                        theme::TEXT_MUTED
+                    } else {
+                        theme::TEXT_PRIMARY
+                    })
                     .child(format!("{} {}", self.value, self.unit)),
             )
             .child(stepper_button(
@@ -299,6 +327,7 @@ impl Stepper {
                 "Aumentar valor",
                 increment,
                 std::rc::Rc::clone(&apply),
+                disabled,
             ))
             .into_any_element()
     }
@@ -311,8 +340,9 @@ fn stepper_button(
     aria: &'static str,
     target: u32,
     apply: PrefApplier,
+    disabled: bool,
 ) -> AnyElement {
-    theme::flat_button(glyph)
+    let mut button = theme::flat_button(glyph)
         .id(ElementId::Name(SharedString::from(id.clone())))
         .debug_selector(move || id.clone())
         .role(Role::Button)
@@ -320,13 +350,20 @@ fn stepper_button(
         .h(px(28.))
         .w(px(28.))
         .px(px(0.))
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .text_color(if disabled {
+            theme::TEXT_MUTED
+        } else {
+            theme::TEXT_PRIMARY
+        });
+    if !disabled {
+        button = button.on_click(cx.listener(move |this, _, _, cx| {
             let mut prefs = this.snapshot.prefs.clone();
             apply(&mut prefs, target);
             let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
             cx.notify();
-        }))
-        .into_any_element()
+        }));
+    }
+    button.into_any_element()
 }
 
 /// Linha de atalho com captura de teclado (HotkeyRow + FocusScope do Slint).

@@ -113,7 +113,7 @@ pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Di
         .child(text.into())
 }
 
-pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool) -> Div {
+pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool, disabled: bool) -> Div {
     div()
         .h(px(28.))
         .px(px(10.))
@@ -123,9 +123,27 @@ pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool) -> Div {
         .rounded(px(6.))
         .border_1()
         .text_size(px(11.))
-        .bg(if active { ACCENT_MUTED } else { SURFACE })
-        .border_color(if active { ACCENT } else { BORDER })
-        .text_color(if active { ACCENT_HOVER } else { TEXT_SECONDARY })
+        .bg(if disabled {
+            SURFACE
+        } else if active {
+            ACCENT_MUTED
+        } else {
+            SURFACE
+        })
+        .border_color(if disabled {
+            BORDER
+        } else if active {
+            ACCENT
+        } else {
+            BORDER
+        })
+        .text_color(if disabled {
+            TEXT_MUTED
+        } else if active {
+            ACCENT_HOVER
+        } else {
+            TEXT_SECONDARY
+        })
         .font_weight(if active {
             FontWeight::BOLD
         } else {

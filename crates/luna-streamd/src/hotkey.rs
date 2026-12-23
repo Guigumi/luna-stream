@@ -16,14 +16,15 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{info, warn};
 
 const APP_ID: &str = "br.com.lunagg.LunaStream";
+const APP_ICON: &[u8] = include_bytes!("../../luna-stream-ui/assets/icon.png");
 const COMPONENT_NAME: &str = "Luna Stream";
 const KGLOBALACCEL_DEST: &str = "org.kde.kglobalaccel";
 const KGLOBALACCEL_PATH: &str = "/kglobalaccel";
 const KGLOBALACCEL_IFACE: &str = "org.kde.KGlobalAccel";
 
 /// O portal GlobalShortcuts exige app info (arquivo .desktop) para o app ID.
-/// Rodando sem instalação (ex.: target/debug), grava um .desktop mínimo em
-/// $XDG_DATA_HOME/applications; se já existe em algum XDG_DATA_DIRS, não faz nada.
+/// Rodando sem instalação (ex.: target/debug), grava .desktop e ícone em
+/// $XDG_DATA_HOME; se já existe em algum XDG_DATA_DIRS, não faz nada.
 fn ensure_desktop_file() {
     let desktop_name = format!("{APP_ID}.desktop");
     if env::var_os("XDG_DATA_DIRS").is_some_and(|dirs| {
@@ -42,17 +43,29 @@ fn ensure_desktop_file() {
     }) else {
         return;
     };
-    let dir = PathBuf::from(data_home).join("applications");
-    let file = dir.join(&desktop_name);
-    if file.exists() {
-        return;
-    }
-
     let Ok(exe) = env::current_exe() else {
         return;
     };
+    write_desktop_entry(Path::new(&data_home), &exe);
+}
+
+fn write_desktop_entry(data_home: &Path, exe: &Path) {
+    let dir = data_home.join("applications");
+    let icons_dir = data_home
+        .join("icons")
+        .join("hicolor")
+        .join("512x512")
+        .join("apps");
+    let icon_file = icons_dir.join(format!("{APP_ID}.png"));
+    if fs::create_dir_all(&icons_dir).is_ok()
+        && let Err(e) = fs::write(&icon_file, APP_ICON)
+    {
+        warn!("Não foi possível gravar {}: {e}", icon_file.display());
+    }
+
+    let file = dir.join(format!("{APP_ID}.desktop"));
     let content = format!(
-        "[Desktop Entry]\nType=Application\nName=Luna Stream\nExec={}\n",
+        "[Desktop Entry]\nType=Application\nName=Luna Stream\nExec={}\nIcon={APP_ID}\n",
         exe.display()
     );
     if fs::create_dir_all(&dir).is_ok()
@@ -683,6 +696,33 @@ mod tests {
             id: id.to_string(),
             trigger: trigger.to_string(),
         }
+    }
+
+    #[test]
+    fn desktop_entry_and_icon_are_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = Path::new("/opt/luna-stream/bin/luna-streamd");
+        write_desktop_entry(tmp.path(), exe);
+
+        let desktop = fs::read_to_string(
+            tmp.path()
+                .join("applications")
+                .join(format!("{APP_ID}.desktop")),
+        )
+        .unwrap();
+        assert!(desktop.contains(&format!("Exec={}", exe.display())));
+        assert!(desktop.contains(&format!("Icon={APP_ID}")));
+
+        let icon = fs::read(
+            tmp.path()
+                .join("icons")
+                .join("hicolor")
+                .join("512x512")
+                .join("apps")
+                .join(format!("{APP_ID}.png")),
+        )
+        .unwrap();
+        assert_eq!(icon, APP_ICON);
     }
 
     #[test]

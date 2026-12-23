@@ -211,14 +211,6 @@ fn recording_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                         ))
                     }),
             )
-            .when(!snap.restart_hint.is_empty(), |this| {
-                this.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::ACCENT_HOVER)
-                        .child(snap.restart_hint.clone()),
-                )
-            })
             .child(div().flex_1())
             .child(
                 div()

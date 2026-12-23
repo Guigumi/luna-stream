@@ -17,8 +17,9 @@ impl Render for ThemeShowcase {
             .child(theme::flat_button("button"))
             .child(theme::icon_button("play", theme::TEXT_PRIMARY))
             .child(theme::hotkey_chip("save", "ctrl+s"))
-            .child(theme::flat_filter_chip("active", true))
-            .child(theme::flat_filter_chip("inactive", false))
+            .child(theme::flat_filter_chip("active", true, false))
+            .child(theme::flat_filter_chip("inactive", false, false))
+            .child(theme::flat_filter_chip("disabled", true, true))
             .child(theme::lucide("play", theme::TEXT_PRIMARY, 18.))
     }
 }

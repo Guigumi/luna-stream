@@ -104,7 +104,6 @@ pub struct UiSnapshot {
     pub recording: bool,
     pub record_paused: bool,
     pub record_status_label: String,
-    pub restart_hint: String,
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
     pub prefs: UiPreferences,
@@ -249,7 +248,6 @@ pub async fn run_supervisor(
         recording: false,
         record_paused: false,
         record_status_label: String::new(),
-        restart_hint: String::new(),
         error_banner: String::new(),
         hotkey_conflict_bind_id: String::new(),
 
@@ -337,7 +335,6 @@ pub async fn run_supervisor(
                                     snapshot.replay_active = true;
                                     snapshot.error_banner.clear();
                                     snapshot.hotkey_conflict_bind_id.clear();
-                                    snapshot.restart_hint.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStarted,
                                         title: "Replay ativado".into(),
@@ -489,19 +486,14 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
-                        // Gravação bloqueia configs de sessão; no replay a mudança
-                        // é aplicada e o hint avisa que o buffer vigente não muda.
                         let requires_restart = prefs.requires_session_restart(&new_prefs);
-                        if snapshot.recording && requires_restart {
-                            snapshot.error_banner = "Pare a gravação antes de alterar estas configurações.".to_string();
+                        if (snapshot.recording || snapshot.replay_active) && requires_restart {
+                            snapshot.error_banner =
+                                "Pare a gravação ou o replay antes de alterar estas configurações."
+                                    .to_string();
                             (callbacks.on_snapshot)(snapshot.clone());
                             continue;
                         }
-                        snapshot.restart_hint = if snapshot.replay_active && requires_restart {
-                            "Reinicie o Replay para aplicar na sessão atual".to_string()
-                        } else {
-                            String::new()
-                        };
                         // Preserva os atalhos vigentes para não sobrescrever customizações feitas via CaptureHotkey
                         new_prefs.replay_hotkey = prefs.replay_hotkey.clone();
                         new_prefs.record_hotkey = prefs.record_hotkey.clone();

@@ -30,10 +30,12 @@ const GITHUB_URL: &str = "https://github.com/guigumi/luna-stream";
 /// internas Geral/Vídeo/Áudio/Atalhos. Fecha com clique-fora, no X ou Escape.
 pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: f32) -> AnyElement {
     let card_w = (window_width - 24.0).clamp(200.0, 400.0);
+    let locked = session_locked(view);
     let video_content = div()
         .flex()
         .flex_col()
         .gap(px(12.))
+        .when(locked, |this| this.child(session_lock_banner()))
         .child(buffer_rows(view, cx, "popout"))
         .child(video_rows(view, cx, "popout"));
 
@@ -124,9 +126,15 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
                                 system_rows(view, cx, "popout"),
                             ),
                             PopoutTab::Video => popout_panel("settings-panel-video", video_content),
-                            PopoutTab::Audio => {
-                                popout_panel("settings-panel-audio", audio_rows(view, cx, "popout"))
-                            }
+                            PopoutTab::Audio => popout_panel(
+                                "settings-panel-audio",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(12.))
+                                    .when(locked, |this| this.child(session_lock_banner()))
+                                    .child(audio_rows(view, cx, "popout")),
+                            ),
                             PopoutTab::Atalhos => popout_panel(
                                 "settings-panel-hotkeys",
                                 hotkeys_rows(view, cx, "popout"),
@@ -135,6 +143,25 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
                 ),
         )
         .into_any_element()
+}
+
+fn session_locked(view: &RootView) -> bool {
+    view.snapshot.recording || view.snapshot.replay_active
+}
+
+fn session_lock_banner() -> Div {
+    div()
+        .debug_selector(|| "settings-lock-banner".to_string())
+        .px(px(10.))
+        .py(px(8.))
+        .bg(theme::ACCENT_MUTED)
+        .border_1()
+        .border_color(theme::ACCENT)
+        .rounded(px(4.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::ACCENT_HOVER)
+        .child("Pare a gravação ou o replay para alterar.")
 }
 
 fn popout_panel(selector: &'static str, content: Div) -> Div {
@@ -283,6 +310,7 @@ fn section_separator(title: &'static str) -> Div {
 
 fn buffer_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
+    let locked = session_locked(view);
     let max_secs = cap_or(view.snapshot.caps.max_replay_secs, 600);
     div()
         .flex()
@@ -298,6 +326,7 @@ fn buffer_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                 max: max_secs,
                 step: 5,
                 unit: "s",
+                disabled: locked,
             }
             .render(cx, |p, value| p.replay_duration_secs = value),
         ))
@@ -314,6 +343,7 @@ fn buffer_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
 
 fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
+    let locked = session_locked(view);
     let caps = &view.snapshot.caps;
     div()
         .flex()
@@ -330,6 +360,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 max: cap_or(caps.max_bitrate_kbps, 100_000),
                 step: 1_000,
                 unit: "Kbps",
+                disabled: locked,
             }
             .render(cx, |p, value| p.bitrate_kbps = value),
         ))
@@ -343,6 +374,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 max: cap_or(caps.max_fps, 240),
                 step: 15,
                 unit: "fps",
+                disabled: locked,
             }
             .render(cx, |p, value| p.fps = value),
         ))
@@ -354,6 +386,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 aria: "Resolução",
                 selected: resolution_index(prefs.resolution),
                 options: resolution_options(),
+                disabled: locked,
             }
             .render(view, cx, |p, value| {
                 p.resolution = match value.as_str() {
@@ -377,6 +410,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                     format!("{prefix}-format-mp4"),
                     "MP4",
                     prefs.format == ContainerFormat::Mp4,
+                    locked,
                     |p| p.format = ContainerFormat::Mp4,
                 ))
                 .child(pref_chip(
@@ -384,6 +418,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                     format!("{prefix}-format-mkv"),
                     "MKV",
                     prefs.format == ContainerFormat::Mkv,
+                    locked,
                     |p| p.format = ContainerFormat::Mkv,
                 )),
         ))
@@ -391,6 +426,7 @@ fn video_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
 
 fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
     let prefs = &view.snapshot.prefs;
+    let locked = session_locked(view);
     let game_only = prefs.audio_profile == AudioCaptureProfile::GameOnly;
     let output_options = with_missing_device(
         output_options(&view.snapshot.audio_outputs),
@@ -415,6 +451,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 format!("{prefix}-audio-profile-game"),
                 "Somente jogo",
                 game_only,
+                locked,
                 |p| p.audio_profile = AudioCaptureProfile::GameOnly,
             ))
             .child(pref_chip(
@@ -422,6 +459,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                 format!("{prefix}-audio-profile-system"),
                 "Áudio do sistema",
                 !game_only,
+                locked,
                 |p| p.audio_profile = AudioCaptureProfile::SystemAndMic,
             )),
     ));
@@ -441,6 +479,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                         format!("{prefix}-noise-off"),
                         "Desligada",
                         prefs.noise_suppression == NoiseSuppression::Off,
+                        locked,
                         |p| p.noise_suppression = NoiseSuppression::Off,
                     ))
                     .child(pref_chip(
@@ -448,6 +487,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                         format!("{prefix}-noise-light"),
                         "Leve",
                         prefs.noise_suppression == NoiseSuppression::Light,
+                        locked,
                         |p| p.noise_suppression = NoiseSuppression::Light,
                     ))
                     .child(pref_chip(
@@ -455,6 +495,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                         format!("{prefix}-noise-good"),
                         "Boa",
                         prefs.noise_suppression == NoiseSuppression::Good,
+                        locked,
                         |p| p.noise_suppression = NoiseSuppression::Good,
                     )),
             ))
@@ -466,6 +507,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                     aria: "Dispositivo de saída",
                     selected: device_index(&output_options, &prefs.output_device),
                     options: output_options,
+                    disabled: locked,
                 }
                 .render(view, cx, |p, value| p.output_device = value),
             ))
@@ -477,6 +519,7 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
                     aria: "Dispositivo de microfone",
                     selected: device_index(&mic_options, &prefs.mic_device),
                     options: mic_options,
+                    disabled: locked,
                 }
                 .render(view, cx, |p, value| p.mic_device = value),
             ));
@@ -567,6 +610,7 @@ fn hotkeys_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Di
                 max: 1_800,
                 step: 5,
                 unit: "s",
+                disabled: false,
             }
             .render(cx, |p, value| p.clip_duration_secs = value),
         ))
@@ -679,6 +723,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-speed-fast"),
                     "Rápida 1,5s",
                     appearance.speed == OverlaySpeed::Fast,
+                    false,
                     |p| p.overlay_appearance.speed = OverlaySpeed::Fast,
                 ))
                 .child(pref_chip(
@@ -686,6 +731,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-speed-normal"),
                     "Normal 2,5s",
                     appearance.speed == OverlaySpeed::Normal,
+                    false,
                     |p| p.overlay_appearance.speed = OverlaySpeed::Normal,
                 ))
                 .child(pref_chip(
@@ -693,6 +739,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-speed-slow"),
                     "Lenta 4s",
                     appearance.speed == OverlaySpeed::Slow,
+                    false,
                     |p| p.overlay_appearance.speed = OverlaySpeed::Slow,
                 )),
         ))
@@ -708,6 +755,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-text-small"),
                     "Pequeno",
                     appearance.text_size == OverlayTextSize::Small,
+                    false,
                     |p| p.overlay_appearance.text_size = OverlayTextSize::Small,
                 ))
                 .child(pref_chip(
@@ -715,6 +763,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-text-normal"),
                     "Normal",
                     appearance.text_size == OverlayTextSize::Normal,
+                    false,
                     |p| p.overlay_appearance.text_size = OverlayTextSize::Normal,
                 ))
                 .child(pref_chip(
@@ -722,6 +771,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     format!("{prefix}-overlay-text-large"),
                     "Grande",
                     appearance.text_size == OverlayTextSize::Large,
+                    false,
                     |p| p.overlay_appearance.text_size = OverlayTextSize::Large,
                 )),
         ))
@@ -752,6 +802,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                         format!("{prefix}-overlay-anim-slide"),
                         "Deslizar",
                         appearance.animation_style == OverlayAnimationStyle::Slide,
+                        false,
                         |p| p.overlay_appearance.animation_style = OverlayAnimationStyle::Slide,
                     ))
                     .child(pref_chip(
@@ -759,6 +810,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                         format!("{prefix}-overlay-anim-fade"),
                         "Fade",
                         appearance.animation_style == OverlayAnimationStyle::Fade,
+                        false,
                         |p| p.overlay_appearance.animation_style = OverlayAnimationStyle::Fade,
                     )),
             ))
@@ -803,20 +855,23 @@ fn pref_chip(
     id: String,
     label: &'static str,
     active: bool,
+    disabled: bool,
     apply: impl Fn(&mut UiPreferences) + 'static,
 ) -> AnyElement {
-    theme::flat_filter_chip(label, active)
+    let mut chip = theme::flat_filter_chip(label, active, disabled)
         .id(ElementId::Name(SharedString::from(id.clone())))
         .debug_selector(move || id)
         .role(Role::Button)
-        .aria_label(label)
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .aria_label(label);
+    if !disabled {
+        chip = chip.on_click(cx.listener(move |this, _, _, cx| {
             let mut prefs = this.snapshot.prefs.clone();
             apply(&mut prefs);
             let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
             cx.notify();
-        }))
-        .into_any_element()
+        }));
+    }
+    chip.into_any_element()
 }
 
 // Capacidades chegam zero até o daemon conectar; usa os padrões do Slint.

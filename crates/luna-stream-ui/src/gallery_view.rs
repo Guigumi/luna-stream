@@ -252,7 +252,7 @@ fn kind_chip(
     id: &'static str,
 ) -> AnyElement {
     let active = view.filter_kind == kind;
-    theme::flat_filter_chip(label, active)
+    theme::flat_filter_chip(label, active, false)
         .id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
@@ -275,7 +275,7 @@ fn format_chip(
     id: &'static str,
 ) -> AnyElement {
     let active = view.filter_format.as_deref() == format;
-    theme::flat_filter_chip(label, active)
+    theme::flat_filter_chip(label, active, false)
         .id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
@@ -711,7 +711,7 @@ fn sort_chip(
     id: &'static str,
 ) -> AnyElement {
     let active = snap.sort_field == field;
-    theme::flat_filter_chip(label, active)
+    theme::flat_filter_chip(label, active, false)
         .id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
