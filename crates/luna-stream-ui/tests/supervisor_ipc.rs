@@ -89,6 +89,8 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                                 })
                             }
                             "hotkeys.configure" => {
+                                // Simula portal lento: o supervisor não pode travar esperando.
+                                tokio::time::sleep(Duration::from_millis(200)).await;
                                 let p = &req["params"];
                                 let bindings = p["bindings"]
                                     .as_array()
@@ -272,13 +274,14 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                 trigger: "CTRL+F12".into(),
             })
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-
+        // Pref aparece antes do hotkeys.configure (200ms no mock) terminar.
+        tokio::time::sleep(Duration::from_millis(50)).await;
         {
             let snap = last_snapshot.lock().unwrap().clone();
             assert_eq!(snap.prefs.record_hotkey, "CTRL+F12");
             assert!(snap.hotkey_conflict_bind_id.is_empty());
         }
+        tokio::time::sleep(Duration::from_millis(300)).await;
 
         // Captura da bind de toggle de captura (replay) atualiza a pref correta
         cmd_tx

@@ -94,6 +94,13 @@ impl<T> LatestSnapshot<T> {
     pub fn take(&self) -> Option<T> {
         self.slot.lock().unwrap().take()
     }
+
+    pub fn is_same(&self, value: &T) -> bool
+    where
+        T: PartialEq,
+    {
+        self.slot.lock().unwrap().as_ref() == Some(value)
+    }
 }
 
 /// Evento vindo do leitor do stdout do filho; `session` identifica a instância do
@@ -254,6 +261,9 @@ impl HostUi {
     /// encaminha ao filho se ele estiver vivo.
     pub fn set_snapshot(&self, snap: UiSnapshot) {
         let state = self.state.lock().unwrap();
+        if state.latest.is_same(&snap) {
+            return;
+        }
         if state.alive {
             self.write_msg(&state, &HostMessage::Snapshot(snap.clone()));
         }

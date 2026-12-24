@@ -18,6 +18,17 @@ fn latest_snapshot_latest_wins() {
 }
 
 #[test]
+fn latest_snapshot_detects_unchanged() {
+    let slot = LatestSnapshot::<u32>::new();
+    assert!(!slot.is_same(&1));
+    slot.set(1);
+    assert!(slot.is_same(&1));
+    assert!(!slot.is_same(&2));
+    let _ = slot.take();
+    assert!(!slot.is_same(&1));
+}
+
+#[test]
 fn should_spawn_guard() {
     assert!(!should_spawn(true));
     assert!(should_spawn(false));

@@ -207,6 +207,36 @@ pub struct SupervisorCallbacks {
     pub on_overlay: Box<dyn FnMut(OverlayEvent) + Send>,
 }
 
+struct HotkeyConfigureOutcome {
+    generation: u64,
+    result: Result<serde_json::Value, ClientError>,
+}
+
+/// `hotkeys.configure` pode esperar diálogo do portal; roda fora do loop do supervisor.
+fn schedule_hotkeys_configure(
+    tx: &mpsc::UnboundedSender<HotkeyConfigureOutcome>,
+    socket_path: &Path,
+    prefs: &UiPreferences,
+    generation: u64,
+) {
+    let params = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
+    let socket_path = socket_path.to_path_buf();
+    let tx = tx.clone();
+    tokio::spawn(async move {
+        let result = call_poll(&socket_path, methods::HOTKEYS_CONFIGURE, params).await;
+        let _ = tx.send(HotkeyConfigureOutcome { generation, result });
+    });
+}
+
+/// Tick adaptativo: 1s só com janela visível e sessão ativa; 3s caso contrário.
+fn poll_interval_for(window_visible: bool, recording: bool, replay_active: bool) -> Duration {
+    if window_visible && (recording || replay_active) {
+        Duration::from_secs(1)
+    } else {
+        Duration::from_secs(3)
+    }
+}
+
 fn format_buffer_label(buffered_ms: u64, duration_secs: u32) -> String {
     let clock = |ms: u64| {
         let secs = ms / 1000;
@@ -287,18 +317,27 @@ pub async fn run_supervisor(
     // Emite o snapshot inicial
     (callbacks.on_snapshot)(snapshot.clone());
 
-    let mut poll_timer = tokio::time::interval(Duration::from_millis(1000));
+    let mut poll_period =
+        poll_interval_for(window_visible, snapshot.recording, snapshot.replay_active);
+    let mut poll_timer = tokio::time::interval(poll_period);
     poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let (hotkey_tx, mut hotkey_rx) = mpsc::unbounded_channel::<HotkeyConfigureOutcome>();
+    let mut hotkey_generation: u64 = 0;
 
     loop {
+        let wanted_period =
+            poll_interval_for(window_visible, snapshot.recording, snapshot.replay_active);
+        if wanted_period != poll_period {
+            poll_period = wanted_period;
+            poll_timer = tokio::time::interval(poll_period);
+            poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        }
         tokio::select! {
             cmd = cmd_rx.recv() => {
                 let Some(cmd) = cmd else { break; };
                 match cmd {
                     UiCommand::ShowWindow => {
                         window_visible = true;
-                        poll_timer = tokio::time::interval(Duration::from_millis(1000));
-                        poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                         gallery_mgr.refresh();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
@@ -308,9 +347,6 @@ pub async fn run_supervisor(
                     }
                     UiCommand::WindowVisibilityChanged(v) => {
                         window_visible = v;
-                        let interval_ms = if window_visible { 1000 } else { 3000 };
-                        poll_timer = tokio::time::interval(Duration::from_millis(interval_ms));
-                        poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                         if window_visible {
                             gallery_mgr.refresh();
                             snapshot.gallery_items = gallery_mgr.visible_items();
@@ -512,11 +548,13 @@ pub async fn run_supervisor(
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         snapshot.profile_summary_label = format_profile_summary(&prefs);
-                        let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                            Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
-                        }
+                        hotkey_generation += 1;
+                        schedule_hotkeys_configure(
+                            &hotkey_tx,
+                            &cfg.socket_path,
+                            &prefs,
+                            hotkey_generation,
+                        );
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -532,13 +570,13 @@ pub async fn run_supervisor(
                                 prefs.set_hotkey_for_id(&bind_id, valid);
                                 let _ = prefs.save_to(&cfg.config_path);
                                 snapshot.prefs = prefs.clone();
-                                let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                                match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                                    Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                                    Err(e) => {
-                                        snapshot.error_banner = format_rpc_error_pt_br(&e);
-                                    }
-                                }
+                                hotkey_generation += 1;
+                                schedule_hotkeys_configure(
+                                    &hotkey_tx,
+                                    &cfg.socket_path,
+                                    &prefs,
+                                    hotkey_generation,
+                                );
                                 sync_tray(&tray, &snapshot, &prefs).await;
                             }
                             Err(err_msg) => {
@@ -556,11 +594,13 @@ pub async fn run_supervisor(
                         prefs.reset_hotkeys_to_default();
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
-                        let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                            Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
-                        }
+                        hotkey_generation += 1;
+                        schedule_hotkeys_configure(
+                            &hotkey_tx,
+                            &cfg.socket_path,
+                            &prefs,
+                            hotkey_generation,
+                        );
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -689,6 +729,18 @@ pub async fn run_supervisor(
                     }
                 }
             }
+            outcome = hotkey_rx.recv() => {
+                let Some(outcome) = outcome else { continue; };
+                // Resultado de chamada antiga já foi substituído por outra configuração.
+                if outcome.generation == hotkey_generation {
+                    match outcome.result {
+                        Ok(res) => apply_hotkeys_result(&mut snapshot, res),
+                        Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
+                    }
+                    sync_tray(&tray, &snapshot, &prefs).await;
+                    (callbacks.on_snapshot)(snapshot.clone());
+                }
+            }
             _ = poll_timer.tick() => {
                 // Atualiza data atual para o calendário
                 let now = chrono::Local::now();
@@ -736,11 +788,13 @@ pub async fn run_supervisor(
                                 snapshot.audio_outputs = devs.outputs;
                             }
 
-                            let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                            match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                                Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                                Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
-                            }
+                            hotkey_generation += 1;
+                            schedule_hotkeys_configure(
+                                &hotkey_tx,
+                                &cfg.socket_path,
+                                &prefs,
+                                hotkey_generation,
+                            );
                         }
                         Err(ClientError::NotRunning) => {
                             // Backoff de 5s: binário quebrado não vira respawn a cada 1s para sempre
@@ -897,5 +951,22 @@ async fn sync_tray(tray: &Option<TrayController>, snapshot: &UiSnapshot, prefs: 
             record_hotkey_label: format_hotkey_label(&prefs.record_hotkey),
         })
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::poll_interval_for;
+    use std::time::Duration;
+
+    #[test]
+    fn adaptive_poll_interval_matches_activity() {
+        assert_eq!(poll_interval_for(true, true, false), Duration::from_secs(1));
+        assert_eq!(poll_interval_for(true, false, true), Duration::from_secs(1));
+        assert_eq!(
+            poll_interval_for(true, false, false),
+            Duration::from_secs(3)
+        );
+        assert_eq!(poll_interval_for(false, true, true), Duration::from_secs(3));
     }
 }
