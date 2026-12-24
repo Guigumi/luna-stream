@@ -777,7 +777,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
         ))
         .child(setting_row(
             "Animação",
-            "Entrada e saída suave do cartão (0,18s).",
+            "Entrada e saída suave do cartão (0,16s / 0,13s).",
             Switch {
                 id: format!("{prefix}-overlay-animation"),
                 aria: "Animação da HUD",

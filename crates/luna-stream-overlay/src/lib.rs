@@ -172,6 +172,19 @@ fn get_fonts() -> &'static FontCache {
     })
 }
 
+/// Altura da caixa de uma linha de texto (ascent - descent; descent é negativo).
+fn line_height<F: ab_glyph::Font>(font: &F, size: f32) -> f32 {
+    use ab_glyph::ScaleFont;
+    let scaled = font.as_scaled(size);
+    scaled.ascent() - scaled.descent()
+}
+
+/// Ease-out cúbico: o movimento arranca rápido e desacelera até assentar.
+fn ease_out_cubic(p: f32) -> f32 {
+    let q = 1.0 - p;
+    1.0 - q * q * q
+}
+
 fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
     let mut pb = tiny_skia::PathBuilder::new();
     pb.move_to(x + r, y);
@@ -280,7 +293,7 @@ const OVERLAY_HEIGHT: u32 = 56;
 fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tiny_skia::Pixmap> {
     let mut pixmap = tiny_skia::Pixmap::new(OVERLAY_WIDTH, OVERLAY_HEIGHT)?;
 
-    let card_path = rounded_rect(0.5, 0.5, 279.0, 55.0, 2.0).unwrap_or_else(|| {
+    let card_path = rounded_rect(0.5, 0.5, 279.0, 55.0, 6.0).unwrap_or_else(|| {
         let r = tiny_skia::Rect::from_xywh(0.5, 0.5, 279.0, 55.0).unwrap();
         tiny_skia::PathBuilder::from_rect(r)
     });
@@ -346,6 +359,24 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
 
     let fonts = get_fonts();
     let (title_size, subtitle_size) = appearance.text_size.font_sizes();
+    // Bloco título+subtítulo centralizado verticalmente no cartão.
+    let gap = 4.0;
+    let title_h = fonts
+        .bold
+        .as_ref()
+        .map_or(0.0, |f| line_height(f, title_size));
+    let sub_h = fonts
+        .regular
+        .as_ref()
+        .map_or(0.0, |f| line_height(f, subtitle_size));
+    let block_h = title_h
+        + sub_h
+        + if title_h > 0.0 && sub_h > 0.0 {
+            gap
+        } else {
+            0.0
+        };
+    let top = ((OVERLAY_HEIGHT as f32 - block_h) / 2.0).max(0.0);
     if let Some(bold_font) = &fonts.bold {
         draw_text(
             &mut pixmap,
@@ -353,7 +384,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             &event.title,
             title_size,
             16.0,
-            12.0,
+            top,
             tiny_skia::Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xFF),
         );
     }
@@ -364,7 +395,7 @@ fn draw_card(event: &OverlayEvent, appearance: &OverlayAppearance) -> Option<tin
             &event.subtitle,
             subtitle_size,
             16.0,
-            31.0,
+            top + title_h + gap,
             tiny_skia::Color::from_rgba8(0x9E, 0x9E, 0x9E, 0xFF),
         );
     }
@@ -408,10 +439,16 @@ fn fade_frame(pixmap: &tiny_skia::Pixmap, progress: f32) -> Vec<u8> {
     rgba_to_argb(&faded)
 }
 
+/// Aquece o cache de fontes; chamável em thread separada antes do primeiro quadro.
+pub fn preload_fonts() {
+    get_fonts();
+}
+
 /// Renderiza um quadro gráfico da overlay no formato 280x56 px ARGB8888.
 ///
-/// `animation_progress` vai de 0 (invisível) a 1 (cartão estático). Quando a animação
-/// está desligada, o quadro é sempre o cartão estático.
+/// `animation_progress` vai de 0 (invisível) a 1 (cartão estático) e passa por
+/// ease-out cúbico. Quando a animação está desligada, o quadro é sempre o cartão
+/// estático.
 ///
 /// Retorna buffer cru `Vec<u8>` de 62.720 bytes em formato ARGB8888 (ordem `[B, G, R, A]` em little-endian).
 pub fn render_overlay_frame(
@@ -428,8 +465,9 @@ pub fn render_overlay_frame(
         return rgba_to_argb(pixmap.data());
     }
 
+    let eased = ease_out_cubic(progress);
     match appearance.animation_style {
-        OverlayAnimationStyle::Slide => slide_frame(&pixmap, progress),
-        OverlayAnimationStyle::Fade => fade_frame(&pixmap, progress),
+        OverlayAnimationStyle::Slide => slide_frame(&pixmap, eased),
+        OverlayAnimationStyle::Fade => fade_frame(&pixmap, eased),
     }
 }

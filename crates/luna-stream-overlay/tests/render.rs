@@ -157,6 +157,48 @@ fn render_overlay_frame_animation_progress_slide_and_fade() {
 }
 
 #[test]
+fn slide_uses_ease_out_revealing_more_than_linear_at_half() {
+    let buf = render_overlay_frame(
+        &sample_event(),
+        &OverlayAppearance {
+            animation_style: OverlayAnimationStyle::Slide,
+            ..Default::default()
+        },
+        0.5,
+    );
+    // Ease-out cúbico: 50% do tempo já revela ~87% do cartão; linear revelaria 50%.
+    assert_ne!(
+        pixel_argb(&buf, 50, 28).3,
+        0,
+        "ease-out deve revelar a faixa lateral em 50% do tempo"
+    );
+}
+
+#[test]
+fn fade_uses_ease_out_reaching_high_alpha_at_half() {
+    let buf = render_overlay_frame(
+        &sample_event(),
+        &OverlayAppearance {
+            animation_style: OverlayAnimationStyle::Fade,
+            ..Default::default()
+        },
+        0.5,
+    );
+    let alpha = pixel_argb(&buf, 1, 28).3;
+    assert!(
+        alpha > 200,
+        "ease-out deve levar o alpha perto de total em 50% do tempo (linear daria ~128)"
+    );
+}
+
+#[test]
+fn card_corner_radius_is_six_px() {
+    let buf = render_overlay_frame(&sample_event(), &OverlayAppearance::default(), 1.0);
+    // Com raio 6 o ponto (1,1) fica fora do arco do canto; com raio 2 a borda o cobre.
+    assert_eq!(pixel_argb(&buf, 1, 1).3, 0, "canto deve usar raio de 6 px");
+}
+
+#[test]
 fn test_overlay_event_serialization() {
     let event = OverlayEvent {
         kind: OverlayKind::RecordStopped,
