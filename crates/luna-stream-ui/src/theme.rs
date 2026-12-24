@@ -24,6 +24,7 @@ pub const ON_ACCENT: Hsla = BACKGROUND;
 // Vermelho dessaturado só para erro e ação destrutiva; azul segue como acento positivo.
 pub const DANGER: Hsla = hsla(0.0, 0.5948, 0.7); // #E08585
 pub const DANGER_MUTED: Hsla = hsla(0.0128, 0.2709, 0.1882); // #3D2523
+pub const DANGER_MUTED_HOVER: Hsla = hsla(0.0128, 0.2709, 0.2471); // #50312E
 
 pub fn luna_card(child: impl IntoElement) -> Div {
     div()
@@ -65,6 +66,8 @@ pub fn flat_button(text: impl Into<SharedString>) -> Div {
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(TEXT_PRIMARY)
+        .hover(|s| s.bg(SURFACE_HOVER))
+        .cursor_pointer()
         .child(text.into())
 }
 
@@ -78,6 +81,8 @@ pub fn icon_button(icon_name: &'static str, icon_color: Hsla) -> Div {
         .border_1()
         .border_color(BORDER)
         .rounded(px(6.))
+        .hover(|s| s.bg(SURFACE_HOVER))
+        .cursor_pointer()
         .child(lucide(icon_name, icon_color, 18.))
 }
 
@@ -114,7 +119,7 @@ pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Di
 }
 
 pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool, disabled: bool) -> Div {
-    div()
+    let chip = div()
         .h(px(28.))
         .px(px(10.))
         .flex()
@@ -148,8 +153,14 @@ pub fn flat_filter_chip(text: impl Into<SharedString>, active: bool, disabled: b
             FontWeight::BOLD
         } else {
             FontWeight::MEDIUM
-        })
-        .child(text.into())
+        });
+    // Chip desabilitado não pode sugerir clique.
+    let chip = if disabled {
+        chip
+    } else {
+        chip.hover(|s| s.bg(SURFACE_HOVER)).cursor_pointer()
+    };
+    chip.child(text.into())
 }
 
 /// Botão flat com ícone Lucide + texto (ex.: "Filtros" com sliders).
@@ -172,6 +183,8 @@ pub fn flat_button_icon(
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(TEXT_PRIMARY)
+        .hover(|s| s.bg(SURFACE_HOVER))
+        .cursor_pointer()
         .child(lucide(icon_name, icon_color, 16.))
         .child(text.into())
 }

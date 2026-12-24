@@ -161,7 +161,7 @@ impl RootView {
         } else {
             theme::TEXT_SECONDARY
         };
-        div()
+        let el = div()
             .id(id)
             .debug_selector(|| id.to_string())
             .role(Role::Tab)
@@ -196,7 +196,14 @@ impl RootView {
                 FontWeight::BOLD
             } else {
                 FontWeight::MEDIUM
-            })
+            });
+        // Aba ativa já está destacada; hover só nas inativas.
+        let el = if active {
+            el
+        } else {
+            el.hover(|s| s.bg(theme::SURFACE_HOVER))
+        };
+        el.cursor_pointer()
             .child(theme::lucide(icon_name, icon_color, 16.))
             .child(label)
     }
@@ -297,6 +304,7 @@ pub fn open_app_window(
                 Size::new(px(960.), px(560.)),
                 cx,
             ))),
+            window_min_size: Some(Size::new(px(640.), px(420.))),
             app_id: Some("br.com.lunagg.LunaStream".into()),
             ..Default::default()
         },

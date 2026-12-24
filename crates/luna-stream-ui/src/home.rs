@@ -405,6 +405,8 @@ fn recent_item_card(
         .border_1()
         .border_color(theme::BORDER)
         .rounded(px(6.))
+        .hover(|s| s.bg(theme::SURFACE_HOVER))
+        .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
             let _ = this.cmd_tx.send(UiCommand::OpenMedia(path.clone()));
             cx.notify();
@@ -414,6 +416,8 @@ fn recent_item_card(
             div()
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
+                .text_ellipsis()
+                .line_clamp(1)
                 .child(title),
         )
         .child(

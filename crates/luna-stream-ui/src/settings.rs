@@ -836,6 +836,8 @@ fn about_row(view: &RootView, prefix: &str) -> Div {
                 .text_size(px(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::TEXT_SECONDARY)
+                .hover(|s| s.text_color(theme::ACCENT_HOVER))
+                .cursor_pointer()
                 .child("GitHub")
                 .on_click(move |_event, _window, _cx| {
                     if std::process::Command::new("xdg-open")

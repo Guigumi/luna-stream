@@ -531,7 +531,7 @@ fn calendar_day(
         && iso > calendar.start
         && iso < calendar.end;
 
-    div()
+    let day_el = div()
         .id(ElementId::Name(SharedString::from(iso.clone())))
         .debug_selector(move || selector)
         .role(Role::Button)
@@ -566,6 +566,14 @@ fn calendar_day(
         } else {
             theme::TEXT_PRIMARY
         })
+        .cursor_pointer();
+    // Dia selecionado/em período já está destacado; hover só nos simples.
+    let day_el = if is_selected || in_range {
+        day_el
+    } else {
+        day_el.hover(|s| s.bg(theme::SURFACE_HOVER))
+    };
+    day_el
         .child(day.to_string())
         .on_click(cx.listener(move |this, _, _, cx| {
             select_day(this, &iso);
@@ -751,6 +759,8 @@ fn order_button(snap: &UiSnapshot, cx: &mut Context<RootView>) -> AnyElement {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::TEXT_SECONDARY)
         .gap(px(4.))
+        .hover(|s| s.bg(theme::SURFACE_HOVER))
+        .cursor_pointer()
         .child(label)
         .child(theme::lucide(
             if desc { "chevron-down" } else { "chevron-up" },
@@ -795,16 +805,22 @@ fn item_row(
         .bg(theme::SURFACE)
         .border_b_1()
         .border_color(theme::BORDER)
+        .hover(|s| s.bg(theme::SURFACE_HOVER))
         .child(item_thumbnail(item))
         .child(
             div()
                 .flex_1()
                 .flex_col()
                 .gap(px(6.))
+                // min_w 0: sem isso o título longo estoura a linha (ver settings.rs).
+                .min_w(px(0.))
                 .child(
                     div()
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .overflow_hidden()
                         .child(title),
                 )
                 .child(
@@ -852,6 +868,7 @@ fn item_actions(cx: &mut Context<RootView>, index: usize, path: &std::path::Path
             "Abrir",
             "Abrir mídia",
             true,
+            false,
             UiCommand::OpenMedia(path.to_path_buf()),
         ))
         .child(media_button(
@@ -859,6 +876,7 @@ fn item_actions(cx: &mut Context<RootView>, index: usize, path: &std::path::Path
             format!("gallery-delete-{index}"),
             "Excluir",
             "Excluir mídia",
+            false,
             false,
             UiCommand::RequestDeleteMedia(path.to_path_buf()),
         ))
@@ -883,6 +901,7 @@ fn confirm_actions(cx: &mut Context<RootView>, path: &std::path::Path) -> Div {
             "Confirmar",
             "Confirmar exclusão",
             false,
+            true,
             UiCommand::ConfirmDeleteMedia(path.to_path_buf()),
         ))
         .child(media_button(
@@ -890,6 +909,7 @@ fn confirm_actions(cx: &mut Context<RootView>, path: &std::path::Path) -> Div {
             "gallery-cancel-delete".into(),
             "Cancelar",
             "Cancelar exclusão",
+            false,
             false,
             UiCommand::CancelDeleteMedia,
         ))
@@ -901,25 +921,48 @@ fn media_button(
     label: &'static str,
     aria: &'static str,
     primary: bool,
+    danger: bool,
     cmd: UiCommand,
 ) -> AnyElement {
-    let mut btn = theme::flat_button(label)
-        .id(ElementId::Name(SharedString::from(id.clone())))
+    // Construído do zero (não flat_button) para que o hover combine com a
+    // variante: cinza sobre o azul do "Abrir" seria um erro visual.
+    let mut btn = div()
+        .h(px(32.))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .border_1()
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD);
+    btn = if primary {
+        btn.bg(theme::ACCENT)
+            .border_color(theme::ACCENT)
+            .text_color(theme::ON_ACCENT)
+            .hover(|s| s.bg(theme::ACCENT_HOVER))
+    } else if danger {
+        btn.bg(theme::DANGER_MUTED)
+            .border_color(theme::DANGER)
+            .text_color(theme::DANGER)
+            .hover(|s| s.bg(theme::DANGER_MUTED_HOVER))
+    } else {
+        btn.bg(theme::SURFACE)
+            .border_color(theme::BORDER)
+            .text_color(theme::TEXT_PRIMARY)
+            .hover(|s| s.bg(theme::SURFACE_HOVER))
+    };
+    btn.id(ElementId::Name(SharedString::from(id.clone())))
         .debug_selector(move || id)
         .role(Role::Button)
         .aria_label(aria)
-        .h(px(32.));
-    if primary {
-        btn = btn
-            .bg(theme::ACCENT)
-            .border_color(theme::ACCENT)
-            .text_color(theme::ON_ACCENT);
-    }
-    btn.on_click(cx.listener(move |this, _, _, cx| {
-        let _ = this.cmd_tx.send(cmd.clone());
-        cx.notify();
-    }))
-    .into_any_element()
+        .cursor_pointer()
+        .child(label)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let _ = this.cmd_tx.send(cmd.clone());
+            cx.notify();
+        }))
+        .into_any_element()
 }
 
 fn item_thumbnail(item: &GalleryItem) -> Div {

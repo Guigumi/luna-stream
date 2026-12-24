@@ -186,14 +186,17 @@ impl Select {
                 14.,
             ));
         if !disabled {
-            trigger = trigger.on_click(cx.listener(move |this, _, _, cx| {
-                this.open_select = if this.open_select.as_deref() == Some(click_id.as_str()) {
-                    None
-                } else {
-                    Some(click_id.clone())
-                };
-                cx.notify();
-            }));
+            trigger = trigger
+                .hover(|s| s.bg(theme::SURFACE_HOVER))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_select = if this.open_select.as_deref() == Some(click_id.as_str()) {
+                        None
+                    } else {
+                        Some(click_id.clone())
+                    };
+                    cx.notify();
+                }));
         }
 
         let mut column = div()
@@ -239,7 +242,7 @@ fn select_option(
     let option_id = format!("{select_id}-opt-{index}");
     let value = option.value.clone();
     let label = option.label.clone();
-    div()
+    let option = div()
         .id(ElementId::Name(SharedString::from(option_id.clone())))
         .debug_selector(move || option_id.clone())
         .role(Role::Button)
@@ -260,6 +263,14 @@ fn select_option(
         } else {
             theme::TEXT_PRIMARY
         })
+        .cursor_pointer();
+    // A opção selecionada já está destacada; hover só nas demais.
+    let option = if selected {
+        option
+    } else {
+        option.hover(|s| s.bg(theme::SURFACE_HOVER))
+    };
+    option
         .child(div().flex_1().min_w(px(0.)).overflow_hidden().child(label))
         .on_click(cx.listener(move |this, _, _, cx| {
             let mut prefs = this.snapshot.prefs.clone();
@@ -439,9 +450,13 @@ impl HotkeyCapture {
                 .items_center()
                 .gap(px(8.))
                 .child(
+                    // Max-width: num popout estreito a pill sem limite estoura a linha.
                     theme::pill_badge("Pressione as teclas...")
                         .bg(theme::ACCENT_MUTED)
-                        .text_color(theme::ACCENT_HOVER),
+                        .text_color(theme::ACCENT_HOVER)
+                        .max_w(px(160.))
+                        .text_ellipsis()
+                        .line_clamp(1),
                 )
                 .child(
                     theme::flat_button("Cancelar")
@@ -457,16 +472,12 @@ impl HotkeyCapture {
                         })),
                 )
         } else {
-            let mut row =
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(theme::hotkey_chip(
-                        crate::home::hotkey_icon(bind_id, &view.snapshot),
-                        label,
-                    ));
+            let mut row = div().flex().flex_row().items_center().gap(px(8.)).child(
+                theme::hotkey_chip(crate::home::hotkey_icon(bind_id, &view.snapshot), label)
+                    .max_w(px(160.))
+                    .text_ellipsis()
+                    .line_clamp(1),
+            );
             if !bound {
                 row = row.child(
                     div()
