@@ -127,14 +127,23 @@ pub struct UiSnapshot {
 }
 
 /// Guarda o estado real das binds reportado pelo daemon e avisa se algo não registrou.
-fn apply_hotkeys_result(snapshot: &mut UiSnapshot, res: serde_json::Value) {
+fn apply_hotkeys_result(
+    snapshot: &mut UiSnapshot,
+    res: serde_json::Value,
+    hotkey_error_banner: &mut Option<String>,
+) {
     if let Ok(hk) = serde_json::from_value::<HotkeysConfigureResult>(res) {
         snapshot.hotkeys = hk.bindings;
-        snapshot.error_banner = if snapshot.hotkeys.iter().any(|b| !b.bound) {
-            "Um ou mais atalhos não puderam ser registrados no sistema.".to_string()
+        if snapshot.hotkeys.iter().any(|b| !b.bound) {
+            let message = "Um ou mais atalhos não puderam ser registrados no sistema.".to_string();
+            snapshot.error_banner = message.clone();
+            *hotkey_error_banner = Some(message);
         } else {
-            String::new()
-        };
+            if hotkey_error_banner.as_deref() == Some(snapshot.error_banner.as_str()) {
+                snapshot.error_banner.clear();
+            }
+            *hotkey_error_banner = None;
+        }
     }
 }
 
@@ -323,6 +332,7 @@ pub async fn run_supervisor(
     poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let (hotkey_tx, mut hotkey_rx) = mpsc::unbounded_channel::<HotkeyConfigureOutcome>();
     let mut hotkey_generation: u64 = 0;
+    let mut hotkey_error_banner = None;
 
     loop {
         let wanted_period =
@@ -734,8 +744,12 @@ pub async fn run_supervisor(
                 // Resultado de chamada antiga já foi substituído por outra configuração.
                 if outcome.generation == hotkey_generation {
                     match outcome.result {
-                        Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                        Err(e) => snapshot.error_banner = format_rpc_error_pt_br(&e),
+                        Ok(res) => apply_hotkeys_result(&mut snapshot, res, &mut hotkey_error_banner),
+                        Err(e) => {
+                            let message = format_rpc_error_pt_br(&e);
+                            snapshot.error_banner = message.clone();
+                            hotkey_error_banner = Some(message);
+                        }
                     }
                     sync_tray(&tray, &snapshot, &prefs).await;
                     (callbacks.on_snapshot)(snapshot.clone());
@@ -956,8 +970,45 @@ async fn sync_tray(tray: &Option<TrayController>, snapshot: &UiSnapshot, prefs: 
 
 #[cfg(test)]
 mod tests {
-    use super::poll_interval_for;
+    use super::{UiSnapshot, apply_hotkeys_result, poll_interval_for};
+    use serde_json::json;
     use std::time::Duration;
+
+    #[test]
+    fn successful_hotkey_config_keeps_an_unrelated_error() {
+        let mut snapshot = UiSnapshot {
+            error_banner: "Falha ao iniciar a gravação.".to_string(),
+            ..Default::default()
+        };
+        let mut hotkey_error_banner = Some("Falha ao registrar atalhos.".to_string());
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut hotkey_error_banner,
+        );
+
+        assert_eq!(snapshot.error_banner, "Falha ao iniciar a gravação.");
+    }
+
+    #[test]
+    fn successful_hotkey_config_clears_its_previous_error() {
+        let error = "Erro de comunicação com o motor.".to_string();
+        let mut snapshot = UiSnapshot {
+            error_banner: error.clone(),
+            ..Default::default()
+        };
+        let mut hotkey_error_banner = Some(error);
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut hotkey_error_banner,
+        );
+
+        assert!(snapshot.error_banner.is_empty());
+        assert!(hotkey_error_banner.is_none());
+    }
 
     #[test]
     fn adaptive_poll_interval_matches_activity() {

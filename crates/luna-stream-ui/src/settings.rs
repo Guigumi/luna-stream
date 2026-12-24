@@ -878,6 +878,7 @@ fn pref_chip(
         chip = chip.on_click(cx.listener(move |this, _, _, cx| {
             let mut prefs = this.snapshot.prefs.clone();
             apply(&mut prefs);
+            this.snapshot.prefs = prefs.clone();
             let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
             cx.notify();
         }));

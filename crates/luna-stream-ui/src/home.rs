@@ -278,19 +278,46 @@ fn action_button(
 
 fn save_clip_button(view: &RootView, cx: &mut Context<RootView>) -> AnyElement {
     let enabled = view.snapshot.can_save_clip && !view.snapshot.saving_clip;
-    let mut btn = theme::icon_button("save", theme::TEXT_PRIMARY)
+    let mut btn = div()
+        .size(px(40.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(if enabled {
+            theme::SURFACE
+        } else {
+            theme::SURFACE_ELEVATED
+        })
+        .border_1()
+        .border_color(theme::BORDER)
+        .rounded(px(6.))
         .id("home-save-clip")
         .debug_selector(|| "home-save-clip".into())
         .role(Role::Button)
-        .aria_label("Salvar clipe");
-    if !enabled {
-        btn = btn.bg(theme::SURFACE_ELEVATED);
-    }
+        .aria_label(if enabled {
+            "Salvar clipe"
+        } else {
+            "Salvar clipe indisponível"
+        })
+        .child(theme::lucide(
+            "save",
+            if enabled {
+                theme::TEXT_PRIMARY
+            } else {
+                theme::TEXT_MUTED
+            },
+            18.,
+        ));
     if enabled {
-        btn = btn.on_click(cx.listener(|this, _, _, cx| {
-            let _ = this.cmd_tx.send(UiCommand::SaveClip);
-            cx.notify();
-        }));
+        btn = btn
+            .hover(|s| s.bg(theme::SURFACE_HOVER))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                let _ = this.cmd_tx.send(UiCommand::SaveClip);
+                cx.notify();
+            }));
+    } else {
+        btn = btn.cursor_default();
     }
     btn.into_any_element()
 }

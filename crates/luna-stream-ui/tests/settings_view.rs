@@ -126,6 +126,26 @@ async fn switch_toggle_emits_update_preferences_with_flipped_value(cx: &mut Test
     }
 }
 
+#[gpui::test]
+async fn rapid_preference_changes_preserve_each_other(cx: &mut TestAppContext) {
+    let (_window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+
+    click(&mut vcx, "popout-clear-after-save");
+    let Ok(UiCommand::UpdatePreferences(first)) = cmd_rx.try_recv() else {
+        panic!("primeira mudança não emitiu UpdatePreferences");
+    };
+    assert!(first.clear_after_save);
+
+    click(&mut vcx, "popout-start-minimized");
+    let Ok(UiCommand::UpdatePreferences(second)) = cmd_rx.try_recv() else {
+        panic!("segunda mudança não emitiu UpdatePreferences");
+    };
+    assert!(
+        second.clear_after_save && second.start_minimized,
+        "mudanças rápidas não devem apagar a preferência anterior"
+    );
+}
+
 // 2. Seleção de dispositivo de áudio emite preferência com o device escolhido
 //    (aba Áudio). Porta do antigo `audio_device_selectors_populate_labels_and_mic_off_option`.
 #[gpui::test]

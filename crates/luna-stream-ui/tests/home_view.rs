@@ -120,6 +120,13 @@ async fn save_clip_unavailable_when_not_allowed(cx: &mut TestAppContext) {
     // can_save_clip false (padrão): o botão existe, mas o clique não envia nada
     click(&mut cx, "home-save-clip");
     assert!(cmd_rx.try_recv().is_err());
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let a11y = window
+        .update(&mut cx, |_, window, _| window.debug_a11y_tree_json())
+        .unwrap()
+        .unwrap();
+    assert!(a11y.contains("Salvar clipe indisponível"));
 
     window
         .update(&mut cx, |view, _, cx| {
