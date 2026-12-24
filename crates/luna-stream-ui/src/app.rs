@@ -157,7 +157,7 @@ impl RootView {
     ) -> impl IntoElement {
         let active = self.active_tab == tab;
         let icon_color = if active {
-            theme::ACTIVE
+            theme::ACCENT_HOVER
         } else {
             theme::TEXT_SECONDARY
         };
@@ -183,12 +183,12 @@ impl RootView {
             .py(px(6.))
             .rounded(px(4.))
             .bg(if active {
-                theme::ACTIVE_MUTED
+                theme::ACCENT_MUTED
             } else {
                 theme::SURFACE
             })
             .text_color(if active {
-                theme::ACTIVE
+                theme::ACCENT_HOVER
             } else {
                 theme::TEXT_SECONDARY
             })

@@ -874,7 +874,7 @@ fn confirm_actions(cx: &mut Context<RootView>, path: &std::path::Path) -> Div {
             div()
                 .text_size(px(12.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(theme::ACCENT_HOVER)
+                .text_color(theme::DANGER)
                 .child("Excluir?"),
         )
         .child(media_button(
@@ -931,7 +931,7 @@ fn item_thumbnail(item: &GalleryItem) -> Div {
         .w(px(156.))
         .h(px(88.))
         .bg(theme::BACKGROUND)
-        .rounded(px(2.))
+        .rounded(px(4.))
         .overflow_hidden()
         .when_some(thumb, |this, path| {
             this.child(

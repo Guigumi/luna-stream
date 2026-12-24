@@ -16,21 +16,21 @@ pub const BORDER_ACTIVE: Hsla = hsla(0.0, 0.0, 0x3E as f32 / 255.0);
 pub const ACCENT: Hsla = hsla(0.5954861, 0.8888889, 0.7882353); // #99C2F9
 pub const ACCENT_HOVER: Hsla = hsla(0.5920398, 0.9178082, 0.8568627); // #B9D7FC
 pub const ACCENT_MUTED: Hsla = hsla(0.5915033, 0.4678899, 0.2137255); // #1D3450
-pub const ACTIVE: Hsla = hsla(0.5920398, 0.9178082, 0.8568627); // #B9D7FC
-pub const ACTIVE_MUTED: Hsla = hsla(0.5875706, 0.4503817, 0.2568627); // #24405F
 pub const TEXT_PRIMARY: Hsla = hsla(0.0, 0.0, 0xFF as f32 / 255.0);
 pub const TEXT_SECONDARY: Hsla = hsla(0.0, 0.0, 0x9E as f32 / 255.0);
-pub const TEXT_MUTED: Hsla = hsla(0.0, 0.0, 0x6E as f32 / 255.0);
+// #8A é o piso que passa WCAG AA (4,5:1) sobre SURFACE em texto pequeno.
+pub const TEXT_MUTED: Hsla = hsla(0.0, 0.0, 0x8A as f32 / 255.0);
 pub const ON_ACCENT: Hsla = BACKGROUND;
-// O tema antigo definia danger == accent (sem vermelho na paleta flat)
-pub const DANGER: Hsla = ACCENT;
+// Vermelho dessaturado só para erro e ação destrutiva; azul segue como acento positivo.
+pub const DANGER: Hsla = hsla(0.0, 0.5948, 0.7); // #E08585
+pub const DANGER_MUTED: Hsla = hsla(0.0128, 0.2709, 0.1882); // #3D2523
 
 pub fn luna_card(child: impl IntoElement) -> Div {
     div()
         .bg(SURFACE)
         .border_1()
         .border_color(BORDER)
-        .rounded(px(2.))
+        .rounded(px(6.))
         .child(child)
 }
 

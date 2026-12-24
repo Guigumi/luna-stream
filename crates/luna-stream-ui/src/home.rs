@@ -119,7 +119,7 @@ fn replay_card(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     div()
                         .debug_selector(|| "home-last-saved".into())
                         .text_size(px(11.))
-                        .text_color(theme::ACTIVE)
+                        .text_color(theme::ACCENT_HOVER)
                         .child(snap.last_saved_label.clone()),
                 )
             })
@@ -340,7 +340,7 @@ fn recent_captures(view: &RootView, cx: &mut Context<RootView>, window_width: f3
                         .bg(theme::SURFACE_ELEVATED)
                         .border_1()
                         .border_color(theme::BORDER)
-                        .rounded(px(2.))
+                        .rounded(px(6.))
                         .text_size(px(12.))
                         .text_color(theme::TEXT_MUTED)
                         .child("Nenhuma captura recente encontrada em ~/Vídeos/Luna."),
@@ -403,7 +403,7 @@ fn recent_item_card(
         .bg(theme::SURFACE_ELEVATED)
         .border_1()
         .border_color(theme::BORDER)
-        .rounded(px(2.))
+        .rounded(px(6.))
         .on_click(cx.listener(move |this, _, _, cx| {
             if let Some(item) = this.snapshot.recent_items.get(index) {
                 let _ = this.cmd_tx.send(UiCommand::OpenMedia(item.path.clone()));
@@ -443,7 +443,7 @@ fn item_thumbnail(item: &GalleryItem, is_clip: bool) -> Div {
         .relative()
         .flex_1()
         .bg(theme::BACKGROUND)
-        .rounded(px(2.))
+        .rounded(px(4.))
         .overflow_hidden()
         .when_some(thumb, |this, path| {
             this.child(

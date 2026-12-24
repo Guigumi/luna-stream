@@ -632,7 +632,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
             theme::TEXT_MUTED,
         )
     } else {
-        ("Desconectado".to_string(), theme::ACCENT)
+        ("Desconectado".to_string(), theme::DANGER)
     };
     div()
         .flex()

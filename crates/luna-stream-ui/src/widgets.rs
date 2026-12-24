@@ -217,7 +217,7 @@ impl Select {
                     .bg(theme::SURFACE_ELEVATED)
                     .border_1()
                     .border_color(theme::BORDER_ACTIVE)
-                    .rounded(px(2.))
+                    .rounded(px(6.))
                     .children(options.into_iter().map(|(index, option)| {
                         let pick = std::rc::Rc::clone(&pick);
                         select_option(cx, &id, index, &option, index == self.selected, pick)
@@ -497,7 +497,7 @@ impl HotkeyCapture {
             .gap(px(4.))
             .when(conflict, |this| {
                 this.border_1()
-                    .border_color(theme::ACCENT)
+                    .border_color(theme::DANGER)
                     .rounded(px(4.))
                     .p(px(8.))
             })
@@ -535,7 +535,7 @@ impl HotkeyCapture {
                 this.child(
                     div()
                         .text_size(px(11.))
-                        .text_color(theme::ACCENT)
+                        .text_color(theme::DANGER)
                         .child("Esta tecla já está em uso por esta ação."),
                 )
             })
