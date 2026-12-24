@@ -76,11 +76,11 @@ async fn call_poll(
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, ClientError> {
-    // hotkeys.configure pode esperar o diálogo do portal da DE (até 120s no daemon)
-    let limit = if method == methods::HOTKEYS_CONFIGURE {
-        Duration::from_secs(130)
-    } else {
-        RPC_CALL_TIMEOUT
+    // configure e o primeiro start podem esperar clique do usuário em diálogo do portal
+    let limit = match method {
+        methods::HOTKEYS_CONFIGURE => Duration::from_secs(130),
+        methods::RECORD_START | methods::REPLAY_START => Duration::from_secs(60),
+        _ => RPC_CALL_TIMEOUT,
     };
     match tokio::time::timeout(limit, call(socket_path, method, params)).await {
         Ok(res) => res,
@@ -144,6 +144,9 @@ pub fn format_rpc_error_pt_br(err: &ClientError) -> String {
         ClientError::NotRunning => {
             "Motor luna-streamd não encontrado. Verifique a instalação.".to_string()
         }
+        ClientError::Rpc(1001, _) => "Já existe uma gravação em andamento.".to_string(),
+        ClientError::Rpc(1002, _) => "Nenhuma gravação em andamento.".to_string(),
+        ClientError::Rpc(1003, _) => "O arquivo de saída já existe.".to_string(),
         ClientError::Rpc(1004, _) => {
             "Sem espaço suficiente ou permissão de escrita na pasta Vídeos/Luna.".to_string()
         }
@@ -152,10 +155,17 @@ pub fn format_rpc_error_pt_br(err: &ClientError) -> String {
             "Nenhum codificador H.264 compatível foi encontrado no GStreamer.".to_string()
         }
         ClientError::Rpc(1007, _) => "Falha no pipeline de captura.".to_string(),
+        ClientError::Rpc(1008, _) => "O replay já está ativo.".to_string(),
+        ClientError::Rpc(1009, _) => "O replay não está ativo.".to_string(),
         ClientError::Rpc(1010, _) => "Aguarde alguns segundos para preencher o buffer.".to_string(),
-        ClientError::Rpc(code, msg) => format!("Erro ({code}): {msg}"),
-        ClientError::Io(e) => format!("Erro de comunicação: {e}"),
-        ClientError::Json(e) => format!("Erro de protocolo: {e}"),
+        ClientError::Rpc(code, _) => {
+            format!("O motor respondeu com um erro inesperado (código {code}).")
+        }
+        ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+            "O motor não respondeu a tempo. Tente novamente.".to_string()
+        }
+        ClientError::Io(e) => format!("Erro de comunicação com o motor: {e}"),
+        ClientError::Json(e) => format!("Resposta inválida do motor: {e}"),
     }
 }
 
@@ -402,27 +412,24 @@ pub async fn run_supervisor(
                         }
                     }
                     UiCommand::OverlayEvent(event) => {
-                        // Cooldown de 1s entre clipes (evita duplo clique via atalho)
-                        let now = Instant::now();
-                        if let Some(last) = last_clip_at
-                            && now.duration_since(last) < Duration::from_secs(1)
-                        {
-                            // Cooldown: ignora só este comando, sem encerrar o loop do supervisor
-                            continue;
-                        }
-
                         // Overlay recebido via socket IPC (atalho global, outro processo, etc.)
-                        // Exibe notificação HUD na UI
                         (callbacks.on_overlay)(event.clone());
                         // Se for clipe salvo, refresca galeria para o usuário ver o novo arquivo
                         if event.kind == OverlayKind::ClipSaved {
+                            // Cooldown de 1s evita refresh duplicado quando o atalho é repetido
+                            let now = Instant::now();
+                            if let Some(last) = last_clip_at
+                                && now.duration_since(last) < Duration::from_secs(1)
+                            {
+                                continue;
+                            }
                             gallery_mgr.refresh();
                             let file_name = event.subtitle.clone();
                             snapshot.last_saved_label = format!("Salvo: {file_name}");
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
                             snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                            snapshot.hotkey_conflict_bind_id.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                             last_clip_at = Some(now);
                         }
@@ -558,11 +565,17 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::RefreshAudioDevices => {
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
-                            && let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res)
-                        {
-                            snapshot.audio_inputs = devs.inputs;
-                            snapshot.audio_outputs = devs.outputs;
+                        match call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await {
+                            Ok(res) => {
+                                if let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res) {
+                                    snapshot.audio_inputs = devs.inputs;
+                                    snapshot.audio_outputs = devs.outputs;
+                                }
+                            }
+                            Err(_) => {
+                                snapshot.error_banner =
+                                    "Motor desconectado — dispositivos de áudio indisponíveis.".to_string();
+                            }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -623,6 +636,8 @@ pub async fn run_supervisor(
                         {
                             if let Err(e) = Command::new("xdg-open").arg(path).spawn() {
                                 tracing::warn!("falha ao abrir a mídia: {e}");
+                                snapshot.error_banner = "Não foi possível abrir a mídia.".to_string();
+                                (callbacks.on_snapshot)(snapshot.clone());
                             }
                         }
                     }
@@ -632,6 +647,9 @@ pub async fn run_supervisor(
                         {
                             if let Err(e) = Command::new("xdg-open").arg(target).spawn() {
                                 tracing::warn!("falha ao abrir a pasta de capturas: {e}");
+                                snapshot.error_banner =
+                                    "Não foi possível abrir a pasta de capturas.".to_string();
+                                (callbacks.on_snapshot)(snapshot.clone());
                             }
                         }
                     }
@@ -748,7 +766,18 @@ pub async fn run_supervisor(
                                         }
                                         Err(e) => {
                                             tracing::warn!("Falha ao auto-spawnar luna-streamd em {}: {e}", bin_path.display());
+                                            let msg = "Motor indisponível: não foi possível iniciar luna-streamd.";
+                                            if snapshot.error_banner != msg {
+                                                snapshot.error_banner = msg.to_string();
+                                                (callbacks.on_snapshot)(snapshot.clone());
+                                            }
                                         }
+                                    }
+                                } else {
+                                    let msg = "Motor indisponível: luna-streamd não encontrado. Verifique a instalação.";
+                                    if snapshot.error_banner != msg {
+                                        snapshot.error_banner = msg.to_string();
+                                        (callbacks.on_snapshot)(snapshot.clone());
                                     }
                                 }
                             }

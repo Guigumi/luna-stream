@@ -815,11 +815,12 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
                     )),
             ))
         })
-        .child(about_row(prefix))
+        .child(about_row(view, prefix))
 }
 
-fn about_row(prefix: &str) -> Div {
+fn about_row(view: &RootView, prefix: &str) -> Div {
     let github_id = format!("{prefix}-github-link");
+    let cmd_tx = view.cmd_tx.clone();
     div()
         .flex()
         .flex_row()
@@ -836,10 +837,16 @@ fn about_row(prefix: &str) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::TEXT_SECONDARY)
                 .child("GitHub")
-                .on_click(|_event, _window, _cx| {
-                    let _ = std::process::Command::new("xdg-open")
+                .on_click(move |_event, _window, _cx| {
+                    if std::process::Command::new("xdg-open")
                         .arg(GITHUB_URL)
-                        .spawn();
+                        .spawn()
+                        .is_err()
+                    {
+                        let _ = cmd_tx.send(UiCommand::UiError(
+                            "Não foi possível abrir o link do GitHub.".to_string(),
+                        ));
+                    }
                 }),
         )
         .child(

@@ -389,6 +389,7 @@ fn recent_item_card(
 ) -> AnyElement {
     let is_clip = item.kind == MediaKind::Clip;
     let title = item.title.clone();
+    let path = item.path.clone();
     div()
         .id(ElementId::named_usize("home-recent-item", index))
         .debug_selector(move || format!("home-recent-item-{index}"))
@@ -405,9 +406,7 @@ fn recent_item_card(
         .border_color(theme::BORDER)
         .rounded(px(6.))
         .on_click(cx.listener(move |this, _, _, cx| {
-            if let Some(item) = this.snapshot.recent_items.get(index) {
-                let _ = this.cmd_tx.send(UiCommand::OpenMedia(item.path.clone()));
-            }
+            let _ = this.cmd_tx.send(UiCommand::OpenMedia(path.clone()));
             cx.notify();
         }))
         .child(item_thumbnail(item, is_clip))

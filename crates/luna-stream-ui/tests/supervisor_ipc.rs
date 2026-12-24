@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD};
 use luna_stream_ui::gallery::{GalleryFilter, MediaKind};
+use luna_stream_ui::overlay::{OverlayEvent, OverlayKind};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, UiSnapshot, format_rpc_error_pt_br,
     run_supervisor,
@@ -198,6 +199,9 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         let quit_called = Arc::new(AtomicBool::new(false));
         let quit_ref = quit_called.clone();
 
+        let overlay_events: Arc<Mutex<Vec<OverlayKind>>> = Arc::new(Mutex::new(Vec::new()));
+        let overlay_ref = overlay_events.clone();
+
         let callbacks = SupervisorCallbacks {
             on_snapshot: Box::new(move |snap| {
                 let mut guard = snap_ref.lock().unwrap();
@@ -207,7 +211,9 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             on_quit: Box::new(move || {
                 quit_ref.store(true, Ordering::SeqCst);
             }),
-            on_overlay: Box::new(move |_event| {}),
+            on_overlay: Box::new(move |event| {
+                overlay_ref.lock().unwrap().push(event.kind);
+            }),
         };
 
         let cfg = SupervisorConfig {
@@ -364,6 +370,31 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             assert!(snap.confirming_delete_path.is_empty());
             assert!(!test_clip.exists(), "arquivo deve ter sido apagado após confirmação");
             assert_eq!(snap.gallery_items.len(), 0);
+        }
+
+        // Cooldown de 1s só vale para o refresh de ClipSaved; outros eventos do
+        // daemon (ex.: RecordStarted) não podem ser engolidos dentro da janela.
+        cmd_tx
+            .send(UiCommand::OverlayEvent(OverlayEvent {
+                kind: OverlayKind::ClipSaved,
+                title: "Clipe salvo".into(),
+                subtitle: "Clip_01.mp4".into(),
+            }))
+            .unwrap();
+        cmd_tx
+            .send(UiCommand::OverlayEvent(OverlayEvent {
+                kind: OverlayKind::RecordStarted,
+                title: "Gravação iniciada".into(),
+                subtitle: "Capturando vídeo e áudio".into(),
+            }))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        {
+            let events = overlay_events.lock().unwrap().clone();
+            assert!(
+                events.contains(&OverlayKind::RecordStarted),
+                "RecordStarted dentro de 1s de ClipSaved não pode ser descartado: {events:?}"
+            );
         }
 
         // Encerramento
