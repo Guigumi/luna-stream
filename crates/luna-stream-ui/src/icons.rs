@@ -36,6 +36,10 @@ const ICONS: &[(&str, &str)] = &[
     ),
     ("gear", include_str!("../assets/lucide/gear.svg")),
     ("close", include_str!("../assets/lucide/close.svg")),
+    (
+        "triangle-alert",
+        include_str!("../assets/lucide/triangle-alert.svg"),
+    ),
     ("video", include_str!("../assets/lucide/video.svg")),
     ("circle", include_str!("../assets/lucide/circle.svg")),
     ("eye", include_str!("../assets/lucide/eye.svg")),

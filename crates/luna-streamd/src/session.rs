@@ -535,7 +535,7 @@ impl SessionManager {
                 bytes_written,
                 encoder: Some(encoder),
                 format: Some(format),
-                last_error: last_err.or_else(|| sync::lock(&session.last_error).clone()),
+                last_error: last_err.or_else(|| sync::lock(&session.last_error).take()),
             };
         }
 
@@ -738,7 +738,7 @@ impl SessionManager {
                 max_ram_mb: session.replay_max_ram_mb,
                 encoder: Some(session.encoder_name.clone()),
                 hotkey_bound: cfg.get(HOTKEY_SAVE_CLIP).map(|c| c.bound).unwrap_or(false),
-                last_error: sync::lock(&session.last_error).clone(),
+                last_error: sync::lock(&session.last_error).take(),
             };
         }
 

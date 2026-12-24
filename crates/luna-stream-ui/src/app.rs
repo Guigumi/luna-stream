@@ -213,14 +213,17 @@ impl RootView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
-            .py(px(8.))
-            .bg(theme::SURFACE_ELEVATED)
-            .border_b_1()
-            .border_color(theme::BORDER)
+            .pl(px(9.))
+            .pr(px(8.))
+            .py(px(6.))
+            .bg(theme::DANGER_MUTED)
+            .border_l_3()
+            .border_color(theme::DANGER)
+            .child(theme::lucide("triangle-alert", theme::DANGER, 16.))
             .child(
                 div()
                     .flex_1()
+                    .min_w(px(0.))
                     .text_size(px(12.))
                     .child(self.snapshot.error_banner.clone()),
             )
@@ -229,6 +232,9 @@ impl RootView {
                     .id("error-dismiss")
                     .role(Role::Button)
                     .aria_label("Fechar aviso")
+                    .h(px(28.))
+                    .px(px(10.))
+                    .text_size(px(11.))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let _ = this.cmd_tx.send(UiCommand::DismissError);
                         cx.notify();

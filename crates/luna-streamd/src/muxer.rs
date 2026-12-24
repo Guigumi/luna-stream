@@ -533,7 +533,7 @@ impl LiveRecordMuxer {
         };
         let duration_ms = elapsed_ms.saturating_sub(paused_total + live_pause_ms);
         let bytes = self.bytes_written.load(Ordering::Relaxed);
-        let err = sync::lock(&self.last_error).clone();
+        let err = sync::lock(&self.last_error).take();
         (
             duration_ms,
             bytes,
