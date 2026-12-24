@@ -106,6 +106,8 @@ pub fn render_popout(view: &RootView, cx: &mut Context<RootView>, window_width: 
                                 .items_center()
                                 .justify_center()
                                 .rounded(px(6.))
+                                .hover(|s| s.bg(theme::SURFACE_HOVER))
+                                .cursor_pointer()
                                 .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_popout();
@@ -777,7 +779,7 @@ fn system_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div
         ))
         .child(setting_row(
             "Animação",
-            "Entrada e saída suave do cartão (0,16s / 0,13s).",
+            "Entrada e saída suave do cartão.",
             Switch {
                 id: format!("{prefix}-overlay-animation"),
                 aria: "Animação da HUD",

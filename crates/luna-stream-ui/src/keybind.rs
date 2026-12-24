@@ -222,7 +222,7 @@ pub fn validate_hotkey(candidate: &str, other_hotkeys: &[&str]) -> Result<String
         .iter()
         .any(|other| same_hotkey(other, trimmed))
     {
-        return Err("Este atalho já está em uso pela outra ação.");
+        return Err("Este atalho já está em uso por outra ação.");
     }
 
     let xdg_trigger = trimmed

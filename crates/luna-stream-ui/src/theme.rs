@@ -99,6 +99,7 @@ pub fn lucide(name: &'static str, color: Hsla, size: f32) -> Img {
     .h(px(size))
 }
 
+/// Mesmas regras de `pill_badge`; só o ícone diferencia os dois chips.
 pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Div {
     div()
         .h(px(20.))
@@ -109,11 +110,11 @@ pub fn hotkey_chip(icon_name: &'static str, text: impl Into<SharedString>) -> Di
         .gap(px(5.))
         .bg(SURFACE_ELEVATED)
         .border_1()
-        .border_color(BORDER_ACTIVE)
+        .border_color(BORDER)
         .rounded(px(4.))
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(TEXT_PRIMARY)
+        .text_color(TEXT_SECONDARY)
         .child(lucide(icon_name, TEXT_SECONDARY, 16.))
         .child(text.into())
 }

@@ -149,9 +149,9 @@ impl Tray for LunaTray {
         .into();
 
         let replay_label = if self.state.replay_active {
-            "Desligar Replay"
+            "Parar replay"
         } else {
-            "Ligar Replay"
+            "Iniciar replay"
         };
         let replay_item = StandardItem {
             label: replay_label.into(),

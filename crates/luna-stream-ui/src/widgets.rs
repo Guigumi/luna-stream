@@ -282,7 +282,7 @@ fn select_option(
         .into_any_element()
 }
 
-/// Contador com passos (NumericStepper do Slint): `− valor unidade +`.
+/// Contador com passos (NumericStepper do Slint): ícones − valor unidade +.
 pub struct Stepper {
     pub id: String,
     pub value: u32,
@@ -313,7 +313,7 @@ impl Stepper {
             .child(stepper_button(
                 cx,
                 format!("{}-dec", self.id),
-                "−",
+                "minus",
                 "Diminuir valor",
                 decrement,
                 std::rc::Rc::clone(&apply),
@@ -334,7 +334,7 @@ impl Stepper {
             .child(stepper_button(
                 cx,
                 format!("{}-inc", self.id),
-                "+",
+                "plus",
                 "Aumentar valor",
                 increment,
                 std::rc::Rc::clone(&apply),
@@ -347,32 +347,46 @@ impl Stepper {
 fn stepper_button(
     cx: &mut Context<RootView>,
     id: String,
-    glyph: &'static str,
+    icon_name: &'static str,
     aria: &'static str,
     target: u32,
     apply: PrefApplier,
     disabled: bool,
 ) -> AnyElement {
-    let mut button = theme::flat_button(glyph)
+    // Montado à mão: flat_button só aceita texto e o passo agora é ícone Lucide.
+    let mut button = div()
+        .h(px(28.))
+        .w(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::SURFACE)
+        .border_1()
+        .border_color(theme::BORDER)
+        .rounded(px(6.))
         .id(ElementId::Name(SharedString::from(id.clone())))
         .debug_selector(move || id.clone())
         .role(Role::Button)
         .aria_label(aria)
-        .h(px(28.))
-        .w(px(28.))
-        .px(px(0.))
-        .text_color(if disabled {
-            theme::TEXT_MUTED
-        } else {
-            theme::TEXT_PRIMARY
-        });
+        .child(theme::lucide(
+            icon_name,
+            if disabled {
+                theme::TEXT_MUTED
+            } else {
+                theme::TEXT_PRIMARY
+            },
+            14.,
+        ));
     if !disabled {
-        button = button.on_click(cx.listener(move |this, _, _, cx| {
-            let mut prefs = this.snapshot.prefs.clone();
-            apply(&mut prefs, target);
-            let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
-            cx.notify();
-        }));
+        button = button
+            .hover(|s| s.bg(theme::SURFACE_HOVER))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let mut prefs = this.snapshot.prefs.clone();
+                apply(&mut prefs, target);
+                let _ = this.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
+                cx.notify();
+            }));
     }
     button.into_any_element()
 }
@@ -547,7 +561,7 @@ impl HotkeyCapture {
                     div()
                         .text_size(px(11.))
                         .text_color(theme::DANGER)
-                        .child("Esta tecla já está em uso por esta ação."),
+                        .child("Este atalho já está em uso por outra ação."),
                 )
             })
             .into_any_element()

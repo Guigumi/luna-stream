@@ -57,7 +57,7 @@ fn test_validate_hotkey_collision() {
     );
     assert_eq!(
         validate_hotkey("Alt + F8", &["ALT+F8"]).unwrap_err(),
-        "Este atalho já está em uso pela outra ação."
+        "Este atalho já está em uso por outra ação."
     );
     assert_eq!(
         validate_hotkey("", &["ALT+F9"]).unwrap_err(),

@@ -176,6 +176,13 @@ fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> impl IntoElement 
                                 .debug_selector(|| "gallery-filter-close".into())
                                 .role(Role::Button)
                                 .aria_label("Fechar filtros")
+                                .size(px(28.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .hover(|s| s.bg(theme::SURFACE_HOVER))
+                                .cursor_pointer()
                                 .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.filter_menu_open = false;

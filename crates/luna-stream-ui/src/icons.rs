@@ -40,8 +40,8 @@ const ICONS: &[(&str, &str)] = &[
         "triangle-alert",
         include_str!("../assets/lucide/triangle-alert.svg"),
     ),
-    ("video", include_str!("../assets/lucide/video.svg")),
-    ("circle", include_str!("../assets/lucide/circle.svg")),
+    ("minus", include_str!("../assets/lucide/minus.svg")),
+    ("plus", include_str!("../assets/lucide/plus.svg")),
     ("eye", include_str!("../assets/lucide/eye.svg")),
     (
         "chevron-left",
