@@ -57,7 +57,7 @@ fn test_validate_hotkey_collision() {
     );
     assert_eq!(
         validate_hotkey("Alt + F8", &["ALT+F8"]).unwrap_err(),
-        "Este atalho já está em uso pela outra ação."
+        "Este atalho já está em uso por outra ação."
     );
     assert_eq!(
         validate_hotkey("", &["ALT+F9"]).unwrap_err(),
@@ -78,23 +78,23 @@ fn test_default_hotkey_for_each_bind_id() {
 }
 
 #[test]
-fn test_slint_key_codes_and_alt_plus_letter() {
-    // Slint Key::Alt (\u{0012}) não deve capturar como tecla final
+fn test_legacy_key_codes_and_alt_plus_letter() {
+    // Código legado de Alt (\u{0012}) não deve capturar como tecla final
     assert_eq!(
         parse_key_event("\u{0012}", true, false, false, false),
         KeyCaptureOutcome::IgnoredModifierOnly
     );
-    // Slint Key::Control (\u{0011})
+    // Código legado de Control (\u{0011})
     assert_eq!(
         parse_key_event("\u{0011}", false, true, false, false),
         KeyCaptureOutcome::IgnoredModifierOnly
     );
-    // Slint Key::Shift (\u{0010})
+    // Código legado de Shift (\u{0010})
     assert_eq!(
         parse_key_event("\u{0010}", false, false, true, false),
         KeyCaptureOutcome::IgnoredModifierOnly
     );
-    // Slint Key::Meta (\u{0017})
+    // Código legado de Meta (\u{0017})
     assert_eq!(
         parse_key_event("\u{0017}", false, false, false, true),
         KeyCaptureOutcome::IgnoredModifierOnly
@@ -116,19 +116,19 @@ fn test_slint_key_codes_and_alt_plus_letter() {
         KeyCaptureOutcome::ResetDefault
     );
 
-    // ALT + G: Slint envia "g" com alt=true
+    // ALT + G: formato legado envia "g" com alt=true
     assert_eq!(
         parse_key_event("g", true, false, false, false),
         KeyCaptureOutcome::Captured("ALT+G".into())
     );
 
-    // ALT + F8: Slint envia "\u{F70B}" com alt=true
+    // ALT + F8: formato legado envia "\u{F70B}" com alt=true
     assert_eq!(
         parse_key_event("\u{F70B}", true, false, false, false),
         KeyCaptureOutcome::Captured("ALT+F8".into())
     );
 
-    // F8 sozinho: Slint envia "\u{F70B}" com modifiers=false
+    // F8 sozinho: formato legado envia "\u{F70B}" com modifiers=false
     assert_eq!(
         parse_key_event("\u{F70B}", false, false, false, false),
         KeyCaptureOutcome::Captured("F8".into())

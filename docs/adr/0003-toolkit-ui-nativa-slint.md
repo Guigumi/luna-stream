@@ -1,6 +1,6 @@
 # ADR-0003: Toolkit da UI Nativa — Slint (Royalty-Free 2.0) + ksni
 
-- **Status:** aceita
+- **Status:** superseded by [ADR-0005](0005-toolkit-ui-gpui-ksni.md)
 - **Data:** 2026-11-07
 
 ## Contexto

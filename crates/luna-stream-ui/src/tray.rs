@@ -57,68 +57,37 @@ impl TrayState {
     }
 }
 
-/// Gera ícone ARGB32 procedural de 32x32 pixels nos três estados visuais do Luna Stream.
-pub fn generate_tray_icon(state: TrayVisualState) -> Icon {
-    const W: usize = 32;
-    const H: usize = 32;
-    let mut data = Vec::with_capacity(W * H * 4);
+const TRAY_IDLE_32: &[u8] = include_bytes!("../assets/tray-idle-32.png");
+const TRAY_IDLE_64: &[u8] = include_bytes!("../assets/tray-idle-64.png");
+const TRAY_RECORDING_32: &[u8] = include_bytes!("../assets/tray-recording-32.png");
+const TRAY_RECORDING_64: &[u8] = include_bytes!("../assets/tray-recording-64.png");
 
-    for y in 0..H {
-        for x in 0..W {
-            let fx = x as f32 + 0.5;
-            let fy = y as f32 + 0.5;
-
-            // Distância ao centro do disco base
-            let dx = fx - 15.5;
-            let dy = fy - 15.5;
-            let d_disc = (dx * dx + dy * dy).sqrt();
-
-            // Distância ao centro do ponto indicador (canto inferior direito)
-            let dot_dx = fx - 24.0;
-            let dot_dy = fy - 24.0;
-            let d_dot = (dot_dx * dot_dx + dot_dy * dot_dy).sqrt();
-
-            // Lua / anel crescente
-            let moon_dx = fx - 14.5;
-            let moon_dy = fy - 14.5;
-            let d_moon = (moon_dx * moon_dx + moon_dy * moon_dy).sqrt();
-
-            let cut_dx = fx - 17.5;
-            let cut_dy = fy - 12.5;
-            let d_cut = (cut_dx * cut_dx + cut_dy * cut_dy).sqrt();
-
-            let is_moon = d_moon <= 8.0 && d_cut > 6.0;
-
-            let is_dot = match state {
-                TrayVisualState::Idle => false,
-                TrayVisualState::ReplayActive | TrayVisualState::Recording => d_dot <= 4.0,
-            };
-
-            let (a, r, g, b) = if is_dot {
-                match state {
-                    TrayVisualState::Recording => (255, 153, 194, 249), // #99C2F9
-                    TrayVisualState::ReplayActive => (255, 185, 215, 252), // #B9D7FC
-                    TrayVisualState::Idle => (0, 0, 0, 0),
-                }
-            } else if is_moon {
-                (255, 153, 194, 249) // #99C2F9
-            } else if d_disc <= 14.0 {
-                (255, 20, 20, 20) // #141414
-            } else {
-                (0, 0, 0, 0)
-            };
-
-            data.push(a);
-            data.push(r);
-            data.push(g);
-            data.push(b);
-        }
+fn decode_tray_icon(png: &[u8]) -> Icon {
+    let pixmap =
+        tiny_skia::Pixmap::decode_png(png).expect("ícone da bandeja embutido é PNG válido");
+    let mut data = Vec::with_capacity((pixmap.width() * pixmap.height()) as usize * 4);
+    for px in pixmap.pixels() {
+        let c = px.demultiply();
+        data.extend_from_slice(&[c.alpha(), c.red(), c.green(), c.blue()]);
     }
-
     Icon {
-        width: W as i32,
-        height: H as i32,
+        width: pixmap.width() as i32,
+        height: pixmap.height() as i32,
         data,
+    }
+}
+
+/// Ícones da bandeja nos estados ocioso e replay/gravação ativos.
+pub fn tray_icons(state: TrayVisualState) -> Vec<Icon> {
+    match state {
+        TrayVisualState::Idle => vec![
+            decode_tray_icon(TRAY_IDLE_32),
+            decode_tray_icon(TRAY_IDLE_64),
+        ],
+        TrayVisualState::ReplayActive | TrayVisualState::Recording => vec![
+            decode_tray_icon(TRAY_RECORDING_32),
+            decode_tray_icon(TRAY_RECORDING_64),
+        ],
     }
 }
 
@@ -143,7 +112,7 @@ impl Tray for LunaTray {
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        vec![generate_tray_icon(self.state.visual_state())]
+        tray_icons(self.state.visual_state())
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
@@ -180,9 +149,9 @@ impl Tray for LunaTray {
         .into();
 
         let replay_label = if self.state.replay_active {
-            "Desligar Replay"
+            "Parar replay"
         } else {
-            "Ligar Replay"
+            "Iniciar replay"
         };
         let replay_item = StandardItem {
             label: replay_label.into(),

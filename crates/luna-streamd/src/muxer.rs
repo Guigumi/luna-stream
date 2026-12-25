@@ -331,10 +331,10 @@ impl LiveRecordMuxer {
         let mut appsrc_map = HashMap::new();
         let mut caps_set = HashSet::new();
         for track in &tracks {
-            if let Some(elem) = pipeline.by_name(track.sink_name()) {
-                if let Ok(appsrc) = elem.dynamic_cast::<AppSrc>() {
-                    appsrc_map.insert(*track, appsrc);
-                }
+            if let Some(elem) = pipeline.by_name(track.sink_name())
+                && let Ok(appsrc) = elem.dynamic_cast::<AppSrc>()
+            {
+                appsrc_map.insert(*track, appsrc);
             }
         }
 
@@ -437,13 +437,13 @@ impl LiveRecordMuxer {
                     gst::ClockTime::from_seconds(5),
                     &[gst::MessageType::Eos, gst::MessageType::Error],
                 );
-                if let Some(msg) = msg {
-                    if let gst::MessageView::Error(err) = msg.view() {
-                        let err_msg = err.error().to_string();
-                        error!("Erro no bus durante encerramento de gravação: {err_msg}");
-                        *sync::lock(&last_error) = Some(err_msg.clone());
-                        fatal_error = Some(err_msg);
-                    }
+                if let Some(msg) = msg
+                    && let gst::MessageView::Error(err) = msg.view()
+                {
+                    let err_msg = err.error().to_string();
+                    error!("Erro no bus durante encerramento de gravação: {err_msg}");
+                    *sync::lock(&last_error) = Some(err_msg.clone());
+                    fatal_error = Some(err_msg);
                 }
             }
         }
@@ -533,7 +533,7 @@ impl LiveRecordMuxer {
         };
         let duration_ms = elapsed_ms.saturating_sub(paused_total + live_pause_ms);
         let bytes = self.bytes_written.load(Ordering::Relaxed);
-        let err = sync::lock(&self.last_error).clone();
+        let err = sync::lock(&self.last_error).take();
         (
             duration_ms,
             bytes,

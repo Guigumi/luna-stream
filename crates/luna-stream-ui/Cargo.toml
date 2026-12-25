@@ -2,7 +2,7 @@
 name = "luna-stream-ui"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.92"
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 
@@ -14,24 +14,27 @@ path = "src/lib.rs"
 name = "luna-stream"
 path = "src/main.rs"
 
+[[bin]]
+name = "luna-stream-ui"
+path = "src/ui.rs"
+
 [dependencies]
 luna-stream-proto.workspace = true
 luna-streamctl.workspace = true
 luna-stream-overlay.workspace = true
-slint.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
 ksni.workspace = true
 tokio.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
 chrono.workspace = true
+tiny-skia.workspace = true
 nix.workspace = true
-
-
-[build-dependencies]
-slint-build.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-i-slint-backend-testing.workspace = true
+gpui = { workspace = true, features = ["test-support"] }

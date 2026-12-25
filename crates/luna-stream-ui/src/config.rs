@@ -166,7 +166,7 @@ pub struct UiPreferences {
     #[serde(default)]
     pub overlay_appearance: OverlayAppearance,
 
-    // Campos legados para retrocompatibilidade Slint v1 antes de Task 8
+    // Campos legados da era Slint: mantidos só para carregar configs antigas
     #[serde(default = "default_ram_mb", skip_serializing)]
     pub replay_max_ram_mb: u32,
     #[serde(default, skip_serializing)]
@@ -210,6 +210,11 @@ impl Default for UiPreferences {
     }
 }
 
+/// `(min, max)` normalizado: `clamp` panica quando min > max.
+fn ordered_bounds(a: u32, b: u32) -> (u32, u32) {
+    (a.min(b), a.max(b))
+}
+
 /// Calcula o limite máximo de segundos de replay com base na cota de RAM e no bitrate atual em Kbps.
 pub fn max_replay_secs_for(max_buffer_ram_mb: u32, bitrate_kbps: u32, hard_cap_secs: u32) -> u32 {
     ((max_buffer_ram_mb as u64 * 8_192) / (bitrate_kbps.max(1_000) as u64))
@@ -226,10 +231,12 @@ impl UiPreferences {
 
     /// Sanitiza valores contra as capacidades reais do hardware reportadas pelo daemon.
     pub fn sanitize_with_caps(mut self, caps: &SystemCapabilitiesResult) -> Self {
-        self.bitrate_kbps = self
-            .bitrate_kbps
-            .clamp(caps.min_bitrate_kbps, caps.max_bitrate_kbps);
-        self.fps = self.fps.clamp(caps.min_fps, caps.max_fps);
+        // Limites vêm do daemon e podem chegar invertidos; `clamp` panica com min > max.
+        let (min_bitrate, max_bitrate) =
+            ordered_bounds(caps.min_bitrate_kbps, caps.max_bitrate_kbps);
+        let (min_fps, max_fps) = ordered_bounds(caps.min_fps, caps.max_fps);
+        self.bitrate_kbps = self.bitrate_kbps.clamp(min_bitrate, max_bitrate);
+        self.fps = self.fps.clamp(min_fps, max_fps);
         let max_secs = max_replay_secs_for(
             caps.max_buffer_ram_mb,
             self.bitrate_kbps,
@@ -506,7 +513,64 @@ impl UiPreferences {
             || self.resolution != other.resolution
             || self.format != other.format
             || self.audio_profile != other.audio_profile
+            || self.noise_suppression != other.noise_suppression
             || self.output_device != other.output_device
             || self.mic_device != other.mic_device
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn caps(
+        min_bitrate: u32,
+        max_bitrate: u32,
+        min_fps: u32,
+        max_fps: u32,
+    ) -> SystemCapabilitiesResult {
+        SystemCapabilitiesResult {
+            min_bitrate_kbps: min_bitrate,
+            max_bitrate_kbps: max_bitrate,
+            min_fps,
+            max_fps,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sanitize_with_caps_clamps_and_tolerates_inverted_limits() {
+        let prefs = UiPreferences {
+            bitrate_kbps: 100_000,
+            fps: 300,
+            ..UiPreferences::default()
+        };
+
+        let prefs = prefs.sanitize_with_caps(&caps(8_000, 60_000, 15, 240));
+        assert_eq!(prefs.bitrate_kbps, 60_000);
+        assert_eq!(prefs.fps, 240);
+
+        // Limites invertidos pelo daemon não podem fazer `clamp` panicar.
+        let prefs = prefs.sanitize_with_caps(&caps(60_000, 8_000, 240, 15));
+        assert_eq!(prefs.bitrate_kbps, 60_000);
+        assert_eq!(prefs.fps, 240);
+    }
+
+    #[test]
+    fn session_restart_includes_noise_but_not_general_controls() {
+        let base = UiPreferences::default();
+
+        let mut noise = base.clone();
+        noise.noise_suppression = NoiseSuppression::Good;
+        assert!(base.requires_session_restart(&noise));
+
+        let mut bitrate = base.clone();
+        bitrate.bitrate_kbps = 20_000;
+        assert!(base.requires_session_restart(&bitrate));
+
+        let mut general = base.clone();
+        general.overlay_enabled = !base.overlay_enabled;
+        general.clear_after_save = !base.clear_after_save;
+        assert!(!base.requires_session_restart(&general));
     }
 }

@@ -5,7 +5,7 @@
 //! Sem processo residente e sem GPU.
 
 use std::io::Read;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use luna_stream_overlay::OverlayRequest;
 
@@ -14,6 +14,9 @@ fn main() {}
 
 #[cfg(target_os = "linux")]
 fn main() {
+    // O scan de fontes do sistema roda em paralelo ao setup do Wayland.
+    std::thread::spawn(luna_stream_overlay::preload_fonts);
+
     let mut input = String::new();
     if std::io::stdin().read_to_string(&mut input).is_err() {
         return;
@@ -66,8 +69,9 @@ mod imp {
     const WIDTH: u32 = 280;
     const HEIGHT: u32 = 56;
     const MARGIN: i32 = 20;
-    const FRAME_MS: u64 = 30;
-    const ANIMATION_FRAMES: u32 = 6;
+    const FRAME_MS: u64 = 16;
+    const ENTER_FRAMES: u32 = 10;
+    const EXIT_FRAMES: u32 = 8;
 
     struct App {
         registry_state: RegistryState,
@@ -87,7 +91,7 @@ mod imp {
 
         let compositor_state = CompositorState::bind(&globals, &qh)?;
         let shm = Shm::bind(&globals, &qh)?;
-        // Sem zwlr_layer_shell_v1 (GNOME/X11) o fallback fica com o toast da UI.
+        // Sem zwlr_layer_shell_v1 (GNOME/X11) a HUD não tem como aparecer.
         let Ok(layer_shell) = LayerShell::bind(&globals, &qh) else {
             return Ok(());
         };
@@ -131,10 +135,11 @@ mod imp {
         if app.configured && !app.closed {
             let animated = app.request.appearance.animation_enabled;
             if animated {
-                for i in 1..=ANIMATION_FRAMES {
-                    app.present(&conn, i as f32 / ANIMATION_FRAMES as f32)?;
+                for i in 1..=ENTER_FRAMES {
+                    let started = Instant::now();
+                    app.present(&conn, i as f32 / ENTER_FRAMES as f32)?;
                     let _ = queue.dispatch_pending(&mut app);
-                    std::thread::sleep(Duration::from_millis(FRAME_MS));
+                    sleep_frame(started);
                 }
             } else {
                 app.present(&conn, 1.0)?;
@@ -144,15 +149,26 @@ mod imp {
             std::thread::sleep(app.request.appearance.visible_duration());
 
             if animated {
-                for i in (0..ANIMATION_FRAMES).rev() {
-                    app.present(&conn, i as f32 / ANIMATION_FRAMES as f32)?;
+                // Saída mais curta: o ease-out faz o cartão pairar e sumir rápido no fim.
+                for i in (0..EXIT_FRAMES).rev() {
+                    let started = Instant::now();
+                    app.present(&conn, i as f32 / EXIT_FRAMES as f32)?;
                     let _ = queue.dispatch_pending(&mut app);
-                    std::thread::sleep(Duration::from_millis(FRAME_MS));
+                    sleep_frame(started);
                 }
             }
         }
         conn.flush()?;
         Ok(())
+    }
+
+    // Desconta o tempo de raster/commit para o período de frame não escorregar.
+    fn sleep_frame(started: Instant) {
+        let frame = Duration::from_millis(FRAME_MS);
+        let elapsed = started.elapsed();
+        if elapsed < frame {
+            std::thread::sleep(frame - elapsed);
+        }
     }
 
     impl App {

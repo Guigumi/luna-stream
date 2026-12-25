@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use luna_stream_proto::{HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD};
 use luna_stream_ui::gallery::{GalleryFilter, MediaKind};
+use luna_stream_ui::overlay::{OverlayEvent, OverlayKind};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, UiSnapshot, format_rpc_error_pt_br,
     run_supervisor,
@@ -88,6 +89,8 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                                 })
                             }
                             "hotkeys.configure" => {
+                                // Simula portal lento: o supervisor não pode travar esperando.
+                                tokio::time::sleep(Duration::from_millis(200)).await;
                                 let p = &req["params"];
                                 let bindings = p["bindings"]
                                     .as_array()
@@ -198,6 +201,9 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
         let quit_called = Arc::new(AtomicBool::new(false));
         let quit_ref = quit_called.clone();
 
+        let overlay_events: Arc<Mutex<Vec<OverlayKind>>> = Arc::new(Mutex::new(Vec::new()));
+        let overlay_ref = overlay_events.clone();
+
         let callbacks = SupervisorCallbacks {
             on_snapshot: Box::new(move |snap| {
                 let mut guard = snap_ref.lock().unwrap();
@@ -207,7 +213,9 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             on_quit: Box::new(move || {
                 quit_ref.store(true, Ordering::SeqCst);
             }),
-            on_overlay: Box::new(move |_event| {}),
+            on_overlay: Box::new(move |event| {
+                overlay_ref.lock().unwrap().push(event.kind);
+            }),
         };
 
         let cfg = SupervisorConfig {
@@ -266,13 +274,14 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
                 trigger: "CTRL+F12".into(),
             })
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-
+        // Pref aparece antes do hotkeys.configure (200ms no mock) terminar.
+        tokio::time::sleep(Duration::from_millis(50)).await;
         {
             let snap = last_snapshot.lock().unwrap().clone();
             assert_eq!(snap.prefs.record_hotkey, "CTRL+F12");
             assert!(snap.hotkey_conflict_bind_id.is_empty());
         }
+        tokio::time::sleep(Duration::from_millis(300)).await;
 
         // Captura da bind de toggle de captura (replay) atualiza a pref correta
         cmd_tx
@@ -314,7 +323,8 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             );
         }
 
-        // Tenta mudar bitrate durante replay ativo → deve ser BLOQUEADO com banner de erro
+        // Bitrate durante replay ativo é recusado: a sessão vigente não pode mudar.
+        let before_bitrate = last_snapshot.lock().unwrap().prefs.bitrate_kbps;
         let mut prefs_update2 = last_snapshot.lock().unwrap().prefs.clone();
         prefs_update2.bitrate_kbps = 28000;
         prefs_update2.record_hotkey = "ALT+F9".into();
@@ -325,13 +335,17 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
 
         {
             let snap = last_snapshot.lock().unwrap().clone();
-            // bitrate deve permanecer no valor original (bloqueado por replay ativo)
-            assert_eq!(snap.prefs.bitrate_kbps, 15000, "bitrate_kbps não deve mudar durante replay ativo");
-            // banner de erro deve ter sido exibido
-            assert!(
-                snap.error_banner.contains("Pare a gravação ou o replay"),
-                "deve exibir banner de erro ao tentar mudar config que exige restart: {}",
-                snap.error_banner
+            assert_eq!(
+                snap.prefs.bitrate_kbps, before_bitrate,
+                "bitrate_kbps não deve mudar durante replay ativo"
+            );
+            assert_eq!(
+                snap.error_banner,
+                "Pare a gravação ou o replay antes de alterar estas configurações."
+            );
+            assert_eq!(
+                snap.prefs.record_hotkey, "CTRL+F12",
+                "rejeição não deve sobrescrever binds customizados"
             );
         }
 
@@ -359,6 +373,31 @@ async fn supervisor_lifecycle_ipc_and_gallery_v2() {
             assert!(snap.confirming_delete_path.is_empty());
             assert!(!test_clip.exists(), "arquivo deve ter sido apagado após confirmação");
             assert_eq!(snap.gallery_items.len(), 0);
+        }
+
+        // Cooldown de 1s só vale para o refresh de ClipSaved; outros eventos do
+        // daemon (ex.: RecordStarted) não podem ser engolidos dentro da janela.
+        cmd_tx
+            .send(UiCommand::OverlayEvent(OverlayEvent {
+                kind: OverlayKind::ClipSaved,
+                title: "Clipe salvo".into(),
+                subtitle: "Clip_01.mp4".into(),
+            }))
+            .unwrap();
+        cmd_tx
+            .send(UiCommand::OverlayEvent(OverlayEvent {
+                kind: OverlayKind::RecordStarted,
+                title: "Gravação iniciada".into(),
+                subtitle: "Capturando vídeo e áudio".into(),
+            }))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        {
+            let events = overlay_events.lock().unwrap().clone();
+            assert!(
+                events.contains(&OverlayKind::RecordStarted),
+                "RecordStarted dentro de 1s de ClipSaved não pode ser descartado: {events:?}"
+            );
         }
 
         // Encerramento

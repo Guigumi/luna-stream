@@ -183,6 +183,16 @@ async fn record_write_error_surfaces_last_error() {
         erro_visivel,
         "falha de escrita durante gravação deve aparecer no status (last_error)"
     );
+    // Erro é one-shot: o poll seguinte não pode repetir o mesmo aviso.
+    let next: Value = call(&sock, "record.status", Value::Null)
+        .await
+        .expect("record status after error");
+    let next_status: RecordStatusResult = serde_json::from_value(next).unwrap();
+    assert!(
+        next_status.last_error.is_none(),
+        "last_error deve ser consumido pelo primeiro status, obtido: {:?}",
+        next_status.last_error
+    );
 
     // Daemon continua vivo e responsivo após o erro
     wait_ping(&sock).await;

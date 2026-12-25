@@ -1,5 +1,7 @@
 # Guia de Validação Manual — App Nativo Slint (`luna-stream`)
 
+> **Histórico (M5, v0.6.0):** este guia valida a UI em Slint como entregue na v0.6.0. A UI atual é GPUI — veja o [Guia Manual da UI GPUI](gpui-ui-manual.md) e o [ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md).
+
 Este roteiro valida em hardware real Linux (Wayland / KDE Plasma / GNOME) o aplicativo desktop nativo e bandeja do sistema construído em Rust com **Slint** e **`ksni`** (`v0.6.0`).
 
 ---

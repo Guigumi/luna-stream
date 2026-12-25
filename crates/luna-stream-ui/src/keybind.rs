@@ -77,7 +77,7 @@ enum KeyInterpretation {
     Named(&'static str),
 }
 
-fn map_slint_key_name(text: &str) -> Option<KeyInterpretation> {
+fn map_key_name(text: &str) -> Option<KeyInterpretation> {
     match text {
         // Cancelamento (Escape)
         "\u{001b}" | "Escape" | "Key_Escape" => Some(KeyInterpretation::Cancel),
@@ -87,7 +87,7 @@ fn map_slint_key_name(text: &str) -> Option<KeyInterpretation> {
             Some(KeyInterpretation::ResetDefault)
         }
 
-        // Modificadores puros do Slint (\u{0010}..\u{0018}) e identificadores textuais
+        // Modificadores puros (códigos legados \u{0010}..\u{0018}) e identificadores textuais
         "\u{0010}" | "\u{0015}" | "Shift" | "Shift_L" | "Shift_R" | "ShiftL" | "ShiftR"
         | "\u{0011}" | "\u{0016}" | "Control" | "Control_L" | "Control_R" | "ControlL"
         | "ControlR" | "\u{0012}" | "\u{0013}" | "Alt" | "Alt_L" | "Alt_R" | "AltL" | "AltR"
@@ -142,7 +142,7 @@ fn map_slint_key_name(text: &str) -> Option<KeyInterpretation> {
     }
 }
 
-/// Interpreta um evento de tecla do Slint (`KeyEvent`).
+/// Interpreta um evento de tecla (texto + modificadores) no resultado de captura.
 pub fn parse_key_event(
     text: &str,
     alt: bool,
@@ -155,7 +155,7 @@ pub fn parse_key_event(
         return KeyCaptureOutcome::IgnoredModifierOnly;
     }
 
-    let key_name = match map_slint_key_name(trimmed) {
+    let key_name = match map_key_name(trimmed) {
         Some(KeyInterpretation::Cancel) => return KeyCaptureOutcome::Cancelled,
         Some(KeyInterpretation::ResetDefault) => return KeyCaptureOutcome::ResetDefault,
         Some(KeyInterpretation::ModifierOnly) => return KeyCaptureOutcome::IgnoredModifierOnly,
@@ -222,7 +222,7 @@ pub fn validate_hotkey(candidate: &str, other_hotkeys: &[&str]) -> Result<String
         .iter()
         .any(|other| same_hotkey(other, trimmed))
     {
-        return Err("Este atalho já está em uso pela outra ação.");
+        return Err("Este atalho já está em uso por outra ação.");
     }
 
     let xdg_trigger = trimmed
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn alt_letter_control_char_is_captured() {
-        // Alt+G chega do Slint como \u{0007} (BEL)
+        // Alt+G no formato legado chega como \u{0007} (BEL)
         match parse_key_event("\u{0007}", true, false, false, false) {
             KeyCaptureOutcome::Captured(t) => assert_eq!(t, "ALT+G"),
             other => panic!("esperado Captured, veio {other:?}"),
