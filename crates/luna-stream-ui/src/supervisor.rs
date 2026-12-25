@@ -107,6 +107,7 @@ pub struct UiSnapshot {
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
     pub prefs: UiPreferences,
+    #[serde(default)]
     pub prefs_revision: u64,
 
     // v2
@@ -1064,6 +1065,16 @@ mod tests {
     };
     use serde_json::json;
     use std::time::Duration;
+
+    #[test]
+    fn snapshot_deserializes_without_prefs_revision() {
+        let mut legacy = serde_json::to_value(UiSnapshot::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("prefs_revision");
+
+        let snapshot = serde_json::from_value::<UiSnapshot>(legacy).unwrap();
+
+        assert_eq!(snapshot.prefs_revision, 0);
+    }
 
     #[test]
     fn successful_hotkey_config_keeps_an_unrelated_error() {
