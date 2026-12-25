@@ -107,6 +107,7 @@ pub struct UiSnapshot {
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
     pub prefs: UiPreferences,
+    pub prefs_revision: u64,
 
     // v2
     pub caps: SystemCapabilitiesResult,
@@ -126,23 +127,49 @@ pub struct UiSnapshot {
     pub current_day: u32,
 }
 
+#[derive(Default)]
+struct ErrorBannerTracker {
+    generation: u64,
+    hotkey_generation: Option<u64>,
+}
+
+fn set_error_banner(snapshot: &mut UiSnapshot, tracker: &mut ErrorBannerTracker, message: String) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = None;
+    snapshot.error_banner = message;
+}
+
+fn set_hotkey_error_banner(
+    snapshot: &mut UiSnapshot,
+    tracker: &mut ErrorBannerTracker,
+    message: String,
+) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = Some(tracker.generation);
+    snapshot.error_banner = message;
+}
+
+fn clear_error_banner(snapshot: &mut UiSnapshot, tracker: &mut ErrorBannerTracker) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = None;
+    snapshot.error_banner.clear();
+}
+
 /// Guarda o estado real das binds reportado pelo daemon e avisa se algo não registrou.
 fn apply_hotkeys_result(
     snapshot: &mut UiSnapshot,
     res: serde_json::Value,
-    hotkey_error_banner: &mut Option<String>,
+    banner_tracker: &mut ErrorBannerTracker,
 ) {
     if let Ok(hk) = serde_json::from_value::<HotkeysConfigureResult>(res) {
         snapshot.hotkeys = hk.bindings;
         if snapshot.hotkeys.iter().any(|b| !b.bound) {
             let message = "Um ou mais atalhos não puderam ser registrados no sistema.".to_string();
-            snapshot.error_banner = message.clone();
-            *hotkey_error_banner = Some(message);
+            set_hotkey_error_banner(snapshot, banner_tracker, message);
+        } else if banner_tracker.hotkey_generation == Some(banner_tracker.generation) {
+            clear_error_banner(snapshot, banner_tracker);
         } else {
-            if hotkey_error_banner.as_deref() == Some(snapshot.error_banner.as_str()) {
-                snapshot.error_banner.clear();
-            }
-            *hotkey_error_banner = None;
+            banner_tracker.hotkey_generation = None;
         }
     }
 }
@@ -301,6 +328,7 @@ pub async fn run_supervisor(
         hotkey_conflict_bind_id: String::new(),
 
         prefs: prefs.clone(),
+        prefs_revision: 0,
         caps: SystemCapabilitiesResult::default(),
         audio_inputs: Vec::new(),
         audio_outputs: Vec::new(),
@@ -332,7 +360,7 @@ pub async fn run_supervisor(
     poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let (hotkey_tx, mut hotkey_rx) = mpsc::unbounded_channel::<HotkeyConfigureOutcome>();
     let mut hotkey_generation: u64 = 0;
-    let mut hotkey_error_banner = None;
+    let mut banner_tracker = ErrorBannerTracker::default();
 
     loop {
         let wanted_period =
@@ -372,7 +400,7 @@ pub async fn run_supervisor(
                                 Ok(_) => {
                                     snapshot.replay_active = false;
                                     snapshot.can_save_clip = false;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStopped,
@@ -381,7 +409,11 @@ pub async fn run_supervisor(
                                     });
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         } else {
@@ -389,7 +421,7 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::REPLAY_START, params).await {
                                 Ok(_) => {
                                     snapshot.replay_active = true;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStarted,
@@ -399,7 +431,11 @@ pub async fn run_supervisor(
                                 }
                                 Err(e) => {
                                     snapshot.replay_active = false;
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         }
@@ -439,11 +475,15 @@ pub async fn run_supervisor(
                                     gallery_mgr.refresh();
                                     snapshot.gallery_items = gallery_mgr.visible_items();
                                     snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                             snapshot.saving_clip = false;
@@ -474,7 +514,7 @@ pub async fn run_supervisor(
                             snapshot.last_saved_label = format!("Salvo: {file_name}");
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.error_banner.clear();
+                            clear_error_banner(&mut snapshot, &mut banner_tracker);
                             snapshot.hotkey_conflict_bind_id.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                             last_clip_at = Some(now);
@@ -486,7 +526,7 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null).await {
                                 Ok(res) => {
                                     snapshot.recording = false;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     if let Some(p) = res.get("path").and_then(|v| v.as_str()) {
                                         let file_name = Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or("gravação");
@@ -498,7 +538,11 @@ pub async fn run_supervisor(
                                     }
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         } else {
@@ -506,7 +550,7 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::RECORD_START, params).await {
                                 Ok(_) => {
                                     snapshot.recording = true;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::RecordStarted,
@@ -516,7 +560,11 @@ pub async fn run_supervisor(
                                 }
                                 Err(e) => {
                                     snapshot.recording = false;
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         }
@@ -529,21 +577,29 @@ pub async fn run_supervisor(
                     UiCommand::TogglePauseRecord => {
                         match call_poll(&cfg.socket_path, methods::RECORD_TOGGLE_PAUSE, serde_json::Value::Null).await {
                             Ok(_) => {
-                                snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                                clear_error_banner(&mut snapshot, &mut banner_tracker);
+                                snapshot.hotkey_conflict_bind_id.clear();
                             }
                             Err(e) => {
-                                snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    format_rpc_error_pt_br(&e),
+                                );
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
+                        snapshot.prefs_revision = snapshot.prefs_revision.wrapping_add(1);
                         let requires_restart = prefs.requires_session_restart(&new_prefs);
                         if (snapshot.recording || snapshot.replay_active) && requires_restart {
-                            snapshot.error_banner =
+                            set_error_banner(
+                                &mut snapshot,
+                                &mut banner_tracker,
                                 "Pare a gravação ou o replay antes de alterar estas configurações."
-                                    .to_string();
+                                    .to_string(),
+                            );
                             (callbacks.on_snapshot)(snapshot.clone());
                             continue;
                         }
@@ -575,7 +631,7 @@ pub async fn run_supervisor(
                         let others = prefs.other_hotkeys(&bind_id);
                         match validate_hotkey(&trigger, &others) {
                             Ok(valid) => {
-                                snapshot.error_banner.clear();
+                                clear_error_banner(&mut snapshot, &mut banner_tracker);
                                 snapshot.hotkey_conflict_bind_id.clear();
                                 prefs.set_hotkey_for_id(&bind_id, valid);
                                 let _ = prefs.save_to(&cfg.config_path);
@@ -594,7 +650,11 @@ pub async fn run_supervisor(
                                     .hotkey_conflict_owner(&bind_id, &trigger)
                                     .unwrap_or_default()
                                     .to_string();
-                                snapshot.error_banner = err_msg.to_string();
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    err_msg.to_string(),
+                                );
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -623,8 +683,12 @@ pub async fn run_supervisor(
                                 }
                             }
                             Err(_) => {
-                                snapshot.error_banner =
-                                    "Motor desconectado — dispositivos de áudio indisponíveis.".to_string();
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Motor desconectado — dispositivos de áudio indisponíveis."
+                                        .to_string(),
+                                );
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -672,8 +736,11 @@ pub async fn run_supervisor(
                             // Falha ao apagar: sai da confirmação e explica o
                             // motivo, senão o item fica travado em "Excluir?".
                             Err(e) => {
-                                snapshot.error_banner =
-                                    format!("Não foi possível excluir o arquivo: {e}");
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    format!("Não foi possível excluir o arquivo: {e}"),
+                                );
                             }
                             Ok(false) => {}
                         }
@@ -686,7 +753,11 @@ pub async fn run_supervisor(
                         {
                             if let Err(e) = Command::new("xdg-open").arg(path).spawn() {
                                 tracing::warn!("falha ao abrir a mídia: {e}");
-                                snapshot.error_banner = "Não foi possível abrir a mídia.".to_string();
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Não foi possível abrir a mídia.".to_string(),
+                                );
                                 (callbacks.on_snapshot)(snapshot.clone());
                             }
                         }
@@ -697,19 +768,22 @@ pub async fn run_supervisor(
                         {
                             if let Err(e) = Command::new("xdg-open").arg(target).spawn() {
                                 tracing::warn!("falha ao abrir a pasta de capturas: {e}");
-                                snapshot.error_banner =
-                                    "Não foi possível abrir a pasta de capturas.".to_string();
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Não foi possível abrir a pasta de capturas.".to_string(),
+                                );
                                 (callbacks.on_snapshot)(snapshot.clone());
                             }
                         }
                     }
                     UiCommand::DismissError => {
-                        snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                        clear_error_banner(&mut snapshot, &mut banner_tracker);
+                        snapshot.hotkey_conflict_bind_id.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UiError(message) => {
-                        snapshot.error_banner = message;
+                        set_error_banner(&mut snapshot, &mut banner_tracker, message);
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::Quit => {
@@ -744,11 +818,10 @@ pub async fn run_supervisor(
                 // Resultado de chamada antiga já foi substituído por outra configuração.
                 if outcome.generation == hotkey_generation {
                     match outcome.result {
-                        Ok(res) => apply_hotkeys_result(&mut snapshot, res, &mut hotkey_error_banner),
+                        Ok(res) => apply_hotkeys_result(&mut snapshot, res, &mut banner_tracker),
                         Err(e) => {
                             let message = format_rpc_error_pt_br(&e);
-                            snapshot.error_banner = message.clone();
-                            hotkey_error_banner = Some(message);
+                            set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, message);
                         }
                     }
                     sync_tray(&tray, &snapshot, &prefs).await;
@@ -835,16 +908,26 @@ pub async fn run_supervisor(
                                         Err(e) => {
                                             tracing::warn!("Falha ao auto-spawnar luna-streamd em {}: {e}", bin_path.display());
                                             let msg = "Motor indisponível: não foi possível iniciar luna-streamd.";
-                                            if snapshot.error_banner != msg {
-                                                snapshot.error_banner = msg.to_string();
+                                            let changed = snapshot.error_banner != msg;
+                                            set_error_banner(
+                                                &mut snapshot,
+                                                &mut banner_tracker,
+                                                msg.to_string(),
+                                            );
+                                            if changed {
                                                 (callbacks.on_snapshot)(snapshot.clone());
                                             }
                                         }
                                     }
                                 } else {
                                     let msg = "Motor indisponível: luna-streamd não encontrado. Verifique a instalação.";
-                                    if snapshot.error_banner != msg {
-                                        snapshot.error_banner = msg.to_string();
+                                    let changed = snapshot.error_banner != msg;
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        msg.to_string(),
+                                    );
+                                    if changed {
                                         (callbacks.on_snapshot)(snapshot.clone());
                                     }
                                 }
@@ -868,7 +951,7 @@ pub async fn run_supervisor(
                                 };
                                 snapshot.replay_buffer_label = format_buffer_label(st.buffered_ms, total_secs);
                                 if let Some(err) = st.last_error {
-                                    snapshot.error_banner = err;
+                                    set_error_banner(&mut snapshot, &mut banner_tracker, err);
                                 }
                             }
                         }
@@ -882,7 +965,12 @@ pub async fn run_supervisor(
                             snapshot.replay_buffer_label.clear();
                             snapshot.recording = false;
                             snapshot.can_save_clip = false;
-                            snapshot.error_banner = "O motor reiniciou inesperadamente. Reative a captura se desejar.".to_string();
+                            set_error_banner(
+                                &mut snapshot,
+                                &mut banner_tracker,
+                                "O motor reiniciou inesperadamente. Reative a captura se desejar."
+                                    .to_string(),
+                            );
                         }
                         Err(_) => {}
                     }
@@ -903,7 +991,7 @@ pub async fn run_supervisor(
                                     snapshot.record_status_label.clear();
                                 }
                                 if let Some(err) = st.last_error {
-                                    snapshot.error_banner = err;
+                                    set_error_banner(&mut snapshot, &mut banner_tracker, err);
                                 }
                             }
                         }
@@ -970,44 +1058,69 @@ async fn sync_tray(tray: &Option<TrayController>, snapshot: &UiSnapshot, prefs: 
 
 #[cfg(test)]
 mod tests {
-    use super::{UiSnapshot, apply_hotkeys_result, poll_interval_for};
+    use super::{
+        ErrorBannerTracker, UiSnapshot, apply_hotkeys_result, poll_interval_for, set_error_banner,
+        set_hotkey_error_banner,
+    };
     use serde_json::json;
     use std::time::Duration;
 
     #[test]
     fn successful_hotkey_config_keeps_an_unrelated_error() {
-        let mut snapshot = UiSnapshot {
-            error_banner: "Falha ao iniciar a gravação.".to_string(),
-            ..Default::default()
-        };
-        let mut hotkey_error_banner = Some("Falha ao registrar atalhos.".to_string());
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(
+            &mut snapshot,
+            &mut banner_tracker,
+            "Falha ao registrar atalhos.".to_string(),
+        );
+        set_error_banner(
+            &mut snapshot,
+            &mut banner_tracker,
+            "Falha ao iniciar a gravação.".to_string(),
+        );
 
         apply_hotkeys_result(
             &mut snapshot,
             json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
-            &mut hotkey_error_banner,
+            &mut banner_tracker,
         );
 
         assert_eq!(snapshot.error_banner, "Falha ao iniciar a gravação.");
     }
 
     #[test]
-    fn successful_hotkey_config_clears_its_previous_error() {
+    fn successful_hotkey_config_keeps_identical_unrelated_error() {
         let error = "Erro de comunicação com o motor.".to_string();
-        let mut snapshot = UiSnapshot {
-            error_banner: error.clone(),
-            ..Default::default()
-        };
-        let mut hotkey_error_banner = Some(error);
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, error.clone());
+        set_error_banner(&mut snapshot, &mut banner_tracker, error.clone());
 
         apply_hotkeys_result(
             &mut snapshot,
             json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
-            &mut hotkey_error_banner,
+            &mut banner_tracker,
+        );
+
+        assert_eq!(snapshot.error_banner, error);
+    }
+
+    #[test]
+    fn successful_hotkey_config_clears_its_previous_error() {
+        let error = "Erro de comunicação com o motor.".to_string();
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, error);
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut banner_tracker,
         );
 
         assert!(snapshot.error_banner.is_empty());
-        assert!(hotkey_error_banner.is_none());
+        assert!(banner_tracker.hotkey_generation.is_none());
     }
 
     #[test]

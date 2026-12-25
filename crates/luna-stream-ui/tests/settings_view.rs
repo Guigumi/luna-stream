@@ -112,6 +112,7 @@ async fn switch_toggle_emits_update_preferences_with_flipped_value(cx: &mut Test
         &window,
         &mut vcx,
         UiSnapshot {
+            prefs_revision: 1,
             prefs: luna_stream_ui::config::UiPreferences {
                 clear_after_save: true,
                 ..Default::default()
@@ -128,13 +129,15 @@ async fn switch_toggle_emits_update_preferences_with_flipped_value(cx: &mut Test
 
 #[gpui::test]
 async fn rapid_preference_changes_preserve_each_other(cx: &mut TestAppContext) {
-    let (_window, mut cmd_rx, mut vcx) = open_popout(cx).await;
+    let (window, mut cmd_rx, mut vcx) = open_popout(cx).await;
 
     click(&mut vcx, "popout-clear-after-save");
     let Ok(UiCommand::UpdatePreferences(first)) = cmd_rx.try_recv() else {
         panic!("primeira mudança não emitiu UpdatePreferences");
     };
     assert!(first.clear_after_save);
+
+    apply(&window, &mut vcx, UiSnapshot::default());
 
     click(&mut vcx, "popout-start-minimized");
     let Ok(UiCommand::UpdatePreferences(second)) = cmd_rx.try_recv() else {
@@ -358,6 +361,7 @@ async fn stepper_clamps_to_caps(cx: &mut TestAppContext) {
         &window,
         &mut vcx,
         UiSnapshot {
+            prefs_revision: 1,
             caps: luna_stream_proto::SystemCapabilitiesResult {
                 max_replay_secs: 60,
                 ..Default::default()
@@ -441,7 +445,14 @@ async fn video_and_audio_controls_lock_during_capture(cx: &mut TestAppContext) {
         Ok(UiCommand::UpdatePreferences(_))
     ));
 
-    apply(&window, &mut vcx, audio_snapshot());
+    apply(
+        &window,
+        &mut vcx,
+        UiSnapshot {
+            prefs_revision: 1,
+            ..audio_snapshot()
+        },
+    );
     switch_tab(&mut vcx, "video");
     assert!(vcx.debug_bounds("settings-lock-banner").is_none());
     click(&mut vcx, "popout-format-mkv");

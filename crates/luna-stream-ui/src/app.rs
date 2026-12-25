@@ -10,6 +10,7 @@ use gpui::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::config::UiPreferences;
 use crate::gallery::MediaKind;
 use crate::gallery_view;
 use crate::home;
@@ -82,8 +83,18 @@ impl RootView {
         }
     }
 
-    pub fn apply_snapshot(&mut self, snap: UiSnapshot) {
+    pub fn apply_snapshot(&mut self, mut snap: UiSnapshot) {
+        if snap.prefs_revision < self.snapshot.prefs_revision {
+            snap.prefs = self.snapshot.prefs.clone();
+            snap.prefs_revision = self.snapshot.prefs_revision;
+        }
         self.snapshot = snap;
+    }
+
+    pub fn update_preferences(&mut self, prefs: UiPreferences) {
+        self.snapshot.prefs = prefs.clone();
+        self.snapshot.prefs_revision = self.snapshot.prefs_revision.wrapping_add(1);
+        let _ = self.cmd_tx.send(UiCommand::UpdatePreferences(prefs));
     }
 
     /// Abre a aba Galeria e pede dados frescos (arquivos podem ter mudado fora
