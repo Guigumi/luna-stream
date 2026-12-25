@@ -148,6 +148,21 @@ async fn clear_resets_date_filter_and_closes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn calendar_open_hides_filter_chips_until_closed(cx: &mut TestAppContext) {
+    let (_window, _cmd_rx, mut vcx) = open_calendar(cx).await;
+    // Com o calendário aberto, os chips de Tipo/Formato somem para dar espaço
+    // ao popup; o gatilho de data permanece visível.
+    assert!(vcx.debug_bounds("gallery-kind-all").is_none());
+    assert!(vcx.debug_bounds("gallery-format-mp4").is_none());
+    assert!(vcx.debug_bounds("gallery-date-trigger").is_some());
+    // Clicar o gatilho de volta restaura os chips.
+    click(&mut vcx, "gallery-date-trigger");
+    vcx.run_until_parked();
+    assert!(vcx.debug_bounds("gallery-kind-all").is_some());
+    assert!(vcx.debug_bounds("gallery-format-mp4").is_some());
+}
+
+#[gpui::test]
 async fn month_navigation_updates_displayed_month(cx: &mut TestAppContext) {
     let (_window, mut cmd_rx, mut vcx) = open_calendar(cx).await;
     assert!(vcx.debug_bounds("calendar-day-2026-11-15").is_some());

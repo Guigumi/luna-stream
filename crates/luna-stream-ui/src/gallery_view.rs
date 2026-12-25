@@ -145,101 +145,120 @@ fn filter_menu(view: &RootView, cx: &mut Context<RootView>) -> impl IntoElement 
         // disparar nos hitboxes de trás com BlockMouse).
         .occlude()
         .top(px(84.))
-        // top+bottom prendem o menu à janela; o conteúdo (calendário em mês
-        // de 6 linhas) rola dentro dele em vez de cortar fora da janela.
+        // top+bottom prendem o menu à janela; com o calendário aberto ele
+        // assume o menu e se adapta à altura disponível — a rolagem fica só
+        // como rede de segurança da lista de filtros.
         .bottom(px(16.))
         .id("gallery-filter-menu-scroll")
         .overflow_y_scroll()
         .left(px(16.))
         .w(px(280.))
-        .child(theme::luna_card(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(10.))
-                .p(px(12.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Filtros"),
-                        )
-                        .child(
-                            div()
-                                .id("gallery-filter-close")
-                                .debug_selector(|| "gallery-filter-close".into())
-                                .role(Role::Button)
-                                .aria_label("Fechar filtros")
-                                .size(px(28.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(6.))
-                                .hover(|s| s.bg(theme::SURFACE_HOVER))
-                                .cursor_pointer()
-                                .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.filter_menu_open = false;
-                                    this.calendar_open = false;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-                .child(section_label("Tipo"))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(px(6.))
-                        .child(kind_chip(view, cx, None, "Todos", "gallery-kind-all"))
-                        .child(kind_chip(
-                            view,
-                            cx,
-                            Some(MediaKind::Clip),
-                            "Clipes",
-                            "gallery-kind-clip",
-                        ))
-                        .child(kind_chip(
-                            view,
-                            cx,
-                            Some(MediaKind::Recording),
-                            "Gravações",
-                            "gallery-kind-recording",
-                        )),
-                )
-                .child(section_label("Formato"))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(px(6.))
-                        .child(format_chip(view, cx, None, "Todos", "gallery-format-all"))
-                        .child(format_chip(
-                            view,
-                            cx,
-                            Some("mp4"),
-                            "MP4",
-                            "gallery-format-mp4",
-                        ))
-                        .child(format_chip(
-                            view,
-                            cx,
-                            Some("mkv"),
-                            "MKV",
-                            "gallery-format-mkv",
-                        )),
-                )
-                .child(section_label("Data"))
-                .child(date_trigger(view, cx))
-                .when(view.calendar_open, |this| {
-                    this.child(calendar_panel(view, cx))
-                }),
+        .when(view.calendar_open, |s| s.flex().flex_col().items_stretch())
+        .child(
+            theme::luna_card(
+                div()
+                    .flex()
+                    .flex_col()
+                    // Com o calendário aberto o card aperta o espaçamento para
+                    // caber na janela mínima (640x420) sem rolagem.
+                    .gap(px(if view.calendar_open { 4. } else { 10. }))
+                    .p(px(if view.calendar_open { 6. } else { 12. }))
+                    .flex_1()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Filtros"),
+                            )
+                            .child(
+                                div()
+                                    .id("gallery-filter-close")
+                                    .debug_selector(|| "gallery-filter-close".into())
+                                    .role(Role::Button)
+                                    .aria_label("Fechar filtros")
+                                    .size(px(28.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(6.))
+                                    .hover(|s| s.bg(theme::SURFACE_HOVER))
+                                    .cursor_pointer()
+                                    .child(theme::lucide("close", theme::TEXT_SECONDARY, 16.))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.filter_menu_open = false;
+                                        this.calendar_open = false;
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    // Com o calendário aberto os chips (e o rótulo "Data", já que
+                    // o gatilho fica colado no popup) somem para caber na janela
+                    // mínima; fechar o calendário restaura tudo.
+                    .when(!view.calendar_open, |this| {
+                        this.child(section_label("Tipo"))
+                            .child(kind_chips_row(view, cx))
+                            .child(section_label("Formato"))
+                            .child(format_chips_row(view, cx))
+                            .child(section_label("Data"))
+                    })
+                    .child(date_trigger(view, cx))
+                    .when(view.calendar_open, |this| {
+                        this.child(calendar_panel(view, cx))
+                    }),
+            )
+            .flex()
+            .flex_col()
+            .flex_1(),
+        )
+}
+
+fn kind_chips_row(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(6.))
+        .child(kind_chip(view, cx, None, "Todos", "gallery-kind-all"))
+        .child(kind_chip(
+            view,
+            cx,
+            Some(MediaKind::Clip),
+            "Clipes",
+            "gallery-kind-clip",
+        ))
+        .child(kind_chip(
+            view,
+            cx,
+            Some(MediaKind::Recording),
+            "Gravações",
+            "gallery-kind-recording",
+        ))
+}
+
+fn format_chips_row(view: &RootView, cx: &mut Context<RootView>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(6.))
+        .child(format_chip(view, cx, None, "Todos", "gallery-format-all"))
+        .child(format_chip(
+            view,
+            cx,
+            Some("mp4"),
+            "MP4",
+            "gallery-format-mp4",
+        ))
+        .child(format_chip(
+            view,
+            cx,
+            Some("mkv"),
+            "MKV",
+            "gallery-format-mkv",
         ))
 }
 
@@ -393,8 +412,9 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
         .debug_selector(|| "calendar-popup".into())
         .flex()
         .flex_col()
-        .gap(px(4.))
-        .pt(px(8.))
+        .flex_1()
+        .gap(px(2.))
+        .pt(px(2.))
         .child(
             div()
                 .flex()
@@ -434,7 +454,7 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
                 .flex_row()
                 .children(WEEKDAYS.iter().map(|label| {
                     div()
-                        .w(px(34.))
+                        .flex_1()
                         .flex()
                         .justify_center()
                         .text_size(px(10.))
@@ -446,13 +466,18 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
         .child(
             div()
                 .flex()
-                .flex_row()
-                .flex_wrap()
-                .children((0..first_weekday).map(|_| div().w(px(34.)).h(px(34.))))
-                .children(
-                    (1..=days_in_month as u32)
-                        .map(|day| calendar_day(view, cx, year, month, day, &today)),
-                ),
+                .flex_col()
+                .flex_1()
+                .justify_center()
+                .children(calendar_weeks(
+                    view,
+                    cx,
+                    year,
+                    month,
+                    days_in_month,
+                    first_weekday,
+                    &today,
+                )),
         )
         .child(
             div().flex().flex_row().justify_end().pt(px(4.)).child(
@@ -461,7 +486,7 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
                     .debug_selector(|| "calendar-clear".into())
                     .role(Role::Button)
                     .aria_label("Limpar filtro de data")
-                    .h(px(28.))
+                    .h(px(22.))
                     .text_size(px(11.))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let filter = GalleryFilter {
@@ -480,6 +505,40 @@ fn calendar_panel(view: &RootView, cx: &mut Context<RootView>) -> Div {
         )
 }
 
+/// Semanas do mês como linhas de altura igual: células de largura igual
+/// preenchem o card e as linhas dividem a altura disponível, então o popup
+/// se adapta à janela em vez de cortar para fora dela.
+fn calendar_weeks(
+    view: &RootView,
+    cx: &mut Context<RootView>,
+    year: i32,
+    month: u32,
+    days_in_month: usize,
+    first_weekday: usize,
+    today: &str,
+) -> Vec<Div> {
+    let row_count = (first_weekday + days_in_month).div_ceil(7);
+    (0..row_count)
+        .map(|row| {
+            let mut line = div()
+                .flex()
+                .flex_row()
+                .flex_1()
+                .items_stretch()
+                .max_h(px(40.));
+            for col in 0..7 {
+                let day = (row * 7 + col + 1) as isize - first_weekday as isize;
+                if day >= 1 && (day as usize) <= days_in_month {
+                    line = line.child(calendar_day(view, cx, year, month, day as u32, today));
+                } else {
+                    line = line.child(div().flex_1());
+                }
+            }
+            line
+        })
+        .collect()
+}
+
 fn nav_button(
     cx: &mut Context<RootView>,
     id: &'static str,
@@ -492,14 +551,14 @@ fn nav_button(
         .debug_selector(move || id.to_string())
         .role(Role::Button)
         .aria_label(aria)
-        .size(px(28.))
+        .size(px(22.))
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(4.))
         .border_1()
         .border_color(theme::BORDER)
-        .child(theme::lucide(icon, theme::TEXT_SECONDARY, 16.))
+        .child(theme::lucide(icon, theme::TEXT_SECONDARY, 14.))
         .on_click(cx.listener(move |this, _, _, cx| {
             let calendar = &mut this.calendar;
             if next {
@@ -543,8 +602,7 @@ fn calendar_day(
         .debug_selector(move || selector)
         .role(Role::Button)
         .aria_label(format!("{day:02}/{month:02}/{year}"))
-        .w(px(34.))
-        .h(px(34.))
+        .flex_1()
         .flex()
         .items_center()
         .justify_center()
@@ -562,7 +620,7 @@ fn calendar_day(
         } else {
             gpui::transparent_black()
         })
-        .text_size(px(12.))
+        .text_size(px(11.))
         .font_weight(if is_today || is_selected {
             FontWeight::BOLD
         } else {

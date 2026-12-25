@@ -9,9 +9,10 @@ use luna_stream_ui::gallery::{GalleryItem, MediaKind};
 use luna_stream_ui::supervisor::{UiCommand, UiSnapshot};
 use tokio::sync::mpsc;
 
-const SIZES: [(f32, f32); 4] = [
+const SIZES: [(f32, f32); 5] = [
     (400.0, 520.0),
     (480.0, 580.0),
+    (640.0, 420.0), // janela mínima real do app (window_min_size)
     (720.0, 900.0),
     (960.0, 560.0),
 ];
@@ -189,31 +190,27 @@ async fn critical_elements_stay_within_window_at_every_size(cx: &mut TestAppCont
             &mut violations,
         );
 
-        // Calendário aberto em mês de 6 linhas (pior caso de altura). O menu
-        // de filtros é preso à janela e rola internamente; então o critério é:
-        // menu contido em TODOS os tamanhos + popup renderizado; a contenção
-        // dos internals só vale onde o menu cabe sem rolagem (h >= 700).
+        // Calendário aberto em mês de 6 linhas (pior caso de altura). O popup
+        // se adapta à janela: precisa caber INTEIRO (incluindo última semana e
+        // botão Limpar) em todos os tamanhos, sem depender de rolagem.
         click(&mut vcx, "gallery-date-trigger");
         check(
             &window,
             &mut vcx,
             &format!("{label}/gallery-calendar"),
-            &["gallery-filter-menu", "gallery-date-trigger"],
+            &[
+                "gallery-filter-menu",
+                "gallery-date-trigger",
+                "calendar-clear",
+                "calendar-day-2026-05-15",
+                "calendar-day-2026-05-31",
+            ],
             &mut violations,
         );
         if vcx.debug_bounds("calendar-popup").is_none() {
             violations.push(format!(
                 "[{label}/gallery-calendar] 'calendar-popup': NÃO RENDERIZADO"
             ));
-        }
-        if h >= 700.0 {
-            check(
-                &window,
-                &mut vcx,
-                &format!("{label}/gallery-calendar"),
-                &["calendar-clear", "calendar-day-2026-05-15"],
-                &mut violations,
-            );
         }
 
         // Dropdown de Ajustes aberto pela engrenagem (ancorado, deve caber
