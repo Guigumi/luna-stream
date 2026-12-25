@@ -530,7 +530,6 @@ fn audio_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div 
 }
 
 fn hotkeys_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Div {
-    let prefs = &view.snapshot.prefs;
     let reset_id = format!("{prefix}-reset-hotkeys");
     div()
         .flex()
@@ -601,20 +600,6 @@ fn hotkeys_rows(view: &RootView, cx: &mut Context<RootView>, prefix: &str) -> Di
             HOTKEY_TOGGLE_WINDOW,
             "Mostrar / Ocultar Janela",
             "Alterna entre exibir a janela e escondê-la na bandeja.",
-        ))
-        .child(setting_row(
-            "Duração do Clipe (segundos)",
-            "Tempo salvo pela bind de clipe; limitado ao que o buffer tiver.",
-            Stepper {
-                id: format!("{prefix}-clip-duration"),
-                value: prefs.clip_duration_secs,
-                min: 5,
-                max: 1_800,
-                step: 5,
-                unit: "s",
-                disabled: false,
-            }
-            .render(cx, |p, value| p.clip_duration_secs = value),
         ))
 }
 

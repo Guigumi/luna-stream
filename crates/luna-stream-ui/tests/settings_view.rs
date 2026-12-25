@@ -503,3 +503,13 @@ async fn backdrop_click_closes_popout(cx: &mut TestAppContext) {
         .read_with(&vcx, |view, _| assert!(!view.popout_open))
         .unwrap();
 }
+
+// 12. A aba Atalhos não oferece mais "Duração do Clipe": o controle saiu da
+//     UI (a preferência segue com o padrão e é enviada ao daemon).
+#[gpui::test]
+async fn atalhos_tab_has_no_clip_duration_stepper(cx: &mut TestAppContext) {
+    let (_window, _cmd_rx, mut vcx) = open_popout(cx).await;
+    switch_tab(&mut vcx, "atalhos");
+    assert!(vcx.debug_bounds("popout-clip-duration-inc").is_none());
+    assert!(vcx.debug_bounds("popout-clip-duration-dec").is_none());
+}
