@@ -16,18 +16,17 @@ use luna_streamctl::client::{ClientError, call};
 use nix::sys::signal::{Signal, kill};
 #[cfg(unix)]
 use nix::unistd::Pid;
+use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
 use crate::config::{HOTKEY_IDS, UiPreferences};
-use crate::gallery::{
-    GalleryFacets, GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder,
-};
+use crate::gallery::{GalleryFilter, GalleryItem, GalleryManager, GallerySortField, SortOrder};
 use crate::keybind::{format_hotkey_label, validate_hotkey};
 use crate::overlay::{OverlayEvent, OverlayKind};
 use crate::tray::{TrayController, TrayState};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum UiCommand {
     ShowWindow,
     WindowVisibilityChanged(bool),
@@ -54,17 +53,15 @@ pub enum UiCommand {
     OpenMedia(PathBuf),
     OpenCapturesDir,
     DismissError,
+    // Erro da própria interface (ex.: falha ao spawnar o processo UI); vira banner
+    UiError(String),
     Quit,
 
     // Evento de overlay recebido do socket IPC (atalho global, etc.)
     OverlayEvent(crate::overlay::OverlayEvent),
 
-    // Retrocompatibilidade
-    OpenClip(PathBuf),
+    // Retrocompatibilidade (enviado pela bandeja)
     OpenClipsDir,
-    RefreshClips,
-    DeleteClip(PathBuf),
-    UndoDeleteClip,
 }
 
 /// Limite de itens recentes exibidos na aba Home.
@@ -79,11 +76,11 @@ async fn call_poll(
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, ClientError> {
-    // hotkeys.configure pode esperar o diálogo do portal da DE (até 120s no daemon)
-    let limit = if method == methods::HOTKEYS_CONFIGURE {
-        Duration::from_secs(130)
-    } else {
-        RPC_CALL_TIMEOUT
+    // configure e o primeiro start podem esperar clique do usuário em diálogo do portal
+    let limit = match method {
+        methods::HOTKEYS_CONFIGURE => Duration::from_secs(130),
+        methods::RECORD_START | methods::REPLAY_START => Duration::from_secs(60),
+        _ => RPC_CALL_TIMEOUT,
     };
     match tokio::time::timeout(limit, call(socket_path, method, params)).await {
         Ok(res) => res,
@@ -94,7 +91,7 @@ async fn call_poll(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UiSnapshot {
     pub daemon_connected: bool,
     pub encoder_label: String,
@@ -107,12 +104,11 @@ pub struct UiSnapshot {
     pub recording: bool,
     pub record_paused: bool,
     pub record_status_label: String,
-    pub shared_session: bool,
-    pub restart_hint: String,
     pub error_banner: String,
     pub hotkey_conflict_bind_id: String,
-    pub undo_banner_visible: bool,
     pub prefs: UiPreferences,
+    #[serde(default)]
+    pub prefs_revision: u64,
 
     // v2
     pub caps: SystemCapabilitiesResult,
@@ -120,7 +116,6 @@ pub struct UiSnapshot {
     pub audio_outputs: Vec<AudioDeviceEntry>,
     pub gallery_items: Vec<GalleryItem>,
     pub recent_items: Vec<GalleryItem>,
-    pub facets: GalleryFacets,
     pub filter_date: String,
     pub filter_end_date: String,
     pub sort_field: GallerySortField,
@@ -133,15 +128,50 @@ pub struct UiSnapshot {
     pub current_day: u32,
 }
 
+#[derive(Default)]
+struct ErrorBannerTracker {
+    generation: u64,
+    hotkey_generation: Option<u64>,
+}
+
+fn set_error_banner(snapshot: &mut UiSnapshot, tracker: &mut ErrorBannerTracker, message: String) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = None;
+    snapshot.error_banner = message;
+}
+
+fn set_hotkey_error_banner(
+    snapshot: &mut UiSnapshot,
+    tracker: &mut ErrorBannerTracker,
+    message: String,
+) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = Some(tracker.generation);
+    snapshot.error_banner = message;
+}
+
+fn clear_error_banner(snapshot: &mut UiSnapshot, tracker: &mut ErrorBannerTracker) {
+    tracker.generation = tracker.generation.wrapping_add(1);
+    tracker.hotkey_generation = None;
+    snapshot.error_banner.clear();
+}
+
 /// Guarda o estado real das binds reportado pelo daemon e avisa se algo não registrou.
-fn apply_hotkeys_result(snapshot: &mut UiSnapshot, res: serde_json::Value) {
+fn apply_hotkeys_result(
+    snapshot: &mut UiSnapshot,
+    res: serde_json::Value,
+    banner_tracker: &mut ErrorBannerTracker,
+) {
     if let Ok(hk) = serde_json::from_value::<HotkeysConfigureResult>(res) {
         snapshot.hotkeys = hk.bindings;
-        snapshot.error_banner = if snapshot.hotkeys.iter().any(|b| !b.bound) {
-            "Um ou mais atalhos não puderam ser registrados no sistema.".to_string()
+        if snapshot.hotkeys.iter().any(|b| !b.bound) {
+            let message = "Um ou mais atalhos não puderam ser registrados no sistema.".to_string();
+            set_hotkey_error_banner(snapshot, banner_tracker, message);
+        } else if banner_tracker.hotkey_generation == Some(banner_tracker.generation) {
+            clear_error_banner(snapshot, banner_tracker);
         } else {
-            String::new()
-        };
+            banner_tracker.hotkey_generation = None;
+        }
     }
 }
 
@@ -151,6 +181,9 @@ pub fn format_rpc_error_pt_br(err: &ClientError) -> String {
         ClientError::NotRunning => {
             "Motor luna-streamd não encontrado. Verifique a instalação.".to_string()
         }
+        ClientError::Rpc(1001, _) => "Já existe uma gravação em andamento.".to_string(),
+        ClientError::Rpc(1002, _) => "Nenhuma gravação em andamento.".to_string(),
+        ClientError::Rpc(1003, _) => "O arquivo de saída já existe.".to_string(),
         ClientError::Rpc(1004, _) => {
             "Sem espaço suficiente ou permissão de escrita na pasta Vídeos/Luna.".to_string()
         }
@@ -159,10 +192,17 @@ pub fn format_rpc_error_pt_br(err: &ClientError) -> String {
             "Nenhum codificador H.264 compatível foi encontrado no GStreamer.".to_string()
         }
         ClientError::Rpc(1007, _) => "Falha no pipeline de captura.".to_string(),
+        ClientError::Rpc(1008, _) => "O replay já está ativo.".to_string(),
+        ClientError::Rpc(1009, _) => "O replay não está ativo.".to_string(),
         ClientError::Rpc(1010, _) => "Aguarde alguns segundos para preencher o buffer.".to_string(),
-        ClientError::Rpc(code, msg) => format!("Erro ({code}): {msg}"),
-        ClientError::Io(e) => format!("Erro de comunicação: {e}"),
-        ClientError::Json(e) => format!("Erro de protocolo: {e}"),
+        ClientError::Rpc(code, _) => {
+            format!("O motor respondeu com um erro inesperado (código {code}).")
+        }
+        ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+            "O motor não respondeu a tempo. Tente novamente.".to_string()
+        }
+        ClientError::Io(e) => format!("Erro de comunicação com o motor: {e}"),
+        ClientError::Json(e) => format!("Resposta inválida do motor: {e}"),
     }
 }
 
@@ -204,6 +244,36 @@ pub struct SupervisorCallbacks {
     pub on_overlay: Box<dyn FnMut(OverlayEvent) + Send>,
 }
 
+struct HotkeyConfigureOutcome {
+    generation: u64,
+    result: Result<serde_json::Value, ClientError>,
+}
+
+/// `hotkeys.configure` pode esperar diálogo do portal; roda fora do loop do supervisor.
+fn schedule_hotkeys_configure(
+    tx: &mpsc::UnboundedSender<HotkeyConfigureOutcome>,
+    socket_path: &Path,
+    prefs: &UiPreferences,
+    generation: u64,
+) {
+    let params = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
+    let socket_path = socket_path.to_path_buf();
+    let tx = tx.clone();
+    tokio::spawn(async move {
+        let result = call_poll(&socket_path, methods::HOTKEYS_CONFIGURE, params).await;
+        let _ = tx.send(HotkeyConfigureOutcome { generation, result });
+    });
+}
+
+/// Tick adaptativo: 1s só com janela visível e sessão ativa; 3s caso contrário.
+fn poll_interval_for(window_visible: bool, recording: bool, replay_active: bool) -> Duration {
+    if window_visible && (recording || replay_active) {
+        Duration::from_secs(1)
+    } else {
+        Duration::from_secs(3)
+    }
+}
+
 fn format_buffer_label(buffered_ms: u64, duration_secs: u32) -> String {
     let clock = |ms: u64| {
         let secs = ms / 1000;
@@ -240,7 +310,7 @@ pub async fn run_supervisor(
         .unwrap_or_else(|| cfg.clips_dir.clone());
     let cache_dir = paths::default_cache_dir().join("gallery");
     let mut gallery_mgr = GalleryManager::new(recordings_dir, cfg.clips_dir.clone(), cache_dir);
-    let _ = gallery_mgr.refresh();
+    gallery_mgr.refresh();
 
     let now = chrono::Local::now();
     let mut snapshot = UiSnapshot {
@@ -255,18 +325,16 @@ pub async fn run_supervisor(
         recording: false,
         record_paused: false,
         record_status_label: String::new(),
-        shared_session: false,
-        restart_hint: String::new(),
         error_banner: String::new(),
         hotkey_conflict_bind_id: String::new(),
-        undo_banner_visible: false,
+
         prefs: prefs.clone(),
+        prefs_revision: 0,
         caps: SystemCapabilitiesResult::default(),
         audio_inputs: Vec::new(),
         audio_outputs: Vec::new(),
         gallery_items: gallery_mgr.visible_items(),
         recent_items: gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY),
-        facets: gallery_mgr.facets(),
         filter_date: String::new(),
         filter_end_date: String::new(),
         sort_field: GallerySortField::Recent,
@@ -287,36 +355,41 @@ pub async fn run_supervisor(
     // Emite o snapshot inicial
     (callbacks.on_snapshot)(snapshot.clone());
 
-    let mut poll_timer = tokio::time::interval(Duration::from_millis(1000));
+    let mut poll_period =
+        poll_interval_for(window_visible, snapshot.recording, snapshot.replay_active);
+    let mut poll_timer = tokio::time::interval(poll_period);
     poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let (hotkey_tx, mut hotkey_rx) = mpsc::unbounded_channel::<HotkeyConfigureOutcome>();
+    let mut hotkey_generation: u64 = 0;
+    let mut banner_tracker = ErrorBannerTracker::default();
 
     loop {
+        let wanted_period =
+            poll_interval_for(window_visible, snapshot.recording, snapshot.replay_active);
+        if wanted_period != poll_period {
+            poll_period = wanted_period;
+            poll_timer = tokio::time::interval(poll_period);
+            poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        }
         tokio::select! {
             cmd = cmd_rx.recv() => {
                 let Some(cmd) = cmd else { break; };
                 match cmd {
                     UiCommand::ShowWindow => {
                         window_visible = true;
-                        poll_timer = tokio::time::interval(Duration::from_millis(1000));
-                        poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                        let _ = gallery_mgr.refresh();
+                        gallery_mgr.refresh();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_show_window)();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::WindowVisibilityChanged(v) => {
                         window_visible = v;
-                        let interval_ms = if window_visible { 1000 } else { 3000 };
-                        poll_timer = tokio::time::interval(Duration::from_millis(interval_ms));
-                        poll_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                         if window_visible {
-                            let _ = gallery_mgr.refresh();
+                            gallery_mgr.refresh();
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
                             snapshot.confirming_delete_path.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                         }
@@ -328,7 +401,7 @@ pub async fn run_supervisor(
                                 Ok(_) => {
                                     snapshot.replay_active = false;
                                     snapshot.can_save_clip = false;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStopped,
@@ -337,7 +410,11 @@ pub async fn run_supervisor(
                                     });
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         } else {
@@ -345,9 +422,8 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::REPLAY_START, params).await {
                                 Ok(_) => {
                                     snapshot.replay_active = true;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
-                                    snapshot.restart_hint.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::ReplayStarted,
                                         title: "Replay ativado".into(),
@@ -356,7 +432,11 @@ pub async fn run_supervisor(
                                 }
                                 Err(e) => {
                                     snapshot.replay_active = false;
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         }
@@ -393,15 +473,18 @@ pub async fn run_supervisor(
                                             subtitle: file_name.into(),
                                         });
                                     }
-                                    let _ = gallery_mgr.refresh();
+                                    gallery_mgr.refresh();
                                     snapshot.gallery_items = gallery_mgr.visible_items();
                                     snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                                    snapshot.facets = gallery_mgr.facets();
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                             snapshot.saving_clip = false;
@@ -416,28 +499,24 @@ pub async fn run_supervisor(
                         }
                     }
                     UiCommand::OverlayEvent(event) => {
-                        // Cooldown de 1s entre clipes (evita duplo clique via atalho)
-                        let now = Instant::now();
-                        if let Some(last) = last_clip_at
-                            && now.duration_since(last) < Duration::from_secs(1)
-                        {
-                            // Cooldown: ignora só este comando, sem encerrar o loop do supervisor
-                            continue;
-                        }
-
                         // Overlay recebido via socket IPC (atalho global, outro processo, etc.)
-                        // Exibe notificação HUD na UI
                         (callbacks.on_overlay)(event.clone());
                         // Se for clipe salvo, refresca galeria para o usuário ver o novo arquivo
                         if event.kind == OverlayKind::ClipSaved {
-                            let _ = gallery_mgr.refresh();
+                            // Cooldown de 1s evita refresh duplicado quando o atalho é repetido
+                            let now = Instant::now();
+                            if let Some(last) = last_clip_at
+                                && now.duration_since(last) < Duration::from_secs(1)
+                            {
+                                continue;
+                            }
+                            gallery_mgr.refresh();
                             let file_name = event.subtitle.clone();
                             snapshot.last_saved_label = format!("Salvo: {file_name}");
                             snapshot.gallery_items = gallery_mgr.visible_items();
                             snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
-                            snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                            clear_error_banner(&mut snapshot, &mut banner_tracker);
+                            snapshot.hotkey_conflict_bind_id.clear();
                             (callbacks.on_snapshot)(snapshot.clone());
                             last_clip_at = Some(now);
                         }
@@ -448,7 +527,7 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::RECORD_STOP, serde_json::Value::Null).await {
                                 Ok(res) => {
                                     snapshot.recording = false;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     if let Some(p) = res.get("path").and_then(|v| v.as_str()) {
                                         let file_name = Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or("gravação");
@@ -460,7 +539,11 @@ pub async fn run_supervisor(
                                     }
                                 }
                                 Err(e) => {
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         } else {
@@ -468,7 +551,7 @@ pub async fn run_supervisor(
                             match call_poll(&cfg.socket_path, methods::RECORD_START, params).await {
                                 Ok(_) => {
                                     snapshot.recording = true;
-                                    snapshot.error_banner.clear();
+                                    clear_error_banner(&mut snapshot, &mut banner_tracker);
                                     snapshot.hotkey_conflict_bind_id.clear();
                                     overlay_event = Some(OverlayEvent {
                                         kind: OverlayKind::RecordStarted,
@@ -478,7 +561,11 @@ pub async fn run_supervisor(
                                 }
                                 Err(e) => {
                                     snapshot.recording = false;
-                                    snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        format_rpc_error_pt_br(&e),
+                                    );
                                 }
                             }
                         }
@@ -491,27 +578,31 @@ pub async fn run_supervisor(
                     UiCommand::TogglePauseRecord => {
                         match call_poll(&cfg.socket_path, methods::RECORD_TOGGLE_PAUSE, serde_json::Value::Null).await {
                             Ok(_) => {
-                                snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                                clear_error_banner(&mut snapshot, &mut banner_tracker);
+                                snapshot.hotkey_conflict_bind_id.clear();
                             }
                             Err(e) => {
-                                snapshot.error_banner = format_rpc_error_pt_br(&e);
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    format_rpc_error_pt_br(&e),
+                                );
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::UpdatePreferences(mut new_prefs) => {
-                        let session_active = snapshot.recording || snapshot.replay_active;
-                        if session_active && prefs.requires_session_restart(&new_prefs) {
-                            // Bloqueia: configs que exigem nova sessão não mudam durante captura
-                            snapshot.error_banner = "Pare a gravação ou o replay antes de alterar estas configurações.".to_string();
+                        snapshot.prefs_revision = snapshot.prefs_revision.wrapping_add(1);
+                        let requires_restart = prefs.requires_session_restart(&new_prefs);
+                        if (snapshot.recording || snapshot.replay_active) && requires_restart {
+                            set_error_banner(
+                                &mut snapshot,
+                                &mut banner_tracker,
+                                "Pare a gravação ou o replay antes de alterar estas configurações."
+                                    .to_string(),
+                            );
                             (callbacks.on_snapshot)(snapshot.clone());
                             continue;
-                        }
-                        if snapshot.replay_active && prefs.requires_session_restart(&new_prefs) {
-                            snapshot.restart_hint = "Reinicie o Replay para aplicar na sessão atual".to_string();
-                        } else {
-                            snapshot.restart_hint.clear();
                         }
                         // Preserva os atalhos vigentes para não sobrescrever customizações feitas via CaptureHotkey
                         new_prefs.replay_hotkey = prefs.replay_hotkey.clone();
@@ -524,10 +615,13 @@ pub async fn run_supervisor(
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
                         snapshot.profile_summary_label = format_profile_summary(&prefs);
-                        let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            apply_hotkeys_result(&mut snapshot, res);
-                        }
+                        hotkey_generation += 1;
+                        schedule_hotkeys_configure(
+                            &hotkey_tx,
+                            &cfg.socket_path,
+                            &prefs,
+                            hotkey_generation,
+                        );
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -538,18 +632,18 @@ pub async fn run_supervisor(
                         let others = prefs.other_hotkeys(&bind_id);
                         match validate_hotkey(&trigger, &others) {
                             Ok(valid) => {
-                                snapshot.error_banner.clear();
+                                clear_error_banner(&mut snapshot, &mut banner_tracker);
                                 snapshot.hotkey_conflict_bind_id.clear();
                                 prefs.set_hotkey_for_id(&bind_id, valid);
                                 let _ = prefs.save_to(&cfg.config_path);
                                 snapshot.prefs = prefs.clone();
-                                let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                                match call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                                    Ok(res) => apply_hotkeys_result(&mut snapshot, res),
-                                    Err(e) => {
-                                        snapshot.error_banner = format_rpc_error_pt_br(&e);
-                                    }
-                                }
+                                hotkey_generation += 1;
+                                schedule_hotkeys_configure(
+                                    &hotkey_tx,
+                                    &cfg.socket_path,
+                                    &prefs,
+                                    hotkey_generation,
+                                );
                                 sync_tray(&tray, &snapshot, &prefs).await;
                             }
                             Err(err_msg) => {
@@ -557,7 +651,11 @@ pub async fn run_supervisor(
                                     .hotkey_conflict_owner(&bind_id, &trigger)
                                     .unwrap_or_default()
                                     .to_string();
-                                snapshot.error_banner = err_msg.to_string();
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    err_msg.to_string(),
+                                );
                             }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -567,27 +665,39 @@ pub async fn run_supervisor(
                         prefs.reset_hotkeys_to_default();
                         let _ = prefs.save_to(&cfg.config_path);
                         snapshot.prefs = prefs.clone();
-                        let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                            apply_hotkeys_result(&mut snapshot, res);
-                        }
+                        hotkey_generation += 1;
+                        schedule_hotkeys_configure(
+                            &hotkey_tx,
+                            &cfg.socket_path,
+                            &prefs,
+                            hotkey_generation,
+                        );
                         sync_tray(&tray, &snapshot, &prefs).await;
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::RefreshAudioDevices => {
-                        if let Ok(res) = call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await
-                            && let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res)
-                        {
-                            snapshot.audio_inputs = devs.inputs;
-                            snapshot.audio_outputs = devs.outputs;
+                        match call_poll(&cfg.socket_path, methods::AUDIO_DEVICES, serde_json::Value::Null).await {
+                            Ok(res) => {
+                                if let Ok(devs) = serde_json::from_value::<AudioDevicesResult>(res) {
+                                    snapshot.audio_inputs = devs.inputs;
+                                    snapshot.audio_outputs = devs.outputs;
+                                }
+                            }
+                            Err(_) => {
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Motor desconectado — dispositivos de áudio indisponíveis."
+                                        .to_string(),
+                                );
+                            }
                         }
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::RefreshGallery | UiCommand::RefreshClips => {
-                        let _ = gallery_mgr.refresh();
+                    UiCommand::RefreshGallery => {
+                        gallery_mgr.refresh();
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
@@ -607,7 +717,7 @@ pub async fn run_supervisor(
                         snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::RequestDeleteMedia(path) | UiCommand::DeleteClip(path) => {
+                    UiCommand::RequestDeleteMedia(path) => {
                         gallery_mgr.request_delete(&path);
                         snapshot.confirming_delete_path = path.to_string_lossy().to_string();
                         (callbacks.on_snapshot)(snapshot.clone());
@@ -618,35 +728,63 @@ pub async fn run_supervisor(
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::ConfirmDeleteMedia(path) => {
-                        if let Ok(deleted) = gallery_mgr.confirm_delete(&path)
-                            && deleted
-                        {
-                            snapshot.confirming_delete_path.clear();
-                            snapshot.gallery_items = gallery_mgr.visible_items();
-                            snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                            snapshot.facets = gallery_mgr.facets();
+                        match gallery_mgr.confirm_delete(&path) {
+                            Ok(true) => {
+                                snapshot.gallery_items = gallery_mgr.visible_items();
+                                snapshot.recent_items =
+                                    gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
+                            }
+                            // Falha ao apagar: sai da confirmação e explica o
+                            // motivo, senão o item fica travado em "Excluir?".
+                            Err(e) => {
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    format!("Não foi possível excluir o arquivo: {e}"),
+                                );
+                            }
+                            Ok(false) => {}
                         }
+                        snapshot.confirming_delete_path.clear();
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
-                    UiCommand::UndoDeleteClip => {
-                        // Não utilizado no modo confirmação dupla inline
-                    }
-                    UiCommand::OpenMedia(path) | UiCommand::OpenClip(path) => {
+
+                    UiCommand::OpenMedia(path) => {
                         #[cfg(unix)]
                         {
-                            let _ = Command::new("xdg-open").arg(path).spawn();
+                            if let Err(e) = Command::new("xdg-open").arg(path).spawn() {
+                                tracing::warn!("falha ao abrir a mídia: {e}");
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Não foi possível abrir a mídia.".to_string(),
+                                );
+                                (callbacks.on_snapshot)(snapshot.clone());
+                            }
                         }
                     }
                     UiCommand::OpenCapturesDir | UiCommand::OpenClipsDir => {
                         let target = cfg.clips_dir.parent().unwrap_or(&cfg.clips_dir);
                         #[cfg(unix)]
                         {
-                            let _ = Command::new("xdg-open").arg(target).spawn();
+                            if let Err(e) = Command::new("xdg-open").arg(target).spawn() {
+                                tracing::warn!("falha ao abrir a pasta de capturas: {e}");
+                                set_error_banner(
+                                    &mut snapshot,
+                                    &mut banner_tracker,
+                                    "Não foi possível abrir a pasta de capturas.".to_string(),
+                                );
+                                (callbacks.on_snapshot)(snapshot.clone());
+                            }
                         }
                     }
                     UiCommand::DismissError => {
-                        snapshot.error_banner.clear();
-                                    snapshot.hotkey_conflict_bind_id.clear();
+                        clear_error_banner(&mut snapshot, &mut banner_tracker);
+                        snapshot.hotkey_conflict_bind_id.clear();
+                        (callbacks.on_snapshot)(snapshot.clone());
+                    }
+                    UiCommand::UiError(message) => {
+                        set_error_banner(&mut snapshot, &mut banner_tracker, message);
                         (callbacks.on_snapshot)(snapshot.clone());
                     }
                     UiCommand::Quit => {
@@ -674,6 +812,21 @@ pub async fn run_supervisor(
                         (callbacks.on_quit)();
                         break;
                     }
+                }
+            }
+            outcome = hotkey_rx.recv() => {
+                let Some(outcome) = outcome else { continue; };
+                // Resultado de chamada antiga já foi substituído por outra configuração.
+                if outcome.generation == hotkey_generation {
+                    match outcome.result {
+                        Ok(res) => apply_hotkeys_result(&mut snapshot, res, &mut banner_tracker),
+                        Err(e) => {
+                            let message = format_rpc_error_pt_br(&e);
+                            set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, message);
+                        }
+                    }
+                    sync_tray(&tray, &snapshot, &prefs).await;
+                    (callbacks.on_snapshot)(snapshot.clone());
                 }
             }
             _ = poll_timer.tick() => {
@@ -723,10 +876,13 @@ pub async fn run_supervisor(
                                 snapshot.audio_outputs = devs.outputs;
                             }
 
-                            let hk_val = serde_json::to_value(prefs.to_hotkeys_configure_params()).unwrap_or_default();
-                            if let Ok(res) = call_poll(&cfg.socket_path, methods::HOTKEYS_CONFIGURE, hk_val).await {
-                                apply_hotkeys_result(&mut snapshot, res);
-                            }
+                            hotkey_generation += 1;
+                            schedule_hotkeys_configure(
+                                &hotkey_tx,
+                                &cfg.socket_path,
+                                &prefs,
+                                hotkey_generation,
+                            );
                         }
                         Err(ClientError::NotRunning) => {
                             // Backoff de 5s: binário quebrado não vira respawn a cada 1s para sempre
@@ -752,7 +908,28 @@ pub async fn run_supervisor(
                                         }
                                         Err(e) => {
                                             tracing::warn!("Falha ao auto-spawnar luna-streamd em {}: {e}", bin_path.display());
+                                            let msg = "Motor indisponível: não foi possível iniciar luna-streamd.";
+                                            let changed = snapshot.error_banner != msg;
+                                            set_error_banner(
+                                                &mut snapshot,
+                                                &mut banner_tracker,
+                                                msg.to_string(),
+                                            );
+                                            if changed {
+                                                (callbacks.on_snapshot)(snapshot.clone());
+                                            }
                                         }
+                                    }
+                                } else {
+                                    let msg = "Motor indisponível: luna-streamd não encontrado. Verifique a instalação.";
+                                    let changed = snapshot.error_banner != msg;
+                                    set_error_banner(
+                                        &mut snapshot,
+                                        &mut banner_tracker,
+                                        msg.to_string(),
+                                    );
+                                    if changed {
+                                        (callbacks.on_snapshot)(snapshot.clone());
                                     }
                                 }
                             }
@@ -775,7 +952,7 @@ pub async fn run_supervisor(
                                 };
                                 snapshot.replay_buffer_label = format_buffer_label(st.buffered_ms, total_secs);
                                 if let Some(err) = st.last_error {
-                                    snapshot.error_banner = err;
+                                    set_error_banner(&mut snapshot, &mut banner_tracker, err);
                                 }
                             }
                         }
@@ -789,7 +966,12 @@ pub async fn run_supervisor(
                             snapshot.replay_buffer_label.clear();
                             snapshot.recording = false;
                             snapshot.can_save_clip = false;
-                            snapshot.error_banner = "O motor reiniciou inesperadamente. Reative a captura se desejar.".to_string();
+                            set_error_banner(
+                                &mut snapshot,
+                                &mut banner_tracker,
+                                "O motor reiniciou inesperadamente. Reative a captura se desejar."
+                                    .to_string(),
+                            );
                         }
                         Err(_) => {}
                     }
@@ -810,7 +992,7 @@ pub async fn run_supervisor(
                                     snapshot.record_status_label.clear();
                                 }
                                 if let Some(err) = st.last_error {
-                                    snapshot.error_banner = err;
+                                    set_error_banner(&mut snapshot, &mut banner_tracker, err);
                                 }
                             }
                         }
@@ -826,7 +1008,6 @@ pub async fn run_supervisor(
                         Err(_) => {}
                     }
 
-                    snapshot.shared_session = snapshot.replay_active && snapshot.recording;
 
                     // Fila de extração sequencial de thumbnails e duração (1 por tick)
                     if window_visible
@@ -850,7 +1031,6 @@ pub async fn run_supervisor(
                         }
                         snapshot.gallery_items = gallery_mgr.visible_items();
                         snapshot.recent_items = gallery_mgr.recent_items(RECENT_ITEMS_CAPACITY);
-                        snapshot.facets = gallery_mgr.facets();
                     }
 
                     sync_tray(&tray, &snapshot, &prefs).await;
@@ -874,5 +1054,94 @@ async fn sync_tray(tray: &Option<TrayController>, snapshot: &UiSnapshot, prefs: 
             record_hotkey_label: format_hotkey_label(&prefs.record_hotkey),
         })
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ErrorBannerTracker, UiSnapshot, apply_hotkeys_result, poll_interval_for, set_error_banner,
+        set_hotkey_error_banner,
+    };
+    use serde_json::json;
+    use std::time::Duration;
+
+    #[test]
+    fn snapshot_deserializes_without_prefs_revision() {
+        let mut legacy = serde_json::to_value(UiSnapshot::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("prefs_revision");
+
+        let snapshot = serde_json::from_value::<UiSnapshot>(legacy).unwrap();
+
+        assert_eq!(snapshot.prefs_revision, 0);
+    }
+
+    #[test]
+    fn successful_hotkey_config_keeps_an_unrelated_error() {
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(
+            &mut snapshot,
+            &mut banner_tracker,
+            "Falha ao registrar atalhos.".to_string(),
+        );
+        set_error_banner(
+            &mut snapshot,
+            &mut banner_tracker,
+            "Falha ao iniciar a gravação.".to_string(),
+        );
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut banner_tracker,
+        );
+
+        assert_eq!(snapshot.error_banner, "Falha ao iniciar a gravação.");
+    }
+
+    #[test]
+    fn successful_hotkey_config_keeps_identical_unrelated_error() {
+        let error = "Erro de comunicação com o motor.".to_string();
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, error.clone());
+        set_error_banner(&mut snapshot, &mut banner_tracker, error.clone());
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut banner_tracker,
+        );
+
+        assert_eq!(snapshot.error_banner, error);
+    }
+
+    #[test]
+    fn successful_hotkey_config_clears_its_previous_error() {
+        let error = "Erro de comunicação com o motor.".to_string();
+        let mut snapshot = UiSnapshot::default();
+        let mut banner_tracker = ErrorBannerTracker::default();
+        set_hotkey_error_banner(&mut snapshot, &mut banner_tracker, error);
+
+        apply_hotkeys_result(
+            &mut snapshot,
+            json!({"bindings": [{"id": "save_clip", "trigger": "ALT+F5", "bound": true}]}),
+            &mut banner_tracker,
+        );
+
+        assert!(snapshot.error_banner.is_empty());
+        assert!(banner_tracker.hotkey_generation.is_none());
+    }
+
+    #[test]
+    fn adaptive_poll_interval_matches_activity() {
+        assert_eq!(poll_interval_for(true, true, false), Duration::from_secs(1));
+        assert_eq!(poll_interval_for(true, false, true), Duration::from_secs(1));
+        assert_eq!(
+            poll_interval_for(true, false, false),
+            Duration::from_secs(3)
+        );
+        assert_eq!(poll_interval_for(false, true, true), Duration::from_secs(3));
     }
 }

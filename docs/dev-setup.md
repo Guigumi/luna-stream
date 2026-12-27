@@ -9,6 +9,9 @@ Este documento descreve como configurar as ferramentas necessárias para compila
 # Dependências do sistema (GStreamer, PipeWire, compilador C e clang)
 sudo dnf install -y gstreamer1-devel gstreamer1-plugins-base-devel pipewire-devel clang pkgconf-pkg-config
 
+# Dependências da UI GPUI (X11/Wayland, Vulkan e fontes)
+sudo dnf install -y fontconfig-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel libxcb-devel vulkan-loader
+
 # Plugins de mídia recomendados para teste/reprodução
 sudo dnf install -y gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free
 ```
@@ -23,6 +26,15 @@ sudo apt-get update && sudo apt-get install -y \
   gstreamer1.0-plugins-good \
   gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly \
+  gstreamer1.0-libav \
+  gstreamer1.0-tools \
+  ffmpeg \
+  libfontconfig1-dev \
+  libxkbcommon-dev \
+  libxkbcommon-x11-dev \
+  libwayland-dev \
+  libxcb1-dev \
+  libvulkan1 \
   clang \
   pkg-config
 ```

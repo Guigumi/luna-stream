@@ -1,22 +1,17 @@
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::Parser;
 use luna_stream_ui::config::UiPreferences;
-use luna_stream_ui::gallery::{GalleryFilter, GallerySortField, MediaKind, SortOrder};
-use luna_stream_ui::keybind;
 use luna_stream_ui::overlay::{OverlayCommand, spawn_overlay_controller};
 use luna_stream_ui::single_instance::{InstanceRole, UiIncomingEvent, acquire_or_notify};
 use luna_stream_ui::supervisor::{
     SupervisorCallbacks, SupervisorConfig, UiCommand, run_supervisor,
 };
 use luna_stream_ui::tray::{TrayAction, spawn_tray};
-use luna_stream_ui::{
-    AppWindow, apply_snapshot_to_window, handle_window_close_request, read_preferences_from_window,
-    should_start_hidden,
-};
-use slint::ComponentHandle;
+use luna_stream_ui::ui_ipc::{HostUi, should_start_hidden};
 use tokio::sync::mpsc;
 
 #[derive(Parser, Debug)]
@@ -35,12 +30,7 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
-    // Zero VRAM por padrão enquanto o usuário joga: renderização software sob demanda
-    if env::var_os("SLINT_BACKEND").is_none() {
-        unsafe {
-            env::set_var("SLINT_BACKEND", "winit-software");
-        }
-    }
+    luna_stream_ui::init_logging();
 
     let cli = Cli::parse();
 
@@ -78,14 +68,6 @@ fn main() -> ExitCode {
         }
     };
 
-    let app = match AppWindow::new() {
-        Ok(a) => a,
-        Err(e) => {
-            eprintln!("Falha ao criar janela da interface Slint: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (tray_action_tx, mut tray_action_rx) = mpsc::unbounded_channel();
 
@@ -98,345 +80,88 @@ fn main() -> ExitCode {
         initial_prefs.overlay_appearance,
     );
 
-    // Encaminha sinais de socket (show / window:toggle / overlay) para o supervisor
-    let tx_for_incoming = cmd_tx.clone();
-    let app_weak_for_toggle = app.as_weak();
-    runtime.spawn(async move {
-        while let Some(event) = incoming_rx.recv().await {
-            match event {
-                UiIncomingEvent::ShowWindow => {
-                    let _ = tx_for_incoming.send(UiCommand::ShowWindow);
-                }
-                UiIncomingEvent::WindowToggle => {
-                    let weak = app_weak_for_toggle.clone();
-                    let tx = tx_for_incoming.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = weak.upgrade() {
-                            if w.window().is_visible() {
-                                let _ = w.hide();
-                                let _ = tx.send(UiCommand::WindowVisibilityChanged(false));
-                            } else {
-                                let _ = tx.send(UiCommand::ShowWindow);
-                            }
-                        }
-                    });
-                }
-                // O supervisor reemite via on_overlay, que dispara a HUD.
-                UiIncomingEvent::Overlay(event) => {
-                    let _ = tx_for_incoming.send(UiCommand::OverlayEvent(event));
+    let mut host_ui = HostUi::new(cmd_tx.clone(), overlay_sender.clone(), tray_available);
+    let mut events_rx = host_ui
+        .take_events_rx()
+        .expect("canal de eventos do filho já consumido");
+    let exit_rx = host_ui.take_exit_rx();
+    let host_ui = Arc::new(host_ui);
+
+    // Encaminha sinais de socket (show / window:toggle / overlay)
+    {
+        let cmd_tx = cmd_tx.clone();
+        let host_ui = host_ui.clone();
+        runtime.spawn(async move {
+            while let Some(event) = incoming_rx.recv().await {
+                match event {
+                    UiIncomingEvent::ShowWindow => {
+                        let _ = cmd_tx.send(UiCommand::ShowWindow);
+                    }
+                    UiIncomingEvent::WindowToggle => host_ui.toggle(),
+                    // O supervisor reemite via on_overlay, que dispara a HUD.
+                    UiIncomingEvent::Overlay(event) => {
+                        let _ = cmd_tx.send(UiCommand::OverlayEvent(event));
+                    }
                 }
             }
-        }
-    });
+        });
+    }
 
     // Encaminha ações do menu da bandeja para o supervisor
-    let tx_for_tray = cmd_tx.clone();
-    runtime.spawn(async move {
-        while let Some(action) = tray_action_rx.recv().await {
-            match action {
-                TrayAction::ShowWindow => {
-                    let _ = tx_for_tray.send(UiCommand::ShowWindow);
+    {
+        let cmd_tx = cmd_tx.clone();
+        runtime.spawn(async move {
+            while let Some(action) = tray_action_rx.recv().await {
+                match action {
+                    TrayAction::ShowWindow => {
+                        let _ = cmd_tx.send(UiCommand::ShowWindow);
+                    }
+                    TrayAction::SaveClip => {
+                        let _ = cmd_tx.send(UiCommand::SaveClip);
+                    }
+                    TrayAction::ToggleReplay => {
+                        let _ = cmd_tx.send(UiCommand::ToggleReplay);
+                    }
+                    TrayAction::ToggleRecord => {
+                        let _ = cmd_tx.send(UiCommand::ToggleRecord);
+                    }
+                    TrayAction::OpenClipsDir => {
+                        let _ = cmd_tx.send(UiCommand::OpenClipsDir);
+                    }
+                    TrayAction::Quit => {
+                        let _ = cmd_tx.send(UiCommand::Quit);
+                    }
                 }
-                TrayAction::SaveClip => {
-                    let _ = tx_for_tray.send(UiCommand::SaveClip);
-                }
-                TrayAction::ToggleReplay => {
-                    let _ = tx_for_tray.send(UiCommand::ToggleReplay);
-                }
-                TrayAction::ToggleRecord => {
-                    let _ = tx_for_tray.send(UiCommand::ToggleRecord);
-                }
-                TrayAction::OpenClipsDir => {
-                    let _ = tx_for_tray.send(UiCommand::OpenClipsDir);
-                }
-                TrayAction::Quit => {
-                    let _ = tx_for_tray.send(UiCommand::Quit);
-                }
-            }
-        }
-    });
-
-    // Conecta callbacks da interface Slint
-    {
-        let tx = cmd_tx.clone();
-        app.on_toggle_replay(move || {
-            let _ = tx.send(UiCommand::ToggleReplay);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_save_clip(move || {
-            let _ = tx.send(UiCommand::SaveClip);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_toggle_record(move || {
-            let _ = tx.send(UiCommand::ToggleRecord);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_toggle_pause_record(move || {
-            let _ = tx.send(UiCommand::TogglePauseRecord);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_dismiss_error(move || {
-            let _ = tx.send(UiCommand::DismissError);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_open_clip(move |path_str| {
-            let _ = tx.send(UiCommand::OpenClip(PathBuf::from(path_str.as_str())));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_delete_clip(move |path_str| {
-            let _ = tx.send(UiCommand::DeleteClip(PathBuf::from(path_str.as_str())));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_undo_delete_clip(move || {
-            let _ = tx.send(UiCommand::UndoDeleteClip);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_open_clips_dir(move || {
-            let _ = tx.send(UiCommand::OpenClipsDir);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        let app_weak = app.as_weak();
-        let overlay_sender = overlay_sender.clone();
-        app.on_preferences_changed(move || {
-            if let Some(window) = app_weak.upgrade() {
-                let prefs = read_preferences_from_window(&window);
-                let _ = overlay_sender.send(OverlayCommand::SetEnabled(prefs.overlay_enabled));
-                let _ =
-                    overlay_sender.send(OverlayCommand::SetAppearance(prefs.overlay_appearance));
-                let _ = tx.send(UiCommand::UpdatePreferences(prefs));
             }
         });
     }
 
+    // Dreno de eventos do filho da UI (comandos, visibilidade e morte via EOF)
     {
-        let tx = cmd_tx.clone();
-        app.on_open_media(move |path_str| {
-            let _ = tx.send(UiCommand::OpenMedia(PathBuf::from(path_str.as_str())));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_request_delete_media(move |path_str| {
-            let _ = tx.send(UiCommand::RequestDeleteMedia(PathBuf::from(
-                path_str.as_str(),
-            )));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_cancel_delete_media(move || {
-            let _ = tx.send(UiCommand::CancelDeleteMedia);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_confirm_delete_media(move |path_str| {
-            let _ = tx.send(UiCommand::ConfirmDeleteMedia(PathBuf::from(
-                path_str.as_str(),
-            )));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_open_captures_dir(move || {
-            let _ = tx.send(UiCommand::OpenCapturesDir);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_refresh_gallery(move || {
-            let _ = tx.send(UiCommand::RefreshGallery);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_reset_default_hotkeys(move || {
-            let _ = tx.send(UiCommand::ResetDefaultHotkeys);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_refresh_audio_devices(move || {
-            let _ = tx.send(UiCommand::RefreshAudioDevices);
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_filter_changed(move |kind, format, date, end_date| {
-            let filter = GalleryFilter {
-                kind: match kind.as_str() {
-                    "clip" => Some(MediaKind::Clip),
-                    "recording" => Some(MediaKind::Recording),
-                    _ => None,
-                },
-                format: match format.as_str() {
-                    "mp4" => Some("mp4".to_string()),
-                    "mkv" => Some("mkv".to_string()),
-                    _ => None,
-                },
-                year: None,
-                month: None,
-                day: None,
-                date: (!date.is_empty()).then(|| date.to_string()),
-                end_date: (!end_date.is_empty()).then(|| end_date.to_string()),
-            };
-            let _ = tx.send(UiCommand::UpdateGalleryFilter(filter));
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        app.on_sort_changed(move |field, order| {
-            let sort_field = match field.as_str() {
-                "size" => GallerySortField::Size,
-                "duration" => GallerySortField::Duration,
-                _ => GallerySortField::Recent,
-            };
-            let sort_order = match order.as_str() {
-                "asc" => SortOrder::Asc,
-                _ => SortOrder::Desc,
-            };
-            let _ = tx.send(UiCommand::UpdateGallerySort {
-                field: sort_field,
-                order: sort_order,
-            });
-        });
-    }
-
-    {
-        let tx = cmd_tx.clone();
-        let app_weak = app.as_weak();
-        app.on_key_pressed_for_capture(move |bind_id, text, alt, ctrl, shift, meta| {
-            match keybind::parse_key_event(&text, alt, ctrl, shift, meta) {
-                keybind::KeyCaptureOutcome::Captured(trigger) => {
-                    let _ = tx.send(UiCommand::CaptureHotkey {
-                        bind_id: bind_id.to_string(),
-                        trigger,
-                    });
-                    if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_bind_id("".into());
-                    }
-                }
-                keybind::KeyCaptureOutcome::ResetDefault => {
-                    if let Some(def) = keybind::default_hotkey_for_id(&bind_id) {
-                        let _ = tx.send(UiCommand::CaptureHotkey {
-                            bind_id: bind_id.to_string(),
-                            trigger: def.to_string(),
-                        });
-                    }
-                    if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_bind_id("".into());
-                    }
-                }
-                keybind::KeyCaptureOutcome::Cancelled => {
-                    if let Some(w) = app_weak.upgrade() {
-                        w.set_capturing_bind_id("".into());
-                    }
-                }
-                keybind::KeyCaptureOutcome::IgnoredModifierOnly => {}
+        let host_ui = host_ui.clone();
+        runtime.spawn(async move {
+            while let Some(event) = events_rx.recv().await {
+                host_ui.handle_event(event);
             }
         });
     }
 
-    {
-        let app_weak = app.as_weak();
-        app.on_cancel_capture_hotkey(move || {
-            if let Some(w) = app_weak.upgrade() {
-                w.set_capturing_bind_id("".into());
-            }
-        });
-    }
-
-    app.on_open_slint_website(|| {
-        #[cfg(unix)]
-        {
-            let _ = std::process::Command::new("xdg-open")
-                .arg("https://slint.dev")
-                .spawn();
-        }
-    });
-
-    app.on_open_github_website(|| {
-        #[cfg(unix)]
-        {
-            let _ = std::process::Command::new("xdg-open")
-                .arg("https://github.com/guigumi/luna-stream")
-                .spawn();
-        }
-    });
-
-    // Trata pedido de fechamento da janela (X)
-    {
-        let tx = cmd_tx.clone();
-        app.window()
-            .on_close_requested(move || handle_window_close_request(tray_available, &tx));
-    }
-
-    // Callbacks do Supervisor para a thread principal de UI
-    let app_weak_for_snap = app.as_weak();
-    let app_weak_for_show = app.as_weak();
-    let overlay_sender_for_callback = overlay_sender.clone();
-
+    // Callbacks do Supervisor
     let callbacks = SupervisorCallbacks {
-        on_snapshot: Box::new(move |snap| {
-            let weak = app_weak_for_snap.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(window) = weak.upgrade() {
-                    apply_snapshot_to_window(&window, &snap);
-                }
-            });
+        on_snapshot: Box::new({
+            let host_ui = host_ui.clone();
+            move |snap| host_ui.set_snapshot(snap)
         }),
-        on_show_window: Box::new(move || {
-            let weak = app_weak_for_show.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(window) = weak.upgrade() {
-                    let _ = window.show();
-                    window.window().request_redraw();
-                }
-            });
+        on_show_window: Box::new({
+            let host_ui = host_ui.clone();
+            move || host_ui.show()
         }),
-        on_quit: Box::new(|| {
-            let _ = slint::invoke_from_event_loop(|| {
-                slint::quit_event_loop().ok();
-            });
+        on_quit: Box::new({
+            let host_ui = host_ui.clone();
+            move || host_ui.quit()
         }),
         on_overlay: Box::new(move |event| {
-            let _ = overlay_sender_for_callback.send(OverlayCommand::Show(event));
+            let _ = overlay_sender.send(OverlayCommand::Show(event));
         }),
     };
 
@@ -457,16 +182,12 @@ fn main() -> ExitCode {
 
     runtime.spawn(run_supervisor(sup_cfg, cmd_rx, tray, callbacks));
 
-    let start_hidden =
-        should_start_hidden(cli.minimized, initial_prefs.start_minimized, tray_available);
-
-    if !start_hidden {
-        let _ = app.show();
-    } else {
+    if should_start_hidden(cli.minimized, initial_prefs.start_minimized, tray_available) {
         let _ = cmd_tx.send(UiCommand::WindowVisibilityChanged(false));
+    } else {
+        host_ui.show();
     }
 
-    let _ = slint::run_event_loop_until_quit();
-
+    let _ = exit_rx.recv();
     ExitCode::SUCCESS
 }

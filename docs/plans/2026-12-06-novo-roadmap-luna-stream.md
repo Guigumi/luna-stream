@@ -26,13 +26,13 @@
 
 ## Decisões de UI e uso de recursos
 
-- A janela principal continua em **Slint + ksni**; não trocar a UI inteira por GPUI/Tauri/GTK neste ciclo.
+- ~~A janela principal continua em **Slint + ksni**; não trocar a UI inteira por GPUI/Tauri/GTK neste ciclo.~~ **Atualizado 2026-12-17:** decisão revertida — a janela principal migrou para **GPUI + ksni** (arquitetura host + filho UI); ver [ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md).
 - Multi-stack é permitido se as metas forem atingidas: a **HUD/overlay in-game pode ser componente/processo separado**.
 - Regra de recurso: **sem interação do usuário, gasto zero/near-zero** (bandeja ~0% CPU, 0 MB VRAM). CPU/GPU leve só quando o usuário interagir (abrir janela, clicar, usar hotkey); depois volta a dormir.
 - A **overlay externa TEM que funcionar** e **não será uma janela Slint**: Slint/winit não expõe layer-shell. Stack definida: processo/binário separado `luna-stream-overlay` em Rust puro com `wayland-client`/`smithay-client-toolkit` para `zwlr_layer_shell_v1`, buffer `wl_shm` + render software ARGB (reaproveitando `render_overlay_frame` com `tiny-skia`/`ab_glyph`/`fontdb`), sem GPU. Ele conversa com a UI/daemon via `ui.sock` (`overlay:<json>`).
 - Critérios: Wayland Layer-Shell (KDE/Hyprland/Sway) acima de jogos em tela cheia, click-through, sem roubar foco, disparada por hotkey/clique, some sozinha em poucos segundos e libera VRAM. Em X11/headless sem layer-shell, fallback honesto com notificação nativa/toast.
 - Critérios de aceite do M8 para overlay: HUD aparece sobre jogo fullscreen após `Alt+F5`/`Alt+F6`, não consome recursos sem interação, não quebra foco/input e tem teste manual por compositor.
-- GPUI entra apenas como spike opcional de HUD on-demand; só é aceito se provar que dorme a 0 CPU/VRAM sem interação. Caso contrário, render software próprio.
+- ~~GPUI entra apenas como spike opcional de HUD on-demand; só é aceito se provar que dorme a 0 CPU/VRAM sem interação. Caso contrário, render software próprio.~~ **Atualizado 2026-12-17:** GPUI virou o toolkit da janela principal ([ADR-0005](../adr/0005-toolkit-ui-gpui-ksni.md)); o spike de HUD em GPUI do M8 continua decisão separada.
 
 ## Marcos
 
@@ -64,7 +64,7 @@ Manter como referência concluída. Não reabrir. Ajustar apenas interpretaçõe
 - WASAPI process loopback para isolar voz;
 - gravação MP4/MKV com o mesmo contrato lógico;
 - replay buffer e clipes;
-- hotkeys, notificações, tray e UI Slint;
+- hotkeys, notificações, tray e UI GPUI;
 - encoders NVENC/AMF/QSV;
 - instalador básico e mesmo contrato de configuração quando aplicável.
 

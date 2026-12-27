@@ -1,0 +1,4 @@
+# Configuração do cargo-audit.
+[advisories]
+# shortcut: zbus RUSTSEC-2026-0724 (DoS) sem correção — gpui/ashpd pinam zbus "5.0" e o fix só existe em >=6.9.0; remover quando migrarem para zbus >=6.9.
+ignore = ["RUSTSEC-2026-0724"]

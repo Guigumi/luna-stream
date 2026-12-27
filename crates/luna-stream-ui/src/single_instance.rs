@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::io;
-use std::io::Write;
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
@@ -85,7 +84,7 @@ pub async fn acquire_or_notify(
         while let Ok((stream, _)) = listener.accept().await {
             let tx = incoming_tx.clone();
             tokio::spawn(async move {
-                let mut reader = BufReader::new(stream.take(4096));
+                let mut reader = BufReader::new(stream.take(65536));
                 let mut line = String::new();
                 while let Ok(n) = reader.read_line(&mut line).await {
                     if n == 0 {
@@ -98,15 +97,14 @@ pub async fn acquire_or_notify(
                         let _ = tx.send(UiIncomingEvent::WindowToggle);
                     } else if let Some(json_str) = trimmed.strip_prefix("overlay:") {
                         if let Ok(event) = serde_json::from_str::<OverlayEvent>(json_str) {
-                            eprintln!(
-                                "[OVERLAY_SOCKET] recebido: kind={:?} title={}",
-                                event.kind, event.title
+                            tracing::debug!(
+                                "overlay via ui.sock: kind={:?} title={}",
+                                event.kind,
+                                event.title
                             );
-                            std::io::stderr().flush().ok();
                             let _ = tx.send(UiIncomingEvent::Overlay(event));
                         } else {
-                            eprintln!("[OVERLAY_SOCKET] falha ao parsear: {}", json_str);
-                            std::io::stderr().flush().ok();
+                            tracing::warn!("falha ao parsear evento de overlay: {json_str}");
                         }
                     }
                     line.clear();

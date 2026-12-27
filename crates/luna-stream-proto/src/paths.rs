@@ -89,15 +89,15 @@ pub fn default_config_dir() -> PathBuf {
 /// Resolve o diretório de cache baseando-se em `$XDG_CACHE_HOME/luna-stream`
 /// ou `$HOME/.cache/luna-stream`.
 pub fn cache_dir_from(xdg_cache_home: Option<&OsStr>, home: Option<&OsStr>) -> PathBuf {
-    if let Some(cache) = xdg_cache_home {
-        if !cache.is_empty() {
-            return PathBuf::from(cache).join("luna-stream");
-        }
+    if let Some(cache) = xdg_cache_home
+        && !cache.is_empty()
+    {
+        return PathBuf::from(cache).join("luna-stream");
     }
-    if let Some(h) = home {
-        if !h.is_empty() {
-            return PathBuf::from(h).join(".cache").join("luna-stream");
-        }
+    if let Some(h) = home
+        && !h.is_empty()
+    {
+        return PathBuf::from(h).join(".cache").join("luna-stream");
     }
     env::temp_dir().join("luna-stream-cache")
 }

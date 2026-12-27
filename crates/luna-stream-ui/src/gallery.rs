@@ -25,7 +25,7 @@ impl MediaKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalleryItem {
     pub path: PathBuf,
     pub file_name: String,
@@ -45,7 +45,7 @@ pub struct GalleryItem {
     pub probed: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalleryFilter {
     pub kind: Option<MediaKind>,
     pub format: Option<String>,
@@ -114,7 +114,7 @@ impl GalleryFilter {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum GallerySortField {
     #[default]
     Recent,
@@ -122,22 +122,15 @@ pub enum GallerySortField {
     Duration,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SortOrder {
     #[default]
     Desc,
     Asc,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct GalleryFacets {
-    pub years: Vec<String>,
-    pub months: Vec<String>,
-    pub days: Vec<String>,
-}
-
 /// Formata a duração em milissegundos para string amigável MM:SS ou HH:MM:SS.
-pub fn format_duration(duration_ms: u64, _probed: bool) -> String {
+pub fn format_duration(duration_ms: u64) -> String {
     if duration_ms == 0 {
         return "--:--".to_string();
     }
@@ -232,40 +225,35 @@ impl GalleryManager {
         self.cache_dir.join(format!("{file_name}.png"))
     }
 
-    /// Recarrega as pastas `Clips` e `Luna` (gravações de tela).
-    pub fn refresh(&mut self) -> io::Result<()> {
+    /// Recarrega as pastas `Clips` e `Luna` (gravações de tela). Pasta
+    /// ilegível ou arquivo corrompido é pulado: uma entrada ruim não pode
+    /// derrubar a galeria inteira.
+    pub fn refresh(&mut self) {
         let mut loaded = Vec::new();
-
-        // 1. Clips
-        if self.clips_dir.exists() {
-            for entry in fs::read_dir(&self.clips_dir)? {
-                let entry = entry?;
-                let path = entry.path();
-                if path.is_file()
-                    && let Some(item) = self.build_item(&path, MediaKind::Clip, &entry.metadata()?)
-                {
-                    loaded.push(item);
-                }
-            }
-        }
-
-        // 2. Gravações (apenas arquivos diretos na pasta pai de gravações)
-        if self.recordings_dir.exists() {
-            for entry in fs::read_dir(&self.recordings_dir)? {
-                let entry = entry?;
-                let path = entry.path();
-                if path.is_file()
-                    && let Some(item) =
-                        self.build_item(&path, MediaKind::Recording, &entry.metadata()?)
-                {
-                    loaded.push(item);
-                }
-            }
-        }
+        self.scan_dir(&self.clips_dir, MediaKind::Clip, &mut loaded);
+        // Gravações: apenas arquivos diretos na pasta pai de gravações.
+        self.scan_dir(&self.recordings_dir, MediaKind::Recording, &mut loaded);
 
         self.items = loaded;
         self.confirming_delete = None;
-        Ok(())
+    }
+
+    fn scan_dir(&self, dir: &Path, kind: MediaKind, loaded: &mut Vec<GalleryItem>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                tracing::warn!("metadados ilegíveis em {}: pulando", path.display());
+                continue;
+            };
+            if path.is_file()
+                && let Some(item) = self.build_item(&path, kind, &meta)
+            {
+                loaded.push(item);
+            }
+        }
     }
 
     fn build_item(&self, path: &Path, kind: MediaKind, meta: &fs::Metadata) -> Option<GalleryItem> {
@@ -314,7 +302,7 @@ impl GalleryManager {
             thumb_path = Some(expected_thumb);
         }
 
-        let duration_label = format_duration(duration_ms, probed);
+        let duration_label = format_duration(duration_ms);
 
         Some(GalleryItem {
             path: path.to_path_buf(),
@@ -357,7 +345,7 @@ impl GalleryManager {
         if let Some(item) = self.items.iter_mut().find(|i| i.path == path) {
             item.duration_ms = duration_ms;
             item.probed = true;
-            item.duration_label = format_duration(duration_ms, true);
+            item.duration_label = format_duration(duration_ms);
             if thumb_written
                 && let Some(ref thumb) = expected_thumb
                 && thumb.exists()
@@ -420,40 +408,6 @@ impl GalleryManager {
         sorted.sort_by_key(|a| std::cmp::Reverse(a.sort_timestamp_ms));
         sorted.truncate(limit);
         sorted
-    }
-
-    /// Calcula opções de filtros para os selects (Anos, Meses, Dias), sempre iniciando por "Todos".
-    pub fn facets(&self) -> GalleryFacets {
-        let mut years_set = std::collections::BTreeSet::new();
-        let mut months_set = std::collections::BTreeSet::new();
-        let mut days_set = std::collections::BTreeSet::new();
-
-        for item in &self.items {
-            years_set.insert(item.year);
-            months_set.insert(item.month);
-            days_set.insert(item.day);
-        }
-
-        let mut years = vec!["Todos".to_string()];
-        for y in years_set.into_iter().rev() {
-            years.push(y.to_string());
-        }
-
-        let mut months = vec!["Todos".to_string()];
-        for m in months_set {
-            months.push(format!("{m:02}"));
-        }
-
-        let mut days = vec!["Todos".to_string()];
-        for d in days_set {
-            days.push(format!("{d:02}"));
-        }
-
-        GalleryFacets {
-            years,
-            months,
-            days,
-        }
     }
 
     /// 1º Passo de segurança: marca o item para confirmação.

@@ -66,15 +66,15 @@ async fn test_write_clip_offline_under_one_second() {
             appsink.set_callbacks(
                 gstreamer_app::AppSinkCallbacks::builder()
                     .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                rb.lock().unwrap().push(pkt);
-                            }
+                        if let Ok(sample) = sink.pull_sample()
+                            && let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps())
+                        {
+                            let pkt = EncodedPacket {
+                                track: trk,
+                                buffer: buffer.to_owned(),
+                                caps: caps.to_owned(),
+                            };
+                            rb.lock().unwrap().push(pkt);
                         }
                         Ok(gst::FlowSuccess::Ok)
                     })
@@ -228,15 +228,15 @@ async fn test_live_record_muxer_pause_excludes_paused_time() {
             appsink.set_callbacks(
                 gstreamer_app::AppSinkCallbacks::builder()
                     .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                mux.push(&pkt);
-                            }
+                        if let Ok(sample) = sink.pull_sample()
+                            && let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps())
+                        {
+                            let pkt = EncodedPacket {
+                                track: trk,
+                                buffer: buffer.to_owned(),
+                                caps: caps.to_owned(),
+                            };
+                            mux.push(&pkt);
                         }
                         Ok(gst::FlowSuccess::Ok)
                     })
@@ -333,15 +333,15 @@ async fn test_live_record_muxer_lifecycle() {
             appsink.set_callbacks(
                 gstreamer_app::AppSinkCallbacks::builder()
                     .new_sample(move |sink| {
-                        if let Ok(sample) = sink.pull_sample() {
-                            if let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) {
-                                let pkt = EncodedPacket {
-                                    track: trk,
-                                    buffer: buffer.to_owned(),
-                                    caps: caps.to_owned(),
-                                };
-                                mux.push(&pkt);
-                            }
+                        if let Ok(sample) = sink.pull_sample()
+                            && let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps())
+                        {
+                            let pkt = EncodedPacket {
+                                track: trk,
+                                buffer: buffer.to_owned(),
+                                caps: caps.to_owned(),
+                            };
+                            mux.push(&pkt);
                         }
                         Ok(gst::FlowSuccess::Ok)
                     })

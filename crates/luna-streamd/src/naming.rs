@@ -49,15 +49,15 @@ pub fn detect_active_game_name(graph: &AudioGraph, own_pid: u32) -> String {
             .unwrap_or(false);
 
         if is_stream && classify(&node.stream_props, own_pid) == StreamCategory::Game {
-            if let Some(ref app) = node.stream_props.application_name {
-                if !app.trim().is_empty() {
-                    return app.clone();
-                }
+            if let Some(ref app) = node.stream_props.application_name
+                && !app.trim().is_empty()
+            {
+                return app.clone();
             }
-            if let Some(ref bin) = node.stream_props.binary_name {
-                if !bin.trim().is_empty() {
-                    return bin.clone();
-                }
+            if let Some(ref bin) = node.stream_props.binary_name
+                && !bin.trim().is_empty()
+            {
+                return bin.clone();
             }
         }
     }
@@ -160,10 +160,10 @@ pub fn resolve_output_path(
         return Err(RpcError::from(ErrorCode::OutputExists));
     }
 
-    if let Some(parent) = final_path.parent() {
-        if !parent.exists() {
-            fs::create_dir_all(parent).map_err(|_| RpcError::from(ErrorCode::OutputNotWritable))?;
-        }
+    if let Some(parent) = final_path.parent()
+        && !parent.exists()
+    {
+        fs::create_dir_all(parent).map_err(|_| RpcError::from(ErrorCode::OutputNotWritable))?;
     }
 
     check_free_space(&final_path, MIN_FREE_DISK_BYTES).map_err(RpcError::from)?;

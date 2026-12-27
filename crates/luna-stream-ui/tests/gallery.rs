@@ -28,7 +28,7 @@ fn test_unification_without_duplicates_and_name_preservation() {
     fs::write(&utf8_file, b"utf8-japanese").unwrap();
 
     let mut gallery = GalleryManager::new(recordings_dir.clone(), clips_dir.clone(), cache_dir);
-    gallery.refresh().unwrap();
+    gallery.refresh();
 
     let items = gallery.visible_items();
     // Exatamente 3 itens (a pasta Clips não foi duplicada como gravação)
@@ -52,7 +52,7 @@ fn test_unification_without_duplicates_and_name_preservation() {
 }
 
 #[test]
-fn test_filters_facets_and_sorting() {
+fn test_filters_and_sorting() {
     let tmp = tempdir().unwrap();
     let recordings_dir = tmp.path().join("Recordings");
     let clips_dir = tmp.path().join("Clips");
@@ -72,18 +72,12 @@ fn test_filters_facets_and_sorting() {
     fs::write(&f3, vec![0u8; 3000]).unwrap(); // 3 KB
 
     let mut gallery = GalleryManager::new(recordings_dir, clips_dir, cache_dir);
-    gallery.refresh().unwrap();
+    gallery.refresh();
 
     // Mock probe duration: f1 = 10s (10000ms), f2 = 60s (60000ms), f3 = 30s (30000ms)
     gallery.record_probe_result(&f1, 10_000, true);
     gallery.record_probe_result(&f2, 60_000, true);
     gallery.record_probe_result(&f3, 30_000, true);
-
-    // Facetas
-    let facets = gallery.facets();
-    assert_eq!(facets.years[0], "Todos");
-    assert!(facets.years.contains(&"2026".to_string()));
-    assert!(facets.years.contains(&"2025".to_string()));
 
     // Filtro por Ano: 2026 (f1 e f2)
     gallery.set_filter(GalleryFilter {
@@ -137,7 +131,7 @@ fn test_date_filter_single_day_and_inclusive_range() {
     }
 
     let mut gallery = GalleryManager::new(recordings_dir, clips_dir, cache_dir);
-    gallery.refresh().unwrap();
+    gallery.refresh();
 
     // Single day
     gallery.set_filter(GalleryFilter {
@@ -202,7 +196,7 @@ fn test_cache_index_persistence_and_invalidation() {
 
     let mut gallery1 =
         GalleryManager::new(recordings_dir.clone(), clips_dir.clone(), cache_dir.clone());
-    gallery1.refresh().unwrap();
+    gallery1.refresh();
 
     let unprobed = gallery1.next_unprobed();
     assert!(unprobed.is_some());
@@ -216,7 +210,7 @@ fn test_cache_index_persistence_and_invalidation() {
     // Segunda instância lê o cache persistido
     let mut gallery2 =
         GalleryManager::new(recordings_dir.clone(), clips_dir.clone(), cache_dir.clone());
-    gallery2.refresh().unwrap();
+    gallery2.refresh();
     let items = gallery2.visible_items();
     assert_eq!(items[0].duration_ms, 42_000);
     assert!(items[0].probed);
@@ -225,7 +219,7 @@ fn test_cache_index_persistence_and_invalidation() {
 
     // Modifica o arquivo (altera tamanho) -> deve invalidar o cache
     fs::write(&clip_file, b"modified-content-bytes-longer-now").unwrap();
-    gallery2.refresh().unwrap();
+    gallery2.refresh();
     let items_after_change = gallery2.visible_items();
     assert_eq!(items_after_change[0].duration_ms, 0);
     assert!(!items_after_change[0].probed);
@@ -248,7 +242,7 @@ fn test_two_step_inline_delete_confirmation_safety() {
     fs::write(&f_b, b"video-b").unwrap();
 
     let mut gallery = GalleryManager::new(recordings_dir, clips_dir, cache_dir);
-    gallery.refresh().unwrap();
+    gallery.refresh();
 
     // 1. Chamar confirm_delete(&f_a) sem request_delete(&f_a) NUNCA deleta
     let deleted = gallery.confirm_delete(&f_a).unwrap();
@@ -289,11 +283,10 @@ fn test_two_step_inline_delete_confirmation_safety() {
 
 #[test]
 fn test_duration_and_size_formatters() {
-    assert_eq!(format_duration(0, false), "--:--");
-    assert_eq!(format_duration(0, true), "--:--");
-    assert_eq!(format_duration(15_000, true), "00:15");
-    assert_eq!(format_duration(65_000, true), "01:05");
-    assert_eq!(format_duration(3_665_000, true), "01:01:05");
+    assert_eq!(format_duration(0), "--:--");
+    assert_eq!(format_duration(15_000), "00:15");
+    assert_eq!(format_duration(65_000), "01:05");
+    assert_eq!(format_duration(3_665_000), "01:01:05");
 
     assert_eq!(format_size_mb(500), "500 B");
     assert_eq!(format_size_mb(1024 * 200), "200 KB");

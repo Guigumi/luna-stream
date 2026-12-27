@@ -109,16 +109,16 @@ fn probe_media_file_sync(params: &MediaInspectParams) -> MediaInspectResult {
 
     if duration_ms > 0 {
         let seek_pos_ms = std::cmp::min(1_000, duration_ms / 5);
-        if let Ok(bytes) = extract_thumbnail_bytes(&uri, seek_pos_ms) {
-            if !bytes.is_empty() {
-                if let Err(e) = write_thumbnail_atomically(&params.thumb_output, &bytes) {
-                    warn!(
-                        "failed to write thumbnail atomically to {:?}: {}",
-                        params.thumb_output, e
-                    );
-                } else {
-                    thumb_written = true;
-                }
+        if let Ok(bytes) = extract_thumbnail_bytes(&uri, seek_pos_ms)
+            && !bytes.is_empty()
+        {
+            if let Err(e) = write_thumbnail_atomically(&params.thumb_output, &bytes) {
+                warn!(
+                    "failed to write thumbnail atomically to {:?}: {}",
+                    params.thumb_output, e
+                );
+            } else {
+                thumb_written = true;
             }
         }
     }
