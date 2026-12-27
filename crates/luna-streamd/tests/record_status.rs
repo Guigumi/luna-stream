@@ -168,6 +168,114 @@ async fn concurrent_record_start_yields_exactly_one_session() {
     assert!(stop.bytes_written > 0, "gravação vencedora deve ter dados");
 }
 
+// Pause/resume de gravação refletido no status (cobertura de sessão; o
+// caminho do muxer já é testado em tests/muxer.rs).
+#[tokio::test]
+async fn record_toggle_pause_reflects_in_status() {
+    gst::init().expect("gst init");
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    mgr.record_start(
+        RecordStartParams {
+            output: Some(dir.path().join("pause_test.mp4")),
+            source: SourceKind::Test,
+            format: ContainerFormat::Mp4,
+            ..Default::default()
+        },
+        &token_store,
+    )
+    .await
+    .expect("start");
+
+    assert!(mgr.record_toggle_pause().await.expect("pause"));
+    assert!(
+        mgr.record_status().await.paused,
+        "status deve reportar paused"
+    );
+
+    assert!(!mgr.record_toggle_pause().await.expect("resume"));
+    assert!(!mgr.record_status().await.paused);
+
+    mgr.record_stop().await.expect("stop");
+}
+
+// Códigos de erro das transições inválidas no nível de produção (SessionManager),
+// não mais só no Recorder morto.
+#[tokio::test]
+async fn session_error_codes_for_invalid_transitions() {
+    gst::init().expect("gst init");
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    // Nada ativo: stops e saves devem falhar com os códigos certos.
+    assert_eq!(
+        mgr.record_stop().await.unwrap_err().code,
+        ErrorCode::NotRecording as i32
+    );
+    assert_eq!(
+        mgr.replay_stop().await.unwrap_err().code,
+        ErrorCode::NotReplaying as i32
+    );
+    assert_eq!(
+        mgr.replay_save(ReplaySaveParams::default())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::NotReplaying as i32
+    );
+
+    // Gravação ativa: segundo record_start deve esbarrar em AlreadyRecording.
+    mgr.record_start(
+        RecordStartParams {
+            output: Some(dir.path().join("a.mp4")),
+            source: SourceKind::Test,
+            format: ContainerFormat::Mp4,
+            ..Default::default()
+        },
+        &token_store,
+    )
+    .await
+    .expect("start");
+    assert_eq!(
+        mgr.record_start(
+            RecordStartParams {
+                output: Some(dir.path().join("b.mp4")),
+                source: SourceKind::Test,
+                format: ContainerFormat::Mp4,
+                ..Default::default()
+            },
+            &token_store,
+        )
+        .await
+        .unwrap_err()
+        .code,
+        ErrorCode::AlreadyRecording as i32
+    );
+
+    // Replay ativo na mesma sessão: segundo replay_start deve esbarrar em AlreadyReplaying.
+    let replay_params = || ReplayStartParams {
+        source: SourceKind::Test,
+        format: ContainerFormat::Mp4,
+        ..Default::default()
+    };
+    mgr.replay_start(replay_params(), &token_store)
+        .await
+        .expect("replay start");
+    assert_eq!(
+        mgr.replay_start(replay_params(), &token_store)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::AlreadyReplaying as i32
+    );
+
+    mgr.replay_stop().await.expect("replay stop");
+    mgr.record_stop().await.expect("record stop");
+}
+
 // Sessão compartilhada tem codec de áudio fixo pela criação (mkv→Opus,
 // mp4→AAC): pedir outro formato em record_start (sessão sem muxer) ou em
 // replay_save deve falhar com erro limpo em vez de muxar packets com o

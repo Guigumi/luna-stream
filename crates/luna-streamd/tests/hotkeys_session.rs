@@ -1,6 +1,6 @@
 use luna_stream_proto::{
-    HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD, HOTKEY_TOGGLE_WINDOW,
-    HotkeyBinding, HotkeysConfigureParams, RecordStartParams, SourceKind,
+    ContainerFormat, HOTKEY_SAVE_CLIP, HOTKEY_TOGGLE_CAPTURE, HOTKEY_TOGGLE_RECORD,
+    HOTKEY_TOGGLE_WINDOW, HotkeyBinding, HotkeysConfigureParams, RecordStartParams, SourceKind,
 };
 use luna_streamd::hotkey::{
     HotkeyAction, HotkeyHandle, action_for_shortcut_id, parse_activated_body, triggers_match,
@@ -207,6 +207,40 @@ async fn test_session_manager_toggle_record_cycle() {
     );
     let metadata = std::fs::metadata(&output_file).expect("metadata");
     assert!(metadata.len() > 1024, "Arquivo deve ter conteúdo gravado");
+}
+
+// Hotkey de pause: pausar/retomar a gravação ativa via trigger_hotkey_action.
+#[tokio::test]
+async fn toggle_pause_hotkey_pauses_recording() {
+    gstreamer::init().expect("gst init");
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    mgr.record_start(
+        RecordStartParams {
+            output: Some(dir.path().join("hk_pause.mp4")),
+            source: SourceKind::Test,
+            format: ContainerFormat::Mp4,
+            ..Default::default()
+        },
+        &token_store,
+    )
+    .await
+    .expect("start");
+
+    mgr.trigger_hotkey_action(HotkeyAction::TogglePauseRecord, &token_store)
+        .await;
+    assert!(
+        mgr.record_status().await.paused,
+        "hotkey de pause deve pausar a gravação"
+    );
+
+    mgr.trigger_hotkey_action(HotkeyAction::TogglePauseRecord, &token_store)
+        .await;
+    assert!(!mgr.record_status().await.paused);
+
+    mgr.record_stop().await.expect("stop");
 }
 
 #[tokio::test]
