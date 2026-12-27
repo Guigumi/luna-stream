@@ -38,6 +38,9 @@ pub struct CaptureSession {
     _portal_session: Option<PortalSession>,
     audio_router: Option<AudioRouter>,
     encoder_name: String,
+    // Fixo pela criação: o codec de áudio do pipeline (mkv→Opus, mp4→AAC) não
+    // muda em sessão compartilhada; consumidores de arquivo validam contra ele.
+    format: ContainerFormat,
     tracks: Vec<TrackId>,
     replay_buffer: Arc<Mutex<Option<ReplayRingBuffer>>>,
     record_muxer: Arc<Mutex<Option<LiveRecordMuxer>>>,
@@ -433,6 +436,7 @@ impl SessionManager {
             _portal_session: portal_session,
             audio_router,
             encoder_name: enc.element.clone(),
+            format,
             tracks,
             replay_buffer,
             record_muxer,
@@ -484,6 +488,7 @@ impl SessionManager {
                 if sync::lock(&session.record_muxer).is_some() {
                     return Err(ErrorCode::AlreadyRecording.into());
                 }
+                ensure_format_matches(session, params.format)?;
                 ensure_audio_tracks_available(session, &params.audio)?;
 
                 let muxer = LiveRecordMuxer::start(
@@ -701,6 +706,7 @@ impl SessionManager {
             let session = lock.as_ref().ok_or(ErrorCode::NotReplaying)?;
             let mut rb_lock = sync::lock(&session.replay_buffer);
             let rb = rb_lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
+            ensure_format_matches(session, params.format)?;
 
             let window = params.last_secs.map(|s| Duration::from_secs(s as u64));
             rb.snapshot(window).map_err(RpcError::from)?
@@ -859,6 +865,24 @@ fn required_audio_tracks(audio: &AudioConfig) -> Vec<TrackId> {
         }
     }
     tracks
+}
+
+/// Em sessão compartilhada o codec de áudio é fixo pela criação; um formato
+/// diferente faria o muxer escolher o parser errado para os packets.
+fn ensure_format_matches(
+    session: &CaptureSession,
+    format: ContainerFormat,
+) -> Result<(), RpcError> {
+    if session.format != format {
+        return Err(RpcError::new(
+            ErrorCode::InvalidParams as i32,
+            format!(
+                "A sessão atual usa {:?}; pare a captura para usar outro formato.",
+                session.format
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Numa sessão existente as trilhas são fixas; se a config nova pede trilha que

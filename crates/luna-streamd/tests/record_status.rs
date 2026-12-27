@@ -1,8 +1,8 @@
 use gstreamer as gst;
 use luna_stream_proto::{
     AudioConfig, ContainerFormat, ErrorCode, NoiseSuppression, QualityPreset, RecordStartParams,
-    RecordStartResult, RecordStatusResult, RecordStopResult, SourceKind, SystemAudioMode,
-    VideoRecordConfig, methods,
+    RecordStartResult, RecordStatusResult, RecordStopResult, ReplaySaveParams, ReplayStartParams,
+    SourceKind, SystemAudioMode, VideoRecordConfig, methods,
 };
 use luna_streamd::handlers::{Daemon, Handler};
 use luna_streamd::session::SessionManager;
@@ -166,4 +166,73 @@ async fn concurrent_record_start_yields_exactly_one_session() {
 
     let stop = mgr.record_stop().await.expect("stop final");
     assert!(stop.bytes_written > 0, "gravação vencedora deve ter dados");
+}
+
+// Sessão compartilhada tem codec de áudio fixo pela criação (mkv→Opus,
+// mp4→AAC): pedir outro formato em record_start (sessão sem muxer) ou em
+// replay_save deve falhar com erro limpo em vez de muxar packets com o
+// parser errado. O formato em replay_start do caminho compartilhado não
+// cria arquivo (o rb é agnóstico de formato), então não há o que validar lá.
+#[tokio::test]
+async fn shared_session_rejects_format_mismatch() {
+    gst::init().expect("gst init");
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    // Sessão mkv via replay (sem muxer de gravação ativo).
+    mgr.replay_start(
+        ReplayStartParams {
+            format: ContainerFormat::Mkv,
+            ..Default::default()
+        },
+        &token_store,
+    )
+    .await
+    .expect("replay mkv");
+
+    // record_start pedindo mp4 na sessão mkv: erro limpo, sem muxer novo.
+    let err = mgr
+        .record_start(
+            RecordStartParams {
+                output: Some(dir.path().join("segundo.mp4")),
+                source: SourceKind::Test,
+                format: ContainerFormat::Mp4,
+                ..Default::default()
+            },
+            &token_store,
+        )
+        .await
+        .expect_err("record_start com formato diferente deve falhar");
+    assert_eq!(err.code, ErrorCode::InvalidParams as i32);
+    assert!(
+        !mgr.record_status().await.recording,
+        "nenhum muxer deve ter sido adicionado após o erro"
+    );
+
+    // Formato igual continua funcionando (controle positivo).
+    mgr.record_start(
+        RecordStartParams {
+            output: Some(dir.path().join("sess.mkv")),
+            source: SourceKind::Test,
+            format: ContainerFormat::Mkv,
+            ..Default::default()
+        },
+        &token_store,
+    )
+    .await
+    .expect("record_start mkv na sessão mkv");
+    mgr.record_stop().await.expect("record stop");
+
+    // replay_save pedindo mp4 na sessão mkv: erro limpo.
+    let err = mgr
+        .replay_save(ReplaySaveParams {
+            format: ContainerFormat::Mp4,
+            ..Default::default()
+        })
+        .await
+        .expect_err("replay_save com formato diferente deve falhar");
+    assert_eq!(err.code, ErrorCode::InvalidParams as i32);
+
+    mgr.replay_stop().await.expect("replay stop");
 }
