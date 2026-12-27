@@ -443,6 +443,70 @@ fn unload_null_sink(id: u32) {
         .status();
 }
 
+/// pw-dump → plano de roteamento → aplica links (remove espúrios, cria os
+/// faltantes). Implementação única compartilhada pelo `sync()` one-shot e
+/// pelo loop periódico; falhas degradam graciosamente.
+async fn sync_pipewire_graph(
+    game_target: Option<&str>,
+    voice_target: Option<&str>,
+    own_pid: u32,
+    created_links: &Mutex<HashSet<(u32, u32)>>,
+) {
+    let out = match tokio::process::Command::new("pw-dump").output().await {
+        Ok(out) if out.status.success() => out,
+        Ok(out) => {
+            let code = out.status.code().unwrap_or(-1);
+            warn!("pw-dump retornou código de erro: {code}");
+            return;
+        }
+        Err(e) => {
+            debug!("pw-dump não disponível ou falhou: {e}");
+            return;
+        }
+    };
+
+    let json_str = match String::from_utf8(out.stdout) {
+        Ok(s) => s,
+        Err(e) => {
+            warn!("pw-dump retornou UTF-8 inválido: {e}");
+            return;
+        }
+    };
+    let graph = match AudioGraph::from_json(&json_str) {
+        Ok(g) => g,
+        Err(e) => {
+            warn!("Falha ao deserializar grafo do PipeWire: {e}");
+            return;
+        }
+    };
+
+    let plan = plan_routing(&graph, game_target, voice_target, own_pid);
+
+    // Remove spurious links
+    for link_id in plan.links_to_remove {
+        debug!("Removendo link espúrio PipeWire ID={link_id}");
+        let _ = tokio::process::Command::new("pw-link")
+            .args(["-d", &link_id.to_string()])
+            .status()
+            .await;
+    }
+
+    // Create missing links
+    for (out_p, in_p) in plan.links_to_create {
+        debug!("Conectando porta PipeWire {out_p} -> {in_p}");
+        let res = tokio::process::Command::new("pw-link")
+            .args([&out_p.to_string(), &in_p.to_string()])
+            .status()
+            .await;
+        if let Ok(st) = res
+            && st.success()
+            && let Ok(mut links) = created_links.lock()
+        {
+            links.insert((out_p, in_p));
+        }
+    }
+}
+
 pub struct AudioRouter {
     game_target: Option<String>,
     voice_target: Option<String>,
@@ -483,57 +547,13 @@ impl AudioRouter {
     /// Sincroniza os links do grafo PipeWire. Falhas degradam para `Ok` —
     /// sync nunca deve derrubar a sessão.
     pub async fn sync(&mut self) -> io::Result<()> {
-        let dump_output = match Command::new("pw-dump").output() {
-            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
-            Ok(out) => {
-                let code = out.status.code().unwrap_or(-1);
-                warn!("pw-dump retornou código de erro: {code}");
-                return Ok(());
-            }
-            Err(e) => {
-                debug!("pw-dump não disponível ou falhou: {e}");
-                return Ok(());
-            }
-        };
-
-        let graph = match AudioGraph::from_json(&dump_output) {
-            Ok(g) => g,
-            Err(e) => {
-                warn!("Falha ao deserializar grafo do PipeWire: {e}");
-                return Ok(());
-            }
-        };
-
-        let plan = plan_routing(
-            &graph,
+        sync_pipewire_graph(
             self.game_target.as_deref(),
             self.voice_target.as_deref(),
             self.own_pid,
-        );
-
-        // Remove spurious links
-        for link_id in plan.links_to_remove {
-            debug!("Removendo link espúrio PipeWire ID={link_id}");
-            let _ = Command::new("pw-link")
-                .args(["-d", &link_id.to_string()])
-                .status();
-        }
-
-        // Create missing links
-        for (out_p, in_p) in plan.links_to_create {
-            debug!("Conectando porta PipeWire {out_p} -> {in_p}");
-            let res = Command::new("pw-link")
-                .args([&out_p.to_string(), &in_p.to_string()])
-                .status();
-
-            if let Ok(st) = res
-                && st.success()
-                && let Ok(mut links) = self.created_links.lock()
-            {
-                links.insert((out_p, in_p));
-            }
-        }
-
+            &self.created_links,
+        )
+        .await;
         Ok(())
     }
 
@@ -561,36 +581,13 @@ impl AudioRouter {
                         break;
                     }
                     _ = ticker.tick() => {
-                        if let Ok(out) = tokio::process::Command::new("pw-dump").output().await
-                            && out.status.success()
-                                && let Ok(json_str) = String::from_utf8(out.stdout)
-                                    && let Ok(graph) = AudioGraph::from_json(&json_str) {
-                                        let plan = plan_routing(
-                                            &graph,
-                                            game_target.as_deref(),
-                                            voice_target.as_deref(),
-                                            own_pid,
-                                        );
-
-                                        for link_id in plan.links_to_remove {
-                                            let _ = tokio::process::Command::new("pw-link")
-                                                .args(["-d", &link_id.to_string()])
-                                                .status()
-                                                .await;
-                                        }
-
-                                        for (out_p, in_p) in plan.links_to_create {
-                                            let res = tokio::process::Command::new("pw-link")
-                                                .args([&out_p.to_string(), &in_p.to_string()])
-                                                .status()
-                                                .await;
-                                            if let Ok(st) = res
-                                                && st.success()
-                                                    && let Ok(mut set) = created_links.lock() {
-                                                        set.insert((out_p, in_p));
-                                                    }
-                                        }
-                                    }
+                        sync_pipewire_graph(
+                            game_target.as_deref(),
+                            voice_target.as_deref(),
+                            own_pid,
+                            &created_links,
+                        )
+                        .await;
                     }
                 }
             }
