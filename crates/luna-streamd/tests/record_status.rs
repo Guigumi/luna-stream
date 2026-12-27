@@ -288,9 +288,11 @@ async fn shared_session_rejects_format_mismatch() {
     let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
     let mgr = SessionManager::new();
 
-    // Sessão mkv via replay (sem muxer de gravação ativo).
+    // Sessão mkv via replay (sem muxer de gravação ativo). SourceKind::Test:
+    // o default é Screen, que exigiria portal (indisponível em CI headless).
     mgr.replay_start(
         ReplayStartParams {
+            source: SourceKind::Test,
             format: ContainerFormat::Mkv,
             ..Default::default()
         },
