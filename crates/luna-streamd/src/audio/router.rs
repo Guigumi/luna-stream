@@ -443,14 +443,6 @@ fn unload_null_sink(id: u32) {
         .status();
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct SyncStats {
-    pub linked: usize,
-    pub unlinked: usize,
-    pub active_game_streams: usize,
-    pub active_voice_streams: usize,
-}
-
 pub struct AudioRouter {
     game_target: Option<String>,
     voice_target: Option<String>,
@@ -488,21 +480,19 @@ impl AudioRouter {
         }
     }
 
-    pub fn is_running(&self) -> bool {
-        self.handle.is_some()
-    }
-
-    pub async fn sync(&mut self) -> io::Result<SyncStats> {
+    /// Sincroniza os links do grafo PipeWire. Falhas degradam para `Ok` —
+    /// sync nunca deve derrubar a sessão.
+    pub async fn sync(&mut self) -> io::Result<()> {
         let dump_output = match Command::new("pw-dump").output() {
             Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
             Ok(out) => {
                 let code = out.status.code().unwrap_or(-1);
                 warn!("pw-dump retornou código de erro: {code}");
-                return Ok(SyncStats::default());
+                return Ok(());
             }
             Err(e) => {
                 debug!("pw-dump não disponível ou falhou: {e}");
-                return Ok(SyncStats::default());
+                return Ok(());
             }
         };
 
@@ -510,7 +500,7 @@ impl AudioRouter {
             Ok(g) => g,
             Err(e) => {
                 warn!("Falha ao deserializar grafo do PipeWire: {e}");
-                return Ok(SyncStats::default());
+                return Ok(());
             }
         };
 
@@ -521,24 +511,12 @@ impl AudioRouter {
             self.own_pid,
         );
 
-        let mut stats = SyncStats {
-            linked: 0,
-            unlinked: 0,
-            active_game_streams: plan.game_streams,
-            active_voice_streams: plan.voice_streams,
-        };
-
         // Remove spurious links
         for link_id in plan.links_to_remove {
             debug!("Removendo link espúrio PipeWire ID={link_id}");
-            let res = Command::new("pw-link")
+            let _ = Command::new("pw-link")
                 .args(["-d", &link_id.to_string()])
                 .status();
-            if let Ok(st) = res
-                && st.success()
-            {
-                stats.unlinked += 1;
-            }
         }
 
         // Create missing links
@@ -550,15 +528,13 @@ impl AudioRouter {
 
             if let Ok(st) = res
                 && st.success()
+                && let Ok(mut links) = self.created_links.lock()
             {
-                stats.linked += 1;
-                if let Ok(mut links) = self.created_links.lock() {
-                    links.insert((out_p, in_p));
-                }
+                links.insert((out_p, in_p));
             }
         }
 
-        Ok(stats)
+        Ok(())
     }
 
     pub fn start_periodic_sync(&mut self, interval: Duration) {

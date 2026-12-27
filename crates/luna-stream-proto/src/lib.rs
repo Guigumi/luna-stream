@@ -203,14 +203,6 @@ pub enum SystemAudioMode {
     DesktopLoopback,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AudioTrackKind {
-    Game,
-    Voice,
-    Microphone,
-}
-
 fn default_true() -> bool {
     true
 }

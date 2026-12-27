@@ -39,7 +39,10 @@ fn cli_parses_replay_start_with_full_flags() {
                 assert_eq!(start_args.duration, 60);
                 assert_eq!(start_args.max_ram, 1024);
                 assert!(start_args.no_hotkey);
-                assert_eq!(start_args.parse_quality(), QualityPreset::Ultra);
+                assert_eq!(
+                    start_args.to_replay_start_params().video.quality,
+                    QualityPreset::Ultra
+                );
                 assert_eq!(start_args.width, Some(1920));
                 assert_eq!(start_args.height, Some(1080));
                 assert!(start_args.no_voice);

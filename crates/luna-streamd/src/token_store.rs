@@ -74,12 +74,4 @@ impl TokenStore {
         fs::rename(temp_path, target)?;
         Ok(())
     }
-
-    pub fn clear(&self) -> io::Result<()> {
-        let path = self.file_path();
-        if path.exists() {
-            fs::remove_file(path)?;
-        }
-        Ok(())
-    }
 }

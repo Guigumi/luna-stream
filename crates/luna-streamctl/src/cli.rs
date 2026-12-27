@@ -211,10 +211,6 @@ impl RecordStartArgs {
         parse_container_format(&self.format)
     }
 
-    pub fn parse_quality(&self) -> QualityPreset {
-        parse_quality_preset(&self.quality)
-    }
-
     pub fn build_audio_config(&self) -> AudioConfig {
         build_audio_config(
             &self.audio_mode,
@@ -241,14 +237,6 @@ impl RecordStartArgs {
 }
 
 impl RecordArgs {
-    pub fn parse_format(&self) -> ContainerFormat {
-        parse_container_format(&self.format)
-    }
-
-    pub fn parse_quality(&self) -> QualityPreset {
-        parse_quality_preset(&self.quality)
-    }
-
     pub fn build_audio_config(&self) -> AudioConfig {
         build_audio_config(
             &self.audio_mode,

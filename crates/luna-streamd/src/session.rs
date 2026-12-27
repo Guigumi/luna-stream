@@ -650,15 +650,14 @@ impl SessionManager {
         params.validate()?;
         let _guard = self.save_mutex.lock().await;
 
-        let (snapshot, game_name_auto) = {
+        let snapshot = {
             let lock = self.session.lock().await;
             let session = lock.as_ref().ok_or(ErrorCode::NotReplaying)?;
             let mut rb_lock = sync::lock(&session.replay_buffer);
             let rb = rb_lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
 
             let window = params.last_secs.map(|s| Duration::from_secs(s as u64));
-            let snap = rb.snapshot(window).map_err(RpcError::from)?;
-            (snap, None::<String>)
+            rb.snapshot(window).map_err(RpcError::from)?
         };
 
         let dump_graph = if params.game_name.is_none() {
@@ -677,7 +676,7 @@ impl SessionManager {
 
         let clip_path = resolve_clip_path(
             params.output_dir.as_deref(),
-            params.game_name.as_deref().or(game_name_auto.as_deref()),
+            params.game_name.as_deref(),
             params.format,
             dump_graph.as_ref(),
             std::process::id(),

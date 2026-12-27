@@ -1,36 +1,4 @@
-use luna_stream_proto::{Codec, EncoderKind};
-use luna_streamd::encoder::{H264_PRIORITY, probe, select};
-
-#[test]
-fn prefers_nvidia() {
-    let available = &["openh264enc", "nvh264enc", "vah264enc"];
-    let chosen = select(available).expect("must select encoder");
-    assert_eq!(chosen.element, "nvh264enc");
-    assert_eq!(chosen.kind, EncoderKind::Hardware);
-    assert_eq!(chosen.codec, Codec::H264);
-}
-
-#[test]
-fn vaapi_over_software() {
-    let available = &["x264enc", "vah264enc"];
-    let chosen = select(available).expect("must select encoder");
-    assert_eq!(chosen.element, "vah264enc");
-    assert_eq!(chosen.kind, EncoderKind::Hardware);
-}
-
-#[test]
-fn software_fallback() {
-    let available = &["openh264enc"];
-    let chosen = select(available).expect("must select encoder");
-    assert_eq!(chosen.element, "openh264enc");
-    assert_eq!(chosen.kind, EncoderKind::Software);
-}
-
-#[test]
-fn none_available() {
-    let available: &[&str] = &[];
-    assert!(select(available).is_none());
-}
+use luna_streamd::encoder::{H264_PRIORITY, probe};
 
 #[test]
 fn probe_finds_something() {
@@ -44,5 +12,21 @@ fn probe_finds_something() {
         H264_PRIORITY
             .iter()
             .any(|(name, _)| name == &detected[0].element)
+    );
+
+    // Os detectados respeitam a ordem de prioridade de H264_PRIORITY.
+    let ranks: Vec<usize> = detected
+        .iter()
+        .map(|e| {
+            H264_PRIORITY
+                .iter()
+                .position(|(name, _)| name == &e.element)
+                .unwrap()
+        })
+        .collect();
+    assert!(
+        ranks.windows(2).all(|w| w[0] < w[1]),
+        "probe() deve respeitar a ordem de prioridade: {:?}",
+        detected
     );
 }

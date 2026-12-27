@@ -1,4 +1,4 @@
-use luna_stream_proto::{AudioTrackKind, RecordStartParams, SystemAudioMode};
+use luna_stream_proto::{RecordStartParams, SystemAudioMode};
 
 #[test]
 fn audio_config_defaults() {
@@ -35,15 +35,4 @@ fn audio_config_custom() {
         params.audio.output_device.as_deref(),
         Some("alsa_output.usb-HyperX")
     );
-}
-
-#[test]
-fn audio_track_kind_serde() {
-    let kind = AudioTrackKind::Voice;
-    let serialized = serde_json::to_string(&kind).expect("serialize AudioTrackKind");
-    assert_eq!(serialized, r#""voice""#);
-
-    let deserialized: AudioTrackKind =
-        serde_json::from_str(r#""microphone""#).expect("deserialize AudioTrackKind");
-    assert_eq!(deserialized, AudioTrackKind::Microphone);
 }

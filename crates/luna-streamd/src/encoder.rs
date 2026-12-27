@@ -9,19 +9,6 @@ pub const H264_PRIORITY: &[(&str, EncoderKind)] = &[
     ("openh264enc", EncoderKind::Software),
 ];
 
-pub fn select(available: &[&str]) -> Option<EncoderInfo> {
-    for (name, kind) in H264_PRIORITY {
-        if available.contains(name) {
-            return Some(EncoderInfo {
-                element: (*name).to_string(),
-                codec: Codec::H264,
-                kind: *kind,
-            });
-        }
-    }
-    None
-}
-
 pub fn probe() -> Vec<EncoderInfo> {
     let mut detected = Vec::new();
     for (name, kind) in H264_PRIORITY {

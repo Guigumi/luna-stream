@@ -35,7 +35,10 @@ fn cli_parses_record_start_with_quality_and_format() {
                 assert_eq!(start_args.dir, Some(PathBuf::from("/custom/recordings")));
                 assert_eq!(start_args.game_name, Some("Cyberpunk 2077".to_string()));
                 assert_eq!(start_args.parse_format(), ContainerFormat::Mkv);
-                assert_eq!(start_args.parse_quality(), QualityPreset::Ultra);
+                assert_eq!(
+                    start_args.to_record_start_params().video.quality,
+                    QualityPreset::Ultra
+                );
                 assert_eq!(start_args.bitrate_kbps, Some(20000));
                 assert_eq!(start_args.width, Some(2560));
                 assert_eq!(start_args.height, Some(1440));
