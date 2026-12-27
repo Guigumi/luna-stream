@@ -1,10 +1,6 @@
 use gstreamer as gst;
 use gstreamer_pbutils::Discoverer;
-use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
-    SystemAudioMode, VideoRecordConfig,
-};
-use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_record};
+use luna_stream_proto::{Codec, EncoderInfo, EncoderKind};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 use std::process::Command;
@@ -31,94 +27,14 @@ fn test_encoder() -> EncoderInfo {
     }
 }
 
-#[tokio::test]
-async fn test_fmp4_resists_sigkill() {
-    gst::init().expect("gst init");
-    let dir = tempdir().unwrap();
-    let out = dir.path().join("crash_test.mp4");
-
-    let enc = test_encoder();
-    let video_cfg = VideoRecordConfig::default();
-    let audio_cfg = AudioConfig {
-        mode: SystemAudioMode::Isolated,
-        game: true,
-        voice: true,
-        microphone: true,
-        mic_device: None,
-        output_device: None,
-        separate_tracks: true,
-        noise_suppression: NoiseSuppression::Off,
-    };
-
-    let desc = describe_record(
-        &VideoSource::Test,
-        &enc,
-        30,
-        &video_cfg,
-        &audio_cfg,
-        AudioSourceKind::Test,
-        ContainerFormat::Mp4,
-        &out,
-    );
-
-    let mut child = Command::new("bash")
-        .arg("-c")
-        .arg(format!("exec gst-launch-1.0 {desc}"))
-        .spawn()
-        .expect("spawn gst-launch");
-
-    // Grava por 2.5 segundos para garantir pelo menos dois fragmentos de 1s
-    tokio::time::sleep(Duration::from_millis(2500)).await;
-
-    // Mata violentamente com SIGKILL (kill -9) sem enviar sinal EOS
-    let pid = Pid::from_raw(child.id() as i32);
-    let _ = kill(pid, Signal::SIGKILL);
-    let _ = child.wait();
-
-    assert!(out.exists(), "arquivo de gravação deve existir");
-    let metadata = std::fs::metadata(&out).expect("metadata");
-    assert!(
-        metadata.len() > 10_000,
-        "arquivo deve conter dados gravados: {} bytes",
-        metadata.len()
-    );
-
-    // Valida com ffprobe que o container é válido e legível
-    let probe = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            out.to_str().unwrap(),
-        ])
-        .output()
-        .expect("exec ffprobe");
-
-    assert!(
-        probe.status.success(),
-        "ffprobe deve ler fMP4 sem erro após SIGKILL: {}",
-        String::from_utf8_lossy(&probe.stderr)
-    );
-
-    let duration_str = String::from_utf8_lossy(&probe.stdout);
-    let duration: f64 = duration_str.trim().parse().unwrap_or(0.0);
-    assert!(
-        duration >= 1.0,
-        "duração deve ser pelo menos 1.0s (último fragmento gravado), obtido: {duration}s"
-    );
-
-    // Valida com GStreamer Discoverer que as faixas de áudio e vídeo estão íntegras
-    let discoverer = Discoverer::new(gst::ClockTime::from_seconds(5)).expect("discoverer");
-    let uri = format!("file://{}", out.to_str().unwrap());
-    let info = discoverer
-        .discover_uri(&uri)
-        .expect("Discoverer deve inspecionar fMP4 após SIGKILL");
-
-    assert_eq!(info.video_streams().len(), 1);
-    assert_eq!(info.audio_streams().len(), 4);
+fn enc_part(enc: &EncoderInfo) -> String {
+    // x264enc precisa de tune=zerolatency (senao o lookahead segura os frames);
+    // openh264enc usa gop-size
+    if enc.element == "x264enc" {
+        "x264enc tune=zerolatency speed-preset=veryfast key-int-max=60".to_string()
+    } else {
+        "openh264enc gop-size=60".to_string()
+    }
 }
 
 #[tokio::test]
@@ -128,27 +44,18 @@ async fn test_clusterized_mkv_resists_sigkill() {
     let out = dir.path().join("crash_test.mkv");
 
     let enc = test_encoder();
-    let video_cfg = VideoRecordConfig::default();
-    let audio_cfg = AudioConfig {
-        mode: SystemAudioMode::Isolated,
-        game: true,
-        voice: true,
-        microphone: false,
-        mic_device: None,
-        output_device: None,
-        separate_tracks: true,
-        noise_suppression: NoiseSuppression::Off,
-    };
-
-    let desc = describe_record(
-        &VideoSource::Test,
-        &enc,
-        30,
-        &video_cfg,
-        &audio_cfg,
-        AudioSourceKind::Test,
-        ContainerFormat::Mkv,
-        &out,
+    // Topologia espelha a gravação MKV de produção: mix + game + mic em Opus,
+    // matroskamux clusterizado e filesink unbuffered.
+    let desc = format!(
+        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {enc} ! h264parse ! queue ! mux. \
+         audiomixer name=mix latency=20000000 ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! opusenc bitrate=192000 ! opusparse ! queue ! mux. \
+         audiotestsrc is-live=true freq=440 ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_game ! queue ! mix. \
+         t_game. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! opusenc bitrate=128000 ! opusparse ! queue ! mux. \
+         audiotestsrc is-live=true freq=1320 ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_mic ! queue ! mix. \
+         t_mic. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! opusenc bitrate=96000 ! opusparse ! queue ! mux. \
+         matroskamux min-cluster-duration=500000000 offset-to-zero=true name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
+        out.to_str().unwrap(),
+        enc = enc_part(&enc)
     );
 
     let mut child = Command::new("bash")
@@ -227,16 +134,10 @@ async fn test_live_record_muxer_resists_sigkill() {
     let out = dir.path().join("muxer_crash.mp4");
 
     let enc = test_encoder();
-    // x264enc precisa de tune=zerolatency (senao o lookahead segura os frames);
-    // openh264enc usa gop-size
-    let enc_part = if enc.element == "x264enc" {
-        "x264enc tune=zerolatency speed-preset=veryfast key-int-max=60".to_string()
-    } else {
-        "openh264enc gop-size=60".to_string()
-    };
     let desc = format!(
-        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {enc_part} ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
-        out.to_str().unwrap()
+        "videotestsrc is-live=true pattern=ball ! videorate ! video/x-raw,framerate=30/1 ! videoconvert ! {enc} ! h264parse ! queue ! mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{}\"",
+        out.to_str().unwrap(),
+        enc = enc_part(&enc)
     );
 
     let mut child = Command::new("bash")

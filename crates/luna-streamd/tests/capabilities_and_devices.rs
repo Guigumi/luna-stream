@@ -4,8 +4,7 @@ use luna_stream_proto::{
 };
 use luna_streamd::audio::router::AudioGraph;
 use luna_streamd::capabilities::parse_meminfo_total_mb;
-use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_record};
-use std::path::PathBuf;
+use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer};
 
 #[test]
 fn parse_meminfo_and_compute_caps() {
@@ -98,7 +97,7 @@ fn desktop_loopback_pipeline_targets_selected_output_monitor() {
         noise_suppression: NoiseSuppression::Off,
     };
 
-    let desc = describe_record(
+    let (desc, _) = describe_producer(
         &VideoSource::Test,
         &enc,
         30,
@@ -106,7 +105,6 @@ fn desktop_loopback_pipeline_targets_selected_output_monitor() {
         &audio_cfg,
         AudioSourceKind::PipeWire,
         ContainerFormat::Mp4,
-        &PathBuf::from("/tmp/test.mp4"),
     );
 
     assert!(

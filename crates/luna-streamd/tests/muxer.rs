@@ -2,6 +2,7 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app::AppSink;
 use gstreamer_pbutils::Discoverer;
+use gstreamer_pbutils::prelude::*;
 use luna_stream_proto::{
     AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, ErrorCode, NoiseSuppression,
     SystemAudioMode, VideoRecordConfig,
@@ -393,6 +394,101 @@ async fn test_live_record_muxer_lifecycle() {
         let info = discoverer.discover_uri(&uri).unwrap();
         assert_eq!(info.video_streams().len(), 1);
         assert_eq!(info.audio_streams().len(), 1);
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_live_record_muxer_mkv_opus_tracks() {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        gst::init().unwrap();
+        let dir = tempdir().unwrap();
+        let out_path = dir.path().join("live_record.mkv");
+
+        let audio = AudioConfig {
+            mode: SystemAudioMode::Isolated,
+            game: true,
+            voice: true,
+            microphone: true,
+            mic_device: None,
+            output_device: None,
+            separate_tracks: true,
+            noise_suppression: NoiseSuppression::Off,
+        };
+
+        let (desc, tracks) = describe_producer(
+            &VideoSource::Test,
+            &sw_enc(),
+            30,
+            &VideoRecordConfig::default(),
+            &audio,
+            AudioSourceKind::Test,
+            ContainerFormat::Mkv,
+        );
+
+        let elem = gst::parse::launch(&desc).unwrap();
+        let pipeline = elem.dynamic_cast::<gst::Pipeline>().unwrap();
+
+        let muxer = Arc::new(
+            LiveRecordMuxer::start(
+                &tracks,
+                ContainerFormat::Mkv,
+                out_path.clone(),
+                "openh264enc".into(),
+            )
+            .unwrap(),
+        );
+
+        for track in &tracks {
+            let sink_elem = pipeline.by_name(track.sink_name()).unwrap();
+            let appsink = sink_elem.dynamic_cast::<AppSink>().unwrap();
+            let mux = Arc::clone(&muxer);
+            let trk = *track;
+
+            appsink.set_callbacks(
+                gstreamer_app::AppSinkCallbacks::builder()
+                    .new_sample(move |sink| {
+                        if let Ok(sample) = sink.pull_sample()
+                            && let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps())
+                        {
+                            let pkt = EncodedPacket {
+                                track: trk,
+                                buffer: buffer.to_owned(),
+                                caps: caps.to_owned(),
+                            };
+                            mux.push(&pkt);
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+        }
+
+        pipeline.set_state(gst::State::Playing).unwrap();
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+
+        let stop_res = muxer.stop().await.unwrap();
+        assert!(stop_res.bytes_written > 0);
+
+        let _ = pipeline.set_state(gst::State::Null);
+
+        let discoverer = Discoverer::new(gst::ClockTime::from_seconds(5)).unwrap();
+        let uri = format!("file://{}", out_path.display());
+        let info = discoverer.discover_uri(&uri).unwrap();
+        assert_eq!(info.video_streams().len(), 1);
+        let audio_streams = info.audio_streams();
+        assert_eq!(
+            audio_streams.len(),
+            4,
+            "deve conter mix + game + voice + mic em Opus"
+        );
+        for s in audio_streams {
+            assert_eq!(
+                s.caps().unwrap().structure(0).unwrap().name(),
+                "audio/x-opus"
+            );
+        }
     })
     .await
     .unwrap();

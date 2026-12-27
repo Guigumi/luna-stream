@@ -5,7 +5,6 @@ use luna_stream_proto::{
 };
 #[cfg(unix)]
 use std::os::fd::RawFd;
-use std::path::Path;
 
 use crate::replay_buffer::TrackId;
 
@@ -28,7 +27,6 @@ pub enum VideoSource {
 pub enum AudioSourceKind {
     PipeWire,
     Test,
-    Silence,
 }
 
 /// Sonda o encoder AAC mais adequado disponível no sistema (`fdkaacenc` ou `avenc_aac`).
@@ -55,27 +53,6 @@ fn preset_bitrate_kbps(quality: QualityPreset) -> u32 {
         QualityPreset::High => 8_000,
         QualityPreset::Medium => 4_500,
         QualityPreset::Low => 2_500,
-    }
-}
-
-fn audio_track_encoder(format: ContainerFormat, bitrate: u32, is_stereo: bool) -> String {
-    let channels_cap = if is_stereo {
-        " ! audio/x-raw,channels=2"
-    } else {
-        ""
-    };
-    match format {
-        ContainerFormat::Mp4 => {
-            let aac = select_aac_encoder();
-            format!(
-                "! audioconvert ! audioresample{channels_cap} ! {aac} bitrate={bitrate} ! aacparse ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! mux."
-            )
-        }
-        ContainerFormat::Mkv => {
-            format!(
-                "! audioconvert ! audioresample{channels_cap} ! opusenc bitrate={bitrate} ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! mux."
-            )
-        }
     }
 }
 
@@ -209,7 +186,7 @@ fn video_encoder_part(enc: &EncoderInfo, fps: u32, video: &VideoRecordConfig) ->
 fn game_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> String {
     match audio_src {
         AudioSourceKind::Test => "audiotestsrc is-live=true freq=440".to_string(),
-        AudioSourceKind::Silence => "audiotestsrc is-live=true wave=silence".to_string(),
+
         AudioSourceKind::PipeWire => match audio.mode {
             SystemAudioMode::DesktopLoopback => {
                 if let Some(sink) = audio.output_device.as_deref().filter(|s| !s.is_empty()) {
@@ -230,7 +207,7 @@ fn game_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> St
 fn voice_audio_source_part(audio_src: AudioSourceKind) -> String {
     match audio_src {
         AudioSourceKind::Test => "audiotestsrc is-live=true freq=880".to_string(),
-        AudioSourceKind::Silence => "audiotestsrc is-live=true wave=silence".to_string(),
+
         AudioSourceKind::PipeWire => {
             r#"pulsesrc client-name="luna-audio-voice" device="luna_voice.monitor" do-timestamp=true"#
                 .to_string()
@@ -283,7 +260,7 @@ pub fn noise_suppression_mic_part(audio: &AudioConfig) -> String {
 fn mic_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> String {
     match audio_src {
         AudioSourceKind::Test => "audiotestsrc is-live=true freq=1320".to_string(),
-        AudioSourceKind::Silence => "audiotestsrc is-live=true wave=silence".to_string(),
+
         AudioSourceKind::PipeWire => {
             if let Some(dev) = audio.mic_device.as_deref() {
                 format!(r#"pulsesrc client-name="luna-audio-mic" device="{dev}" do-timestamp=true"#)
@@ -292,153 +269,6 @@ fn mic_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> Str
             }
         }
     }
-}
-
-pub fn describe(src: &VideoSource, enc: &EncoderInfo, fps: u32, output: &Path) -> String {
-    let empty_audio = AudioConfig {
-        mode: SystemAudioMode::Isolated,
-        game: false,
-        voice: false,
-        microphone: false,
-        mic_device: None,
-        output_device: None,
-        separate_tracks: false,
-        noise_suppression: NoiseSuppression::Off,
-    };
-    describe_with_audio(
-        src,
-        enc,
-        fps,
-        &empty_audio,
-        AudioSourceKind::Silence,
-        output,
-    )
-}
-
-pub fn describe_with_audio(
-    video_src: &VideoSource,
-    enc: &EncoderInfo,
-    fps: u32,
-    audio: &AudioConfig,
-    audio_src: AudioSourceKind,
-    output: &Path,
-) -> String {
-    let video_cfg = VideoRecordConfig::default();
-    describe_record(
-        video_src,
-        enc,
-        fps,
-        &video_cfg,
-        audio,
-        audio_src,
-        ContainerFormat::Mkv,
-        output,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn describe_record(
-    video_src: &VideoSource,
-    enc: &EncoderInfo,
-    fps: u32,
-    video: &VideoRecordConfig,
-    audio: &AudioConfig,
-    audio_src: AudioSourceKind,
-    format: ContainerFormat,
-    output: &Path,
-) -> String {
-    let src_part = video_source_part(video_src);
-    let enc_part = video_encoder_part(enc, fps, video);
-
-    let mut parts = Vec::new();
-
-    // Ramo de Vídeo com queue antes do muxer
-    parts.push(format!(
-        "{src_part} ! videorate ! video/x-raw,framerate={fps}/1 {enc_part} ! h264parse ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! mux."
-    ));
-
-    let has_audio = audio.game || audio.voice || audio.microphone;
-
-    if has_audio {
-        // Trilha 1: Master Mix (OBS Standard)
-        let mix_encoder = audio_track_encoder(format, 192000, true);
-        parts.push(format!(
-            "audiomixer name=mix latency=20000000 {mix_encoder}"
-        ));
-
-        // Ramo de Áudio: Jogo / Apps
-        if audio.game {
-            let game_src = game_audio_source_part(audio_src, audio);
-
-            if audio.separate_tracks {
-                let track_enc = audio_track_encoder(format, 128000, true);
-                parts.push(format!(
-                    "{game_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_game"
-                ));
-                parts.push("t_game. ! queue ! mix.".to_string());
-                parts.push(format!("t_game. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
-            } else {
-                parts.push(format!(
-                    "{game_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
-                ));
-            }
-        }
-
-        // Ramo de Áudio: Voz (chamadas, etc.)
-        if audio.voice {
-            let voice_src = voice_audio_source_part(audio_src);
-
-            if audio.separate_tracks {
-                let track_enc = audio_track_encoder(format, 128000, true);
-                parts.push(format!(
-                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! tee name=t_voice"
-                ));
-                parts.push("t_voice. ! queue ! mix.".to_string());
-                parts.push(format!("t_voice. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
-            } else {
-                parts.push(format!(
-                    "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
-                ));
-            }
-        }
-
-        // Ramo de Áudio: Microfone
-        if audio.microphone {
-            let mic_src = mic_audio_source_part(audio_src, audio);
-
-            if audio.separate_tracks {
-                let track_enc = audio_track_encoder(format, 96000, false);
-                let ns = noise_suppression_mic_part(audio);
-                parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! tee name=t_mic"
-                ));
-                parts.push("t_mic. ! queue ! mix.".to_string());
-                parts.push(format!("t_mic. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_enc}"));
-            } else {
-                let ns = noise_suppression_mic_part(audio);
-                parts.push(format!(
-                    "{mic_src} ! audioconvert ! audioresample{ns} ! audio/x-raw,channels=2 ! queue ! mix."
-                ));
-            }
-        }
-    }
-
-    let out_str = output.to_string_lossy();
-    let mux_and_sink = match format {
-        ContainerFormat::Mp4 => {
-            format!(
-                "mp4mux fragment-duration=1000 name=mux ! filesink buffer-mode=unbuffered location=\"{out_str}\""
-            )
-        }
-        ContainerFormat::Mkv => {
-            format!(
-                "matroskamux min-cluster-duration=500000000 offset-to-zero=true name=mux ! filesink buffer-mode=unbuffered location=\"{out_str}\""
-            )
-        }
-    };
-    parts.push(mux_and_sink);
-
-    parts.join(" ")
 }
 
 pub fn describe_producer(

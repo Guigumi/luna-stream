@@ -4,9 +4,17 @@ use luna_stream_proto::{
     VideoRecordConfig,
 };
 use luna_streamd::pipeline::{
-    AudioSourceKind, VideoSource, describe, describe_record, noise_suppression_mic_part,
+    AudioSourceKind, VideoSource, describe_producer, noise_suppression_mic_part,
 };
-use std::path::Path;
+
+fn no_audio() -> AudioConfig {
+    AudioConfig {
+        game: false,
+        voice: false,
+        microphone: false,
+        ..Default::default()
+    }
+}
 
 #[test]
 fn test_source_with_vaapi() {
@@ -15,12 +23,19 @@ fn test_source_with_vaapi() {
         codec: Codec::H264,
         kind: EncoderKind::Hardware,
     };
-    let desc = describe(&VideoSource::Test, &enc, 60, Path::new("/tmp/a.mkv"));
+    let (desc, _) = describe_producer(
+        &VideoSource::Test,
+        &enc,
+        60,
+        &VideoRecordConfig::default(),
+        &no_audio(),
+        AudioSourceKind::Test,
+        ContainerFormat::Mp4,
+    );
     assert!(desc.contains("videotestsrc is-live=true"));
     assert!(desc.contains("framerate=60/1"));
     assert!(desc.contains("vah264enc"));
     assert!(desc.contains("key-int-max=120"));
-    assert!(desc.ends_with(r#"filesink buffer-mode=unbuffered location="/tmp/a.mkv""#));
 }
 
 #[test]
@@ -31,7 +46,15 @@ fn pipewire_source() {
         kind: EncoderKind::Software,
     };
     let src = VideoSource::PipeWire { fd: 9, node_id: 42 };
-    let desc = describe(&src, &enc, 30, Path::new("/tmp/out.mkv"));
+    let (desc, _) = describe_producer(
+        &src,
+        &enc,
+        30,
+        &VideoRecordConfig::default(),
+        &no_audio(),
+        AudioSourceKind::PipeWire,
+        ContainerFormat::Mp4,
+    );
     assert!(desc.contains("pipewiresrc fd=9 path=42"));
     assert!(desc.contains("openh264enc gop-size=60"));
 }
@@ -44,13 +67,13 @@ fn test_enc() -> EncoderInfo {
     }
 }
 
-fn record_desc_with(mode: NoiseSuppression) -> String {
+fn producer_desc_with(mode: NoiseSuppression) -> String {
     gstreamer::init().unwrap();
     let audio = AudioConfig {
         noise_suppression: mode,
         ..Default::default()
     };
-    describe_record(
+    let (desc, _) = describe_producer(
         &VideoSource::Test,
         &test_enc(),
         30,
@@ -58,8 +81,8 @@ fn record_desc_with(mode: NoiseSuppression) -> String {
         &audio,
         AudioSourceKind::Test,
         ContainerFormat::Mp4,
-        Path::new("/tmp/ns.mp4"),
-    )
+    );
+    desc
 }
 
 fn has_element(name: &str) -> bool {
@@ -115,7 +138,7 @@ fn mic_fragment_good_uses_rnnoise_or_fallback() {
 
 #[test]
 fn noise_suppression_applies_only_to_mic_track() {
-    let desc = record_desc_with(NoiseSuppression::Light);
+    let desc = producer_desc_with(NoiseSuppression::Light);
     let expected = if has_element("webrtcdsp") { 1 } else { 0 };
     assert_eq!(
         desc.matches("webrtcdsp").count(),
@@ -126,7 +149,7 @@ fn noise_suppression_applies_only_to_mic_track() {
 
 #[test]
 fn noise_suppression_off_keeps_pipeline_clean() {
-    let desc = record_desc_with(NoiseSuppression::Off);
+    let desc = producer_desc_with(NoiseSuppression::Off);
     assert!(!desc.contains("webrtcdsp") && !desc.contains("ladspa-"));
 }
 
@@ -167,20 +190,4 @@ fn noise_suppression_fragment_plays_headless() {
         }
         let _ = pipeline.set_state(gstreamer::State::Null);
     }
-}
-
-#[test]
-fn path_with_spaces_quoted() {
-    let enc = EncoderInfo {
-        element: "x264enc".into(),
-        codec: Codec::H264,
-        kind: EncoderKind::Software,
-    };
-    let desc = describe(
-        &VideoSource::Test,
-        &enc,
-        60,
-        Path::new("/tmp/meu clipe.mkv"),
-    );
-    assert!(desc.ends_with(r#"filesink buffer-mode=unbuffered location="/tmp/meu clipe.mkv""#));
 }

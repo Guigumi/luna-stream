@@ -1,9 +1,9 @@
 use gstreamer as gst;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression, QualityPreset,
     SystemAudioMode, VideoRecordConfig,
 };
-use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer};
+use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer, select_aac_encoder};
 use luna_streamd::replay_buffer::TrackId;
 
 fn sw_enc() -> EncoderInfo {
@@ -70,4 +70,59 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
     assert_eq!(tracks_mkv, vec![TrackId::Video, TrackId::AudioMix]);
     assert!(desc_mkv.contains("opusparse ! audio/x-opus ! appsink name=asink_mix"));
     gst::parse::launch(&desc_mkv).expect("pipeline produtor MKV deve compilar no GStreamer");
+}
+
+#[test]
+fn applies_custom_cqp_and_resolution_scale() {
+    gst::init().expect("gst init");
+    let enc_vaapi = EncoderInfo {
+        element: "vah264enc".to_string(),
+        codec: Codec::H264,
+        kind: EncoderKind::Hardware,
+    };
+    let no_audio = AudioConfig {
+        game: false,
+        voice: false,
+        microphone: false,
+        ..Default::default()
+    };
+
+    let video_cfg = VideoRecordConfig {
+        width: Some(1920),
+        height: Some(1080),
+        quality: QualityPreset::Ultra,
+        bitrate_kbps: None,
+    };
+    let (desc, _) = describe_producer(
+        &VideoSource::Test,
+        &enc_vaapi,
+        60,
+        &video_cfg,
+        &no_audio,
+        AudioSourceKind::Test,
+        ContainerFormat::Mp4,
+    );
+    assert!(desc.contains("rate-control=cqp qpi=18"));
+    assert!(desc.contains("width=1920,height=1080"));
+
+    // Bitrate explícito
+    let video_cfg_bitrate = VideoRecordConfig {
+        width: None,
+        height: None,
+        quality: QualityPreset::High,
+        bitrate_kbps: Some(12000),
+    };
+    let (desc_bitrate, _) = describe_producer(
+        &VideoSource::Test,
+        &enc_vaapi,
+        60,
+        &video_cfg_bitrate,
+        &no_audio,
+        AudioSourceKind::Test,
+        ContainerFormat::Mp4,
+    );
+    assert!(desc_bitrate.contains("bitrate=12000"));
+
+    let aac = select_aac_encoder();
+    assert!(aac == "fdkaacenc" || aac == "avenc_aac");
 }
