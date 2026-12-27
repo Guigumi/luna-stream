@@ -126,3 +126,49 @@ fn applies_custom_cqp_and_resolution_scale() {
     let aac = select_aac_encoder();
     assert!(aac == "fdkaacenc" || aac == "avenc_aac");
 }
+
+// Em DesktopLoopback não existe router/null-sink luna_voice (só o modo Isolated
+// cria): a trilha de voz apontaria para um sink inexistente e derrubaria o
+// pipeline. O áudio do desktop (incluindo chamadas) já entra pelo loopback.
+#[test]
+fn desktop_loopback_drops_voice_track() {
+    gst::init().unwrap();
+    let enc = EncoderInfo {
+        element: "openh264enc".into(),
+        codec: Codec::H264,
+        kind: EncoderKind::Software,
+    };
+    let audio = AudioConfig {
+        mode: SystemAudioMode::DesktopLoopback,
+        game: true,
+        voice: true,
+        microphone: false,
+        mic_device: None,
+        output_device: Some("alsa_output.usb-HyperX".to_string()),
+        separate_tracks: true,
+        noise_suppression: NoiseSuppression::Off,
+    };
+
+    let (desc, tracks) = describe_producer(
+        &VideoSource::Test,
+        &enc,
+        30,
+        &VideoRecordConfig::default(),
+        &audio,
+        AudioSourceKind::PipeWire,
+        ContainerFormat::Mp4,
+    );
+
+    assert!(
+        !tracks.contains(&TrackId::AudioVoice),
+        "voz não tem sink no loopback: {tracks:?}"
+    );
+    assert!(
+        !desc.contains("luna_voice.monitor"),
+        "pipeline não deve referenciar sink inexistente: {desc}"
+    );
+    assert!(
+        desc.contains(r#"device="alsa_output.usb-HyperX.monitor""#),
+        "game continua no loopback do sink escolhido: {desc}"
+    );
+}

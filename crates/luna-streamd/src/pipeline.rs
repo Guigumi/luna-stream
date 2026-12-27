@@ -271,6 +271,13 @@ fn mic_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> Str
     }
 }
 
+/// A separação de voz depende do null-sink `luna_voice`, que só o modo
+/// Isolated carrega (via router); em DesktopLoopback o áudio do desktop,
+/// incluindo chamadas, já entra pelo loopback.
+fn voice_track_requested(audio: &AudioConfig) -> bool {
+    audio.voice && audio.mode == SystemAudioMode::Isolated
+}
+
 /// Trilhas de áudio que um AudioConfig exige: mix + as isoladas quando
 /// `separate_tracks`. Fonte única da verdade — usada tanto pela geração do
 /// pipeline quanto pelas validações de sessão compartilhada.
@@ -282,7 +289,7 @@ pub fn audio_tracks_for(audio: &AudioConfig) -> Vec<TrackId> {
             if audio.game {
                 tracks.push(TrackId::AudioGame);
             }
-            if audio.voice {
+            if voice_track_requested(audio) {
                 tracks.push(TrackId::AudioVoice);
             }
             if audio.microphone {
@@ -336,7 +343,7 @@ pub fn describe_producer(
             }
         }
 
-        if audio.voice {
+        if voice_track_requested(audio) {
             let voice_src = voice_audio_source_part(audio_src);
             if audio.separate_tracks {
                 let track_sink = audio_track_appsink(format, 128000, true, "asink_voice");
