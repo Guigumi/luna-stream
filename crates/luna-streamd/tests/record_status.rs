@@ -1,10 +1,13 @@
 use gstreamer as gst;
 use luna_stream_proto::{
-    AudioConfig, ContainerFormat, NoiseSuppression, QualityPreset, RecordStartParams,
+    AudioConfig, ContainerFormat, ErrorCode, NoiseSuppression, QualityPreset, RecordStartParams,
     RecordStartResult, RecordStatusResult, RecordStopResult, SourceKind, SystemAudioMode,
     VideoRecordConfig, methods,
 };
 use luna_streamd::handlers::{Daemon, Handler};
+use luna_streamd::session::SessionManager;
+use luna_streamd::token_store::TokenStore;
+use std::sync::Arc;
 use std::time::Duration;
 use tempfile::tempdir;
 
@@ -107,4 +110,60 @@ async fn test_record_status_lifecycle() {
     let post_stop_status: RecordStatusResult =
         serde_json::from_value(post_stop_val).expect("parse post-stop status");
     assert!(!post_stop_status.recording);
+}
+
+// Rede de segurança para starts concorrentes: exatamente uma sessão, erro
+// limpo no perdedor (nunca Internal/PipelineFailed), nenhum deadlock e
+// gravação saudável depois. Com source Test o start é síncrono (sem ponto de
+// yield), então o perdedor pode cair no caminho compartilhado (AlreadyRecording)
+// ou no guard de "starting" — ambos limpos. O guard específico do portal (que
+// cede por segundos em produção) é verificado por revisão: o ambiente de teste
+// não tem como reproduzir o yield do diálogo.
+#[tokio::test]
+async fn concurrent_record_start_yields_exactly_one_session() {
+    gst::init().expect("gst init");
+    let dir = tempdir().unwrap();
+    let token_store = Arc::new(TokenStore::new(dir.path().join("tokens")));
+    let mgr = SessionManager::new();
+
+    let mk = |name: &str| RecordStartParams {
+        output: Some(dir.path().join(format!("{name}.mp4"))),
+        source: SourceKind::Test,
+        ..Default::default()
+    };
+
+    let (m1, m2) = (mgr.clone(), mgr.clone());
+    let (t1, t2) = (token_store.clone(), token_store.clone());
+    let (p1, p2) = (mk("rec_a"), mk("rec_b"));
+
+    let (r1, r2) = tokio::time::timeout(Duration::from_secs(30), async move {
+        tokio::join!(m1.record_start(p1, &t1), m2.record_start(p2, &t2))
+    })
+    .await
+    .expect("starts concorrentes não podem deadlockar");
+
+    let results = [r1, r2];
+    let oks = results.iter().filter(|r| r.is_ok()).count();
+    assert_eq!(oks, 1, "exatamente um start concorrente deve vencer");
+
+    let err = results
+        .iter()
+        .find_map(|r| r.as_ref().err())
+        .expect("um start deve falhar");
+    let clean = err.code == ErrorCode::AlreadyRecording as i32
+        || (err.code == ErrorCode::InvalidParams as i32
+            && err.message.to_lowercase().contains("iniciando"));
+    assert!(
+        clean,
+        "o perdedor deve receber erro limpo (AlreadyRecording ou starting), obtido: {} — {}",
+        err.code, err.message
+    );
+
+    let status = tokio::time::timeout(Duration::from_secs(2), mgr.record_status())
+        .await
+        .expect("status não pode bloquear após os starts");
+    assert!(status.recording, "a sessão vencedora deve estar gravando");
+
+    let stop = mgr.record_stop().await.expect("stop final");
+    assert!(stop.bytes_written > 0, "gravação vencedora deve ter dados");
 }

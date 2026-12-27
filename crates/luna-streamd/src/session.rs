@@ -13,6 +13,7 @@ use luna_stream_proto::{
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as TokioMutex;
@@ -69,6 +70,9 @@ impl Drop for CaptureSession {
 #[derive(Clone)]
 pub struct SessionManager {
     session: Arc<TokioMutex<Option<CaptureSession>>>,
+    // True enquanto start_new_session roda (diálogo do portal etc.); um segundo
+    // start concorrente falha limpo em vez de abrir um segundo pipeline.
+    starting: Arc<AtomicBool>,
     save_mutex: Arc<TokioMutex<()>>,
     record_defaults: Arc<TokioMutex<RecordStartParams>>,
     replay_defaults: Arc<TokioMutex<ReplayStartParams>>,
@@ -95,6 +99,7 @@ impl SessionManager {
     pub fn new() -> Self {
         Self {
             session: Arc::new(TokioMutex::new(None)),
+            starting: Arc::new(AtomicBool::new(false)),
             save_mutex: Arc::new(TokioMutex::new(())),
             record_defaults: Arc::new(TokioMutex::new(RecordStartParams::default())),
             replay_defaults: Arc::new(TokioMutex::new(ReplayStartParams::default())),
@@ -470,30 +475,39 @@ impl SessionManager {
             std::process::id(),
         )?;
 
-        let mut lock = self.session.lock().await;
+        // Caminho rápido + reserva atômica: o start lento (diálogo do portal)
+        // roda fora do lock, então status/stop respondem enquanto o diálogo abre.
+        let _starting_guard = {
+            let mut lock = self.session.lock().await;
 
-        if let Some(ref mut session) = *lock {
-            if sync::lock(&session.record_muxer).is_some() {
-                return Err(ErrorCode::AlreadyRecording.into());
+            if let Some(ref mut session) = *lock {
+                if sync::lock(&session.record_muxer).is_some() {
+                    return Err(ErrorCode::AlreadyRecording.into());
+                }
+                ensure_audio_tracks_available(session, &params.audio)?;
+
+                let muxer = LiveRecordMuxer::start(
+                    &session.tracks,
+                    params.format,
+                    output_path.clone(),
+                    session.encoder_name.clone(),
+                )?;
+                *sync::lock(&session.record_muxer) = Some(muxer);
+                session.force_keyunit();
+
+                return Ok(RecordStartResult {
+                    encoder: session.encoder_name.clone(),
+                    path: output_path,
+                    format: params.format,
+                    shared_session: true,
+                });
             }
-            ensure_audio_tracks_available(session, &params.audio)?;
 
-            let muxer = LiveRecordMuxer::start(
-                &session.tracks,
-                params.format,
-                output_path.clone(),
-                session.encoder_name.clone(),
-            )?;
-            *sync::lock(&session.record_muxer) = Some(muxer);
-            session.force_keyunit();
-
-            return Ok(RecordStartResult {
-                encoder: session.encoder_name.clone(),
-                path: output_path,
-                format: params.format,
-                shared_session: true,
-            });
-        }
+            if self.starting.swap(true, Ordering::SeqCst) {
+                return Err(starting_error());
+            }
+            StartingGuard(self.starting.clone())
+        };
 
         // Sessão não existe: cria nova sessão de captura com encode único
         let session = self
@@ -510,6 +524,13 @@ impl SessionManager {
             )
             .await?;
         let encoder = session.encoder_name.clone();
+
+        let mut lock = self.session.lock().await;
+        if lock.is_some() {
+            // Com o guard de starting não deveria acontecer; se acontecer,
+            // descarta a duplicata (Drop da CaptureSession limpa o pipeline).
+            return Err(starting_error());
+        }
         *lock = Some(session);
 
         Ok(RecordStartResult {
@@ -562,21 +583,32 @@ impl SessionManager {
     }
 
     pub async fn record_stop(&self) -> Result<RecordStopResult, RpcError> {
-        let mut lock = self.session.lock().await;
-        let session = lock.as_mut().ok_or(ErrorCode::NotRecording)?;
-
-        let muxer = session
-            .record_muxer
-            .lock()
-            .unwrap()
-            .take()
-            .ok_or(ErrorCode::NotRecording)?;
+        // Tira o muxer rápido; o stop (join do worker + EOS, até ~5s) roda fora
+        // do lock para não bloquear status.
+        let muxer = {
+            let mut lock = self.session.lock().await;
+            let session = lock.as_mut().ok_or(ErrorCode::NotRecording)?;
+            session
+                .record_muxer
+                .lock()
+                .unwrap()
+                .take()
+                .ok_or(ErrorCode::NotRecording)?
+        };
         let res = muxer.stop().await;
 
         // Se replay não estiver ativo, encerra a sessão de captura — inclusive quando o
-        // stop falhou, para não deixar a sessão morta ocupando o manager
-        let replay_active = sync::lock(&session.replay_buffer).is_some();
-        if !replay_active && let Some(s) = lock.take() {
+        // stop falhou, para não deixar a sessão morta ocupando o manager. O re-check
+        // do muxer protege contra um record_start que tenha adicionado muxer novo
+        // enquanto o stop estava rodando.
+        let taken = {
+            let mut lock = self.session.lock().await;
+            let idle = lock.as_ref().is_some_and(|s| {
+                sync::lock(&s.record_muxer).is_none() && sync::lock(&s.replay_buffer).is_none()
+            });
+            if idle { lock.take() } else { None }
+        };
+        if let Some(s) = taken {
             teardown_session(s).await;
         }
 
@@ -590,31 +622,39 @@ impl SessionManager {
     ) -> Result<ReplayStartResult, RpcError> {
         params.validate()?;
 
-        let mut lock = self.session.lock().await;
+        // Caminho rápido + reserva atômica; o start lento roda fora do lock.
+        let _starting_guard = {
+            let mut lock = self.session.lock().await;
 
-        if let Some(ref mut session) = *lock {
-            if sync::lock(&session.replay_buffer).is_some() {
-                return Err(ErrorCode::AlreadyReplaying.into());
+            if let Some(ref mut session) = *lock {
+                if sync::lock(&session.replay_buffer).is_some() {
+                    return Err(ErrorCode::AlreadyReplaying.into());
+                }
+                ensure_audio_tracks_available(session, &params.audio)?;
+
+                let rb = ReplayRingBuffer::new(
+                    Duration::from_secs(params.duration_secs as u64),
+                    (params.max_ram_mb as u64) * 1024 * 1024,
+                );
+                *sync::lock(&session.replay_buffer) = Some(rb);
+                session.replay_duration_secs = params.duration_secs;
+                session.replay_max_ram_mb = params.max_ram_mb;
+
+                return Ok(ReplayStartResult {
+                    encoder: session.encoder_name.clone(),
+                    duration_secs: params.duration_secs,
+                    max_ram_mb: params.max_ram_mb,
+                    shared_session: true,
+                    hotkey_bound: session.hotkey_bound,
+                    hotkey_trigger: session.hotkey_trigger.clone(),
+                });
             }
-            ensure_audio_tracks_available(session, &params.audio)?;
 
-            let rb = ReplayRingBuffer::new(
-                Duration::from_secs(params.duration_secs as u64),
-                (params.max_ram_mb as u64) * 1024 * 1024,
-            );
-            *sync::lock(&session.replay_buffer) = Some(rb);
-            session.replay_duration_secs = params.duration_secs;
-            session.replay_max_ram_mb = params.max_ram_mb;
-
-            return Ok(ReplayStartResult {
-                encoder: session.encoder_name.clone(),
-                duration_secs: params.duration_secs,
-                max_ram_mb: params.max_ram_mb,
-                shared_session: true,
-                hotkey_bound: session.hotkey_bound,
-                hotkey_trigger: session.hotkey_trigger.clone(),
-            });
-        }
+            if self.starting.swap(true, Ordering::SeqCst) {
+                return Err(starting_error());
+            }
+            StartingGuard(self.starting.clone())
+        };
 
         // Sessão não existe: cria nova sessão de captura para o Replay
         let session = self
@@ -638,6 +678,12 @@ impl SessionManager {
             hotkey_bound: session.hotkey_bound,
             hotkey_trigger: session.hotkey_trigger.clone(),
         };
+
+        let mut lock = self.session.lock().await;
+        if lock.is_some() {
+            // Com o guard de starting não deveria acontecer; descarta a duplicata.
+            return Err(starting_error());
+        }
         *lock = Some(session);
 
         Ok(result)
@@ -754,15 +800,21 @@ impl SessionManager {
     }
 
     pub async fn replay_stop(&self) -> Result<ReplayStopResult, RpcError> {
-        let mut lock = self.session.lock().await;
-        let session = lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
+        let (buffered_ms, taken) = {
+            let mut lock = self.session.lock().await;
+            let session = lock.as_mut().ok_or(ErrorCode::NotReplaying)?;
 
-        let mut rb_opt = sync::lock(&session.replay_buffer).take();
-        let rb = rb_opt.take().ok_or(ErrorCode::NotReplaying)?;
-        let (buffered_ms, _) = rb.status();
+            let rb = sync::lock(&session.replay_buffer)
+                .take()
+                .ok_or(ErrorCode::NotReplaying)?;
+            let (buffered_ms, _) = rb.status();
+            drop(rb);
 
-        let rec_active = sync::lock(&session.record_muxer).is_some();
-        if !rec_active && let Some(s) = lock.take() {
+            let rec_active = sync::lock(&session.record_muxer).is_some();
+            let taken = if !rec_active { lock.take() } else { None };
+            (buffered_ms, taken)
+        };
+        if let Some(s) = taken {
             teardown_session(s).await;
         }
 
@@ -826,6 +878,22 @@ fn ensure_audio_tracks_available(
         ));
     }
     Ok(())
+}
+
+/// RAII: solta o guard de "starting" mesmo em panic ou caminhos de erro.
+struct StartingGuard(Arc<AtomicBool>);
+
+impl Drop for StartingGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn starting_error() -> RpcError {
+    RpcError::new(
+        ErrorCode::InvalidParams as i32,
+        "Uma captura já está sendo iniciada; aguarde.".to_string(),
+    )
 }
 
 /// Encerra a sessão de captura: aborta o bus, para o router de áudio e manda o
