@@ -96,29 +96,6 @@ pub fn check_free_space(path: &Path, min_bytes: u64) -> Result<(), ErrorCode> {
     Ok(())
 }
 
-/// Verifica se há pelo menos `min_bytes` de espaço livre na partição onde o arquivo será gravado.
-#[cfg(windows)]
-pub fn check_free_space(path: &Path, min_bytes: u64) -> Result<(), ErrorCode> {
-    let mut check_target = path.to_path_buf();
-    while !check_target.exists() {
-        if let Some(parent) = check_target.parent() {
-            check_target = parent.to_path_buf();
-        } else {
-            break;
-        }
-    }
-
-    match std::fs::space(&check_target) {
-        Ok(space) => {
-            if space.free < min_bytes {
-                return Err(ErrorCode::OutputNotWritable);
-            }
-            Ok(())
-        }
-        Err(_) => Err(ErrorCode::OutputNotWritable),
-    }
-}
-
 /// Gera nome de arquivo com timestamp local: `YYYY-MM-DD_HH-MM-SS_<Game>.<ext>`
 pub fn generate_filename(game_name: &str, format: ContainerFormat) -> String {
     let now = Local::now();

@@ -15,11 +15,6 @@ pub enum VideoSource {
         fd: RawFd,
         node_id: u32,
     },
-    #[cfg(windows)]
-    PipeWire {
-        handle: usize,
-        node_id: u32,
-    },
     Test,
 }
 
@@ -89,12 +84,6 @@ fn video_source_part(video_src: &VideoSource) -> String {
         VideoSource::PipeWire { fd, node_id } => {
             format!(
                 "pipewiresrc fd={fd} path={node_id} do-timestamp=true keepalive-time=1000 always-copy=false"
-            )
-        }
-        #[cfg(windows)]
-        VideoSource::PipeWire { handle: _, node_id } => {
-            format!(
-                "wgcsrc handle={node_id} do-timestamp=true keepalive-time=1000 always-copy=false"
             )
         }
     }

@@ -62,11 +62,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             shutdown_clone.cancel();
         });
     }
-    #[cfg(windows)]
-    {
-        let _ = shutdown_clone;
-        warn!("Sinais Unix não disponíveis no Windows. Use Ctrl+C para encerrar.");
-    }
 
     serve(listener, handler_dyn, shutdown).await?;
 

@@ -282,11 +282,6 @@ impl SessionManager {
                         AudioSourceKind::PipeWire,
                     ))
                 };
-                #[cfg(windows)]
-                let result = Err(RpcError::new(
-                    ErrorCode::Internal as i32,
-                    "Captura de tela não implementada no Windows (marco W2)".to_string(),
-                ));
                 result?
             }
         };
@@ -467,8 +462,6 @@ impl SessionManager {
                 None
             }
         };
-        #[cfg(windows)]
-        let dump_graph = None;
 
         let output_path = resolve_output_path(
             params.output.as_deref(),

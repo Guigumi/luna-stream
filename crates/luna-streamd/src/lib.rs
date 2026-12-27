@@ -1,5 +1,10 @@
 //! Daemon de captura e gravação nativo Luna Stream.
 
+#[cfg(not(unix))]
+compile_error!(
+    "luna-streamd requer Unix (portal XDG, PipeWire); suporte Windows planejado para o marco W2"
+);
+
 pub mod audio;
 pub mod capabilities;
 pub mod encoder;
@@ -21,20 +26,3 @@ pub mod portal;
 pub mod server;
 #[cfg(unix)]
 pub mod socket;
-
-#[cfg(windows)]
-mod hotkey_windows;
-#[cfg(windows)]
-pub use hotkey_windows as hotkey;
-#[cfg(windows)]
-mod portal_windows;
-#[cfg(windows)]
-pub use portal_windows as portal;
-#[cfg(windows)]
-mod server_windows;
-#[cfg(windows)]
-pub use server_windows as server;
-#[cfg(windows)]
-mod socket_windows;
-#[cfg(windows)]
-pub use socket_windows as socket;
