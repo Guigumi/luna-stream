@@ -271,6 +271,28 @@ fn mic_audio_source_part(audio_src: AudioSourceKind, audio: &AudioConfig) -> Str
     }
 }
 
+/// Trilhas de áudio que um AudioConfig exige: mix + as isoladas quando
+/// `separate_tracks`. Fonte única da verdade — usada tanto pela geração do
+/// pipeline quanto pelas validações de sessão compartilhada.
+pub fn audio_tracks_for(audio: &AudioConfig) -> Vec<TrackId> {
+    let mut tracks = Vec::new();
+    if audio.game || audio.voice || audio.microphone {
+        tracks.push(TrackId::AudioMix);
+        if audio.separate_tracks {
+            if audio.game {
+                tracks.push(TrackId::AudioGame);
+            }
+            if audio.voice {
+                tracks.push(TrackId::AudioVoice);
+            }
+            if audio.microphone {
+                tracks.push(TrackId::AudioMic);
+            }
+        }
+    }
+    tracks
+}
+
 pub fn describe_producer(
     video_src: &VideoSource,
     enc: &EncoderInfo,
@@ -285,17 +307,16 @@ pub fn describe_producer(
 
     let mut parts = Vec::new();
     let mut tracks = vec![TrackId::Video];
+    let audio_tracks = audio_tracks_for(audio);
 
     parts.push(format!(
         "{src_part} ! videorate ! video/x-raw,framerate={fps}/1 {enc_part} ! h264parse config-interval=-1 ! video/x-h264,stream-format=avc,alignment=au ! appsink name=vsink sync=false emit-signals=false max-buffers=60 drop=true"
     ));
 
-    let has_audio = audio.game || audio.voice || audio.microphone;
-
-    if has_audio {
+    if !audio_tracks.is_empty() {
+        tracks.extend(audio_tracks);
         let mix_sink = audio_track_appsink(format, 192000, true, "asink_mix");
         parts.push(format!("audiomixer name=mix latency=20000000 {mix_sink}"));
-        tracks.push(TrackId::AudioMix);
 
         if audio.game {
             let game_src = game_audio_source_part(audio_src, audio);
@@ -308,7 +329,6 @@ pub fn describe_producer(
                 parts.push(format!(
                     "t_game. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_sink}"
                 ));
-                tracks.push(TrackId::AudioGame);
             } else {
                 parts.push(format!(
                     "{game_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
@@ -327,7 +347,6 @@ pub fn describe_producer(
                 parts.push(format!(
                     "t_voice. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_sink}"
                 ));
-                tracks.push(TrackId::AudioVoice);
             } else {
                 parts.push(format!(
                     "{voice_src} ! audioconvert ! audioresample ! audio/x-raw,channels=2 ! queue ! mix."
@@ -347,7 +366,6 @@ pub fn describe_producer(
                 parts.push(format!(
                     "t_mic. ! queue max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 {track_sink}"
                 ));
-                tracks.push(TrackId::AudioMic);
             } else {
                 let ns = noise_suppression_mic_part(audio);
                 parts.push(format!(

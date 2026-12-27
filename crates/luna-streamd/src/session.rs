@@ -27,7 +27,7 @@ use crate::hotkey::{
 };
 use crate::muxer::{LiveRecordMuxer, write_clip_offline};
 use crate::naming::{resolve_clip_path, resolve_output_path};
-use crate::pipeline::{AudioSourceKind, VideoSource, describe_producer};
+use crate::pipeline::{AudioSourceKind, VideoSource, audio_tracks_for, describe_producer};
 use crate::portal::{self, PortalSession};
 use crate::replay_buffer::{EncodedPacket, ReplayRingBuffer, TrackId};
 use crate::sync;
@@ -847,26 +847,6 @@ impl SessionManager {
     }
 }
 
-/// Trilhas de áudio que um AudioConfig exige no pipeline (mesma regra do describe_producer).
-fn required_audio_tracks(audio: &AudioConfig) -> Vec<TrackId> {
-    let mut tracks = Vec::new();
-    if audio.game || audio.voice || audio.microphone {
-        tracks.push(TrackId::AudioMix);
-        if audio.separate_tracks {
-            if audio.game {
-                tracks.push(TrackId::AudioGame);
-            }
-            if audio.voice {
-                tracks.push(TrackId::AudioVoice);
-            }
-            if audio.microphone {
-                tracks.push(TrackId::AudioMic);
-            }
-        }
-    }
-    tracks
-}
-
 /// Em sessão compartilhada o codec de áudio é fixo pela criação; um formato
 /// diferente faria o muxer escolher o parser errado para os packets.
 fn ensure_format_matches(
@@ -891,7 +871,7 @@ fn ensure_audio_tracks_available(
     session: &CaptureSession,
     audio: &AudioConfig,
 ) -> Result<(), RpcError> {
-    let missing = required_audio_tracks(audio)
+    let missing = audio_tracks_for(audio)
         .into_iter()
         .any(|t| !session.tracks.contains(&t));
     if missing {
