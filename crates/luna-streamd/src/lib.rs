@@ -8,7 +8,6 @@ pub mod media_probe;
 pub mod muxer;
 pub mod naming;
 pub mod pipeline;
-pub mod recorder;
 pub mod replay_buffer;
 pub mod session;
 pub mod sync;

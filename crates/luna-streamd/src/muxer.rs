@@ -14,9 +14,36 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 
-use crate::recorder::validate_output;
 use crate::replay_buffer::{ClipSnapshot, EncodedPacket, TrackId};
 use crate::sync;
+
+/// Valida o caminho de saída antes de escrever.
+pub fn validate_output(path: &Path) -> Result<(), RpcError> {
+    // Aspa no path quebraria a string do pipeline GStreamer (location="{path}"): rejeita aqui,
+    // que é o único ponto de entrada de paths de saída vindos do cliente.
+    if path.to_str().is_some_and(|s| s.contains('"')) {
+        return Err(ErrorCode::InvalidParams.into());
+    }
+
+    if path.exists() {
+        return Err(ErrorCode::OutputExists.into());
+    }
+
+    let parent = path.parent().ok_or(ErrorCode::OutputNotWritable)?;
+    if !parent.exists() {
+        return Err(ErrorCode::OutputNotWritable.into());
+    }
+
+    // Testa permissão de escrita criando e removendo arquivo temporário
+    let test_file = parent.join(format!(".luna_write_test_{}", std::process::id()));
+    match fs::write(&test_file, b"") {
+        Ok(_) => {
+            let _ = fs::remove_file(test_file);
+            Ok(())
+        }
+        Err(_) => Err(ErrorCode::OutputNotWritable.into()),
+    }
+}
 
 fn rebase_buffer(packet: &EncodedPacket, base_pts: gst::ClockTime) -> Option<gst::Buffer> {
     let pts = packet.pts()?;

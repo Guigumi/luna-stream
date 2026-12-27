@@ -1,17 +1,35 @@
-use luna_stream_proto::{AudioConfig, Codec, EncoderInfo, EncoderKind, MediaInspectParams};
+use luna_stream_proto::MediaInspectParams;
 use luna_streamd::media_probe::MediaProber;
-use luna_streamd::pipeline::{AudioSourceKind, VideoSource};
-use luna_streamd::recorder::Recorder;
 use std::fs;
 use std::time::Duration;
 use tempfile::tempdir;
 
-fn test_encoder() -> EncoderInfo {
-    EncoderInfo {
-        element: "openh264enc".into(),
-        codec: Codec::H264,
-        kind: EncoderKind::Software,
+/// Gera um vídeo real de ~1,5 s (45 frames a 30 fps, H264 em MKV) sem depender do daemon.
+fn make_sample_video(path: &std::path::Path) {
+    use gstreamer::prelude::*;
+    let desc = format!(
+        "videotestsrc num-buffers=45 ! video/x-raw,format=I420,width=320,height=240,framerate=30/1 \
+         ! openh264enc ! h264parse ! matroskamux ! filesink location=\"{}\"",
+        path.display()
+    );
+    let elem = gstreamer::parse::launch(&desc).expect("launch fixture pipeline");
+    let pipeline = elem
+        .dynamic_cast::<gstreamer::Pipeline>()
+        .expect("pipeline");
+    pipeline
+        .set_state(gstreamer::State::Playing)
+        .expect("playing");
+    let bus = pipeline.bus().expect("bus");
+    let msg = bus.timed_pop_filtered(
+        gstreamer::ClockTime::from_seconds(15),
+        &[gstreamer::MessageType::Eos, gstreamer::MessageType::Error],
+    );
+    match msg {
+        Some(m) if matches!(m.view(), gstreamer::MessageView::Eos(_)) => {}
+        Some(m) => panic!("fixture pipeline falhou: {:?}", m.view()),
+        None => panic!("fixture pipeline: timeout aguardando EOS"),
     }
+    let _ = pipeline.set_state(gstreamer::State::Null);
 }
 
 #[tokio::test]
@@ -21,24 +39,7 @@ async fn inspects_valid_video_and_extracts_png_thumbnail() {
     let video_path = dir.path().join("sample.mp4");
     let thumb_path = dir.path().join("thumbs").join("sample.png");
 
-    let mut recorder = Recorder::new();
-    let enc = test_encoder();
-    let audio = AudioConfig::default();
-    recorder
-        .start(
-            VideoSource::Test,
-            &enc,
-            30,
-            &audio,
-            AudioSourceKind::Test,
-            video_path.clone(),
-        )
-        .await
-        .expect("start recorder");
-
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    let stop_res = recorder.stop().await.expect("stop recorder");
-    assert!(stop_res.duration_ms >= 1000);
+    make_sample_video(&video_path);
 
     let prober = MediaProber::new();
     let inspect_res = prober

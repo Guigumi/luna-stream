@@ -3,10 +3,10 @@ use gstreamer::prelude::*;
 use gstreamer_app::AppSink;
 use gstreamer_pbutils::Discoverer;
 use luna_stream_proto::{
-    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, NoiseSuppression,
+    AudioConfig, Codec, ContainerFormat, EncoderInfo, EncoderKind, ErrorCode, NoiseSuppression,
     SystemAudioMode, VideoRecordConfig,
 };
-use luna_streamd::muxer::{LiveRecordMuxer, write_clip_offline};
+use luna_streamd::muxer::{LiveRecordMuxer, validate_output, write_clip_offline};
 use luna_streamd::pipeline::{AudioSourceKind, VideoSource, describe_producer};
 use luna_streamd::replay_buffer::{EncodedPacket, GopSegment, ReplayRingBuffer, TrackId};
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,32 @@ fn sw_enc() -> EncoderInfo {
         codec: Codec::H264,
         kind: EncoderKind::Software,
     }
+}
+
+#[test]
+fn validate_output_rejects_quote_in_path() {
+    // Aspa quebraria a string do pipeline (location="{path}"); deve ser rejeitada aqui
+    let dir = tempdir().unwrap();
+    let out = dir.path().join("clip\" ! fakesink name=x.mkv");
+    let err = validate_output(&out).unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidParams as i32);
+}
+
+#[test]
+fn validate_output_rejects_existing_file() {
+    let dir = tempdir().unwrap();
+    let out = dir.path().join("exists.mkv");
+    std::fs::write(&out, b"content").unwrap();
+    let err = validate_output(&out).unwrap_err();
+    assert_eq!(err.code, 1003); // OutputExists
+    assert_eq!(std::fs::read(&out).unwrap(), b"content");
+}
+
+#[test]
+fn validate_output_rejects_missing_dir() {
+    let out = std::path::PathBuf::from("/nao/existe_mesmo/rec.mkv");
+    let err = validate_output(&out).unwrap_err();
+    assert_eq!(err.code, 1004); // OutputNotWritable
 }
 
 #[tokio::test]
