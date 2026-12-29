@@ -73,7 +73,6 @@ cargo run -p luna-streamctl -- record stop
 # --fps <N>                               (taxa de quadros, padrão: 60)
 # --dir <DIR>                             (pasta de saída, padrão: $XDG_VIDEOS_DIR/Luna)
 # --game-name <NOME>                      (força nome do jogo no arquivo)
-# --no-separate-tracks                    (grava somente a Faixa 1 Mix)
 # --audio-mode <isolated|desktop-loopback> (padrão: isolated)
 # --mic-device <NOME>                     (seleciona microfone específico)
 # --no-audio                              (desativa todo o áudio)

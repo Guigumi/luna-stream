@@ -72,12 +72,6 @@ pub struct RecordArgs {
     pub fps: u32,
 
     #[arg(
-        long = "no-separate-tracks",
-        help = "Desativa gravação de faixas de áudio isoladas"
-    )]
-    pub no_separate_tracks: bool,
-
-    #[arg(
         long = "audio-mode",
         default_value = "isolated",
         help = "Modo de áudio: isolated (jogo/apps) ou desktop-loopback (monitor geral)"
@@ -142,12 +136,6 @@ pub struct RecordStartArgs {
 
     #[arg(long, default_value_t = 60, help = "Taxa de quadros por segundo")]
     pub fps: u32,
-
-    #[arg(
-        long = "no-separate-tracks",
-        help = "Desativa gravação de faixas de áudio isoladas"
-    )]
-    pub no_separate_tracks: bool,
 
     #[arg(
         long = "audio-mode",
@@ -218,7 +206,6 @@ impl RecordStartArgs {
             self.no_audio,
             self.no_mic,
             self.no_voice,
-            !self.no_separate_tracks,
         )
     }
 
@@ -244,7 +231,6 @@ impl RecordArgs {
             self.no_audio,
             self.no_mic,
             self.no_voice,
-            !self.no_separate_tracks,
         )
     }
 
@@ -261,7 +247,6 @@ impl RecordArgs {
             height: self.height,
             source: self.source.clone(),
             fps: self.fps,
-            no_separate_tracks: self.no_separate_tracks,
             audio_mode: self.audio_mode.clone(),
             mic_device: self.mic_device.clone(),
             no_audio: self.no_audio,
@@ -326,12 +311,6 @@ pub struct ReplayStartArgs {
     pub fps: u32,
 
     #[arg(
-        long = "no-separate-tracks",
-        help = "Desativa gravação de faixas de áudio isoladas"
-    )]
-    pub no_separate_tracks: bool,
-
-    #[arg(
         long = "audio-mode",
         default_value = "isolated",
         help = "Modo de áudio: isolated (jogo/apps) ou desktop-loopback (monitor geral)"
@@ -367,7 +346,6 @@ impl ReplayStartArgs {
             self.no_audio,
             self.no_mic,
             self.no_voice,
-            !self.no_separate_tracks,
         )
     }
 
@@ -415,7 +393,6 @@ pub fn build_audio_config(
     no_audio: bool,
     no_mic: bool,
     no_voice: bool,
-    separate_tracks: bool,
 ) -> AudioConfig {
     if no_audio {
         return AudioConfig {
@@ -425,7 +402,6 @@ pub fn build_audio_config(
             microphone: false,
             mic_device: None,
             output_device: None,
-            separate_tracks: false,
             noise_suppression: NoiseSuppression::Off,
         };
     }
@@ -442,7 +418,6 @@ pub fn build_audio_config(
         microphone: !no_mic,
         mic_device,
         output_device: None,
-        separate_tracks,
         noise_suppression: NoiseSuppression::Off,
     }
 }

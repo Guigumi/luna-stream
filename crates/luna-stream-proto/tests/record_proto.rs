@@ -49,7 +49,6 @@ fn test_record_start_params_defaults() {
     assert_eq!(params.video.width, None);
     assert_eq!(params.video.height, None);
     assert_eq!(params.video.bitrate_kbps, None);
-    assert!(params.audio.separate_tracks);
     assert_eq!(params.fps, 60);
 }
 

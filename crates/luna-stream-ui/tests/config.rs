@@ -144,7 +144,6 @@ fn audio_profile_game_only_isolates_and_ignores_mic_and_output() {
     assert!(!audio.microphone);
     assert_eq!(audio.mic_device, None);
     assert_eq!(audio.output_device, None);
-    assert!(!audio.separate_tracks);
 }
 
 #[test]
@@ -162,7 +161,6 @@ fn audio_profile_system_and_mic_routes_properly() {
     assert_eq!(audio.output_device, Some("alsa_output.usb-HyperX".into()));
     assert!(!audio.microphone);
     assert_eq!(audio.mic_device, None);
-    assert!(audio.separate_tracks);
 }
 
 #[test]

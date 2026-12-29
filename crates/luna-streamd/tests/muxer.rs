@@ -62,7 +62,6 @@ async fn test_write_clip_offline_under_one_second() {
             microphone: true,
             mic_device: None,
             output_device: None,
-            separate_tracks: true,
             noise_suppression: NoiseSuppression::Off,
         };
 
@@ -135,7 +134,7 @@ async fn test_write_clip_offline_under_one_second() {
         let uri = format!("file://{}", dir.path().join("clip_fast.mp4").display());
         let info = discoverer.discover_uri(&uri).unwrap();
         assert_eq!(info.video_streams().len(), 1);
-        assert_eq!(info.audio_streams().len(), 4);
+        assert_eq!(info.audio_streams().len(), 1);
     })
     .await
     .unwrap();
@@ -148,7 +147,7 @@ async fn test_write_clip_offline_with_empty_track_does_not_hang() {
         let dir = tempdir().unwrap();
         let clip_path = dir.path().join("clip_partial.mp4");
 
-        // Monta um snapshot artificial onde AudioVoice está ausente
+        // Monta um snapshot artificial mínimo (vídeo + mix)
         let mut vbuf = gst::Buffer::with_size(1000).unwrap();
         {
             let b = vbuf.get_mut().unwrap();
@@ -219,7 +218,6 @@ async fn test_live_record_muxer_pause_excludes_paused_time() {
             microphone: false,
             mic_device: None,
             output_device: None,
-            separate_tracks: false,
             noise_suppression: NoiseSuppression::Off,
         };
 
@@ -324,7 +322,6 @@ async fn test_live_record_muxer_lifecycle() {
             microphone: false,
             mic_device: None,
             output_device: None,
-            separate_tracks: false,
             noise_suppression: NoiseSuppression::Off,
         };
 
@@ -413,7 +410,6 @@ async fn test_live_record_muxer_mkv_opus_tracks() {
             microphone: true,
             mic_device: None,
             output_device: None,
-            separate_tracks: true,
             noise_suppression: NoiseSuppression::Off,
         };
 
@@ -478,11 +474,7 @@ async fn test_live_record_muxer_mkv_opus_tracks() {
         let info = discoverer.discover_uri(&uri).unwrap();
         assert_eq!(info.video_streams().len(), 1);
         let audio_streams = info.audio_streams();
-        assert_eq!(
-            audio_streams.len(),
-            4,
-            "deve conter mix + game + voice + mic em Opus"
-        );
+        assert_eq!(audio_streams.len(), 1, "deve conter o mix em Opus");
         for s in audio_streams {
             assert_eq!(
                 s.caps().unwrap().structure(0).unwrap().name(),

@@ -1,9 +1,9 @@
 use gstreamer as gst;
 use gstreamer_pbutils::Discoverer;
 use luna_stream_proto::{
-    ErrorCode, RecordStartResult, RecordStatusResult, RecordStopResult, ReplaySaveParams,
-    ReplaySaveResult, ReplayStartParams, ReplayStartResult, ReplayStatusResult, ReplayStopResult,
-    SourceKind, methods,
+    AudioConfig, ErrorCode, NoiseSuppression, RecordStartResult, RecordStatusResult,
+    RecordStopResult, ReplaySaveParams, ReplaySaveResult, ReplayStartParams, ReplayStartResult,
+    ReplayStatusResult, ReplayStopResult, SourceKind, methods,
 };
 use luna_streamd::handlers::{Daemon, Handler};
 use serde_json::json;
@@ -92,7 +92,7 @@ async fn replay_lifecycle_saves_valid_multitrack_clip_under_one_second() {
         let uri = format!("file://{}", save_res.path.display());
         let info = discoverer.discover_uri(&uri).unwrap();
         assert_eq!(info.video_streams().len(), 1);
-        assert_eq!(info.audio_streams().len(), 4);
+        assert_eq!(info.audio_streams().len(), 1);
 
         let stop_val = daemon
             .handle(methods::REPLAY_STOP, serde_json::Value::Null)
@@ -283,6 +283,62 @@ async fn failed_save_preserves_replay_buffer_even_with_clear_after_save() {
             after_status.buffered_ms < status.buffered_ms,
             "Buffer deve ter sido reduzido após clear_after_save"
         );
+
+        daemon.shutdown().await;
+    })
+    .await
+    .unwrap();
+}
+
+// Regression do bug do usuário: com supressão de ruído ativa e todas as fontes
+// de áudio, o buffer de replay ficava vazio (clipe falhava). O áudio agora é um
+// mix único — as fontes caem direto no mixer, sem trilhas separadas.
+#[tokio::test]
+async fn replay_buffers_with_noise_suppression_and_all_sources() {
+    let _guard = SERIAL_PIPELINE.lock().await;
+    tokio::time::timeout(Duration::from_secs(45), async {
+        gst::init().unwrap();
+        let dir = tempdir().unwrap();
+        let daemon = Daemon::new();
+
+        let start_params = ReplayStartParams {
+            source: SourceKind::Test,
+            hotkey: false,
+            fps: 15,
+            audio: AudioConfig {
+                game: true,
+                voice: true,
+                microphone: true,
+                noise_suppression: NoiseSuppression::Good,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        daemon
+            .handle(
+                methods::REPLAY_START,
+                serde_json::to_value(&start_params).unwrap(),
+            )
+            .await
+            .expect("replay start");
+
+        let status = wait_buffered_ms(&daemon, 800).await;
+        assert!(status.active, "replay deve ficar ativo");
+
+        let save_val = daemon
+            .handle(
+                methods::REPLAY_SAVE,
+                serde_json::to_value(ReplaySaveParams {
+                    output_dir: Some(dir.path().to_path_buf()),
+                    ..Default::default()
+                })
+                .unwrap(),
+            )
+            .await
+            .expect("replay save não deve falhar com buffer vazio");
+        let save_res: ReplaySaveResult = serde_json::from_value(save_val).unwrap();
+        assert!(save_res.path.exists());
+        assert!(save_res.bytes_written > 0);
 
         daemon.shutdown().await;
     })

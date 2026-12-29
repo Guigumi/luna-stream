@@ -9,9 +9,6 @@ use std::time::Duration;
 pub enum TrackId {
     Video,
     AudioMix,
-    AudioGame,
-    AudioVoice,
-    AudioMic,
 }
 
 impl TrackId {
@@ -19,9 +16,6 @@ impl TrackId {
         match self {
             Self::Video => "vsink",
             Self::AudioMix => "asink_mix",
-            Self::AudioGame => "asink_game",
-            Self::AudioVoice => "asink_voice",
-            Self::AudioMic => "asink_mic",
         }
     }
 }

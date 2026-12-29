@@ -24,7 +24,6 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         microphone: true,
         mic_device: None,
         output_device: None,
-        separate_tracks: true,
         noise_suppression: NoiseSuppression::Off,
     };
 
@@ -37,21 +36,17 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         AudioSourceKind::Test,
         ContainerFormat::Mp4,
     );
-    assert_eq!(
-        tracks_mp4,
-        vec![
-            TrackId::Video,
-            TrackId::AudioMix,
-            TrackId::AudioGame,
-            TrackId::AudioVoice,
-            TrackId::AudioMic
-        ]
-    );
+    assert_eq!(tracks_mp4, vec![TrackId::Video, TrackId::AudioMix]);
     assert!(desc_mp4.contains("h264parse config-interval=-1 ! video/x-h264,stream-format=avc,alignment=au ! appsink name=vsink"));
     assert!(
         desc_mp4.contains("audio/mpeg,mpegversion=4,stream-format=raw ! appsink name=asink_mix")
     );
     assert!(!desc_mp4.contains("mp4mux"));
+    // Áudio simples: todas as fontes caem direto no mixer, sem trilhas isoladas.
+    assert!(
+        !desc_mp4.contains("tee name="),
+        "não deve haver trilhas separadas: {desc_mp4}"
+    );
     gst::parse::launch(&desc_mp4).expect("pipeline produtor MP4 deve compilar no GStreamer");
 
     let (desc_mkv, tracks_mkv) = describe_producer(
@@ -60,7 +55,6 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         30,
         &VideoRecordConfig::default(),
         &AudioConfig {
-            separate_tracks: false,
             noise_suppression: NoiseSuppression::Off,
             ..audio
         },
@@ -128,7 +122,7 @@ fn applies_custom_cqp_and_resolution_scale() {
 }
 
 // Em DesktopLoopback não existe router/null-sink luna_voice (só o modo Isolated
-// cria): a trilha de voz apontaria para um sink inexistente e derrubaria o
+// cria): a fonte de voz apontaria para um sink inexistente e derrubaria o
 // pipeline. O áudio do desktop (incluindo chamadas) já entra pelo loopback.
 #[test]
 fn desktop_loopback_drops_voice_track() {
@@ -145,7 +139,6 @@ fn desktop_loopback_drops_voice_track() {
         microphone: false,
         mic_device: None,
         output_device: Some("alsa_output.usb-HyperX".to_string()),
-        separate_tracks: true,
         noise_suppression: NoiseSuppression::Off,
     };
 
@@ -159,9 +152,10 @@ fn desktop_loopback_drops_voice_track() {
         ContainerFormat::Mp4,
     );
 
-    assert!(
-        !tracks.contains(&TrackId::AudioVoice),
-        "voz não tem sink no loopback: {tracks:?}"
+    assert_eq!(
+        tracks,
+        vec![TrackId::Video, TrackId::AudioMix],
+        "loopback usa o mix único: {tracks:?}"
     );
     assert!(
         !desc.contains("luna_voice.monitor"),

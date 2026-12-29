@@ -19,7 +19,7 @@ Um app de bandeja que fica **quase parado** quando ocioso e só gasta recursos a
 
 1. **Um encode, vários destinos**: captura → encode GPU → `tee` → replay buffer / arquivo.
 2. **Zero-copy** sempre que possível (DMA-BUF do PipeWire → VAAPI/NVENC).
-3. **Áudio em trilhas separadas** (jogo, voz, mic); cada destino escolhe quais trilhas usa.
+3. **Áudio em mix único**: jogo, voz e mic são capturados e gravados juntos; as trilhas separadas (separação de voz do Discord) foram removidas por simplificação.
 4. **Motor sem UI**: o motor (`luna-streamd`) expõe uma API local; a UI é cliente dele.
 5. **Sem interação, sem gasto**: CPU/GPU só sob ação do usuário; nada de loop ocioso.
 

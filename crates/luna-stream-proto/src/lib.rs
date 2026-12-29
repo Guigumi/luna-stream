@@ -280,8 +280,6 @@ pub struct AudioConfig {
     pub mic_device: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_device: Option<String>,
-    #[serde(default = "default_true")]
-    pub separate_tracks: bool,
     #[serde(default)]
     pub noise_suppression: NoiseSuppression,
 }
@@ -295,7 +293,6 @@ impl Default for AudioConfig {
             microphone: true,
             mic_device: None,
             output_device: None,
-            separate_tracks: true,
             noise_suppression: NoiseSuppression::Off,
         }
     }

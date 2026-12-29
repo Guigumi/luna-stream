@@ -25,7 +25,6 @@ fn cli_parses_record_start_with_quality_and_format() {
         "1440",
         "--fps",
         "120",
-        "--no-separate-tracks",
     ];
 
     let cli = Cli::try_parse_from(args).expect("parse record start");
@@ -43,7 +42,6 @@ fn cli_parses_record_start_with_quality_and_format() {
                 assert_eq!(start_args.width, Some(2560));
                 assert_eq!(start_args.height, Some(1440));
                 assert_eq!(start_args.fps, 120);
-                assert!(start_args.no_separate_tracks);
             }
             _ => panic!("esperado RecordSubcommand::Start"),
         },

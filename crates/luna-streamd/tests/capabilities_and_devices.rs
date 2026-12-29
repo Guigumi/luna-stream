@@ -93,7 +93,7 @@ fn desktop_loopback_pipeline_targets_selected_output_monitor() {
         microphone: false,
         mic_device: None,
         output_device: Some("alsa_output.usb-HyperX".to_string()),
-        separate_tracks: false,
+
         noise_suppression: NoiseSuppression::Off,
     };
 

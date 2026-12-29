@@ -408,7 +408,6 @@ impl UiPreferences {
                 microphone: false,
                 mic_device: None,
                 output_device: None,
-                separate_tracks: false,
                 noise_suppression: self.noise_suppression,
             },
             AudioCaptureProfile::SystemAndMic => AudioConfig {
@@ -432,7 +431,6 @@ impl UiPreferences {
                 } else {
                     None
                 },
-                separate_tracks: true,
                 noise_suppression: self.noise_suppression,
             },
         }

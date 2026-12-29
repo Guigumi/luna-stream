@@ -1,7 +1,7 @@
 # Supressão de Ruído (Microfone)
 
-A Luna aplica supressão de ruído **apenas na trilha do microfone**; as trilhas de jogo
-e voz do sistema ficam intactas.
+A Luna aplica supressão de ruído **apenas no microfone**; o áudio do sistema
+(jogo e voz) fica intacto.
 
 ## Modos (Ajustes → Áudio)
 
@@ -39,6 +39,6 @@ gravação.
   (`ladspa-librnnoise-ladspa-so-noise-suppressor-stereo`).
 - O fragmento entra depois do `audioresample` e antes do cap `channels=2` da cadeia;
   a taxa de amostragem não é forçada, pois o `audiomixer` exige a mesma taxa em todas
-  as trilhas.
+  as entradas.
 - `webrtcdsp` roda com `echo-cancel=false` (AEC exigiria um `webrtcechoprobe` no
   pipeline; Luna só quer supressão de ruído).
