@@ -33,7 +33,8 @@ fn test_source_with_vaapi() {
         ContainerFormat::Mp4,
     );
     assert!(desc.contains("videotestsrc is-live=true"));
-    assert!(desc.contains("framerate=60/1"));
+    // VFR: sem caps de framerate fixo (o videorate foi removido de propósito).
+    assert!(!desc.contains("framerate="));
     assert!(desc.contains("vah264enc"));
     assert!(desc.contains("key-int-max=120"));
 }

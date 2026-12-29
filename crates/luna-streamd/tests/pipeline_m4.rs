@@ -47,6 +47,17 @@ fn describe_producer_builds_parsable_mp4_and_mkv_appsink_pipelines() {
         !desc_mp4.contains("tee name="),
         "não deve haver trilhas separadas: {desc_mp4}"
     );
+    // VFR: sem videorate/caps de framerate fixo — duplicar para 60fps estoura a
+    // capacidade da cadeia (conversão+encode ~29ms/quadro) e faz o pipewiresrc
+    // dropar quadros; a cadeia deve processar só os quadros que a fonte entrega.
+    assert!(
+        !desc_mp4.contains("videorate"),
+        "não deve haver videorate: {desc_mp4}"
+    );
+    assert!(
+        !desc_mp4.contains("framerate="),
+        "não deve haver caps de framerate fixo: {desc_mp4}"
+    );
     gst::parse::launch(&desc_mp4).expect("pipeline produtor MP4 deve compilar no GStreamer");
 
     let (desc_mkv, tracks_mkv) = describe_producer(

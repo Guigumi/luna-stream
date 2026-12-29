@@ -294,8 +294,11 @@ pub fn describe_producer(
     let mut tracks = vec![TrackId::Video];
     let audio_tracks = audio_tracks_for(audio);
 
+    // VFR: sem videorate — a cadeia processa só os quadros que a fonte entrega.
+    // Duplicar para 60fps fixo estoura a capacidade de conversão+encode
+    // (~29ms/quadro neste hardware) e faz o pipewiresrc dropar por backpressure.
     parts.push(format!(
-        "{src_part} ! videorate ! video/x-raw,framerate={fps}/1 {enc_part} ! h264parse config-interval=-1 ! video/x-h264,stream-format=avc,alignment=au ! appsink name=vsink sync=false emit-signals=false max-buffers=60 drop=true"
+        "{src_part} {enc_part} ! h264parse config-interval=-1 ! video/x-h264,stream-format=avc,alignment=au ! appsink name=vsink sync=false emit-signals=false max-buffers=60 drop=true"
     ));
 
     if !audio_tracks.is_empty() {
